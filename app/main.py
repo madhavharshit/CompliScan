@@ -443,9 +443,11 @@ def api_trends(days: int = 7, _sup: dict = Depends(require_roles("supervisor")))
 
 
 @app.get("/api/dashboard/kpis")
-def api_kpis(days: int = 30, city: str = "all", brand: str = "all", brands: str = "all", category: str = "all", _sup: dict = Depends(require_roles("supervisor"))):
-    picked = brands if (brands or "all").lower() != "all" else brand
-    return db.get_dashboard_kpis(days, city, picked, category)
+def api_kpis(days: int = 30, city: str = "all", cities: str = "all", brand: str = "all", brands: str = "all", category: str = "all", categories: str = "all", _sup: dict = Depends(require_roles("supervisor"))):
+    picked_brands = brands if (brands or "all").lower() != "all" else brand
+    picked_cities = cities if (cities or "all").lower() != "all" else city
+    picked_cats = categories if (categories or "all").lower() != "all" else category
+    return db.get_dashboard_kpis(days, picked_cities, picked_brands, picked_cats)
 
 
 @app.get("/api/dashboard/scans")

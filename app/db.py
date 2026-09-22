@@ -607,7 +607,7 @@ def _product_category(name: str) -> str:
     return "Other"
 
 
-def get_dashboard_kpis(days: int = 30, city: str = "all", brands: str = "all", category: str = "all") -> dict:
+def get_dashboard_kpis(days: int = 30, city: str = "all", brands: str = "all", categories: str = "all") -> dict:
     """KPI pack for the compliance dashboard: current vs previous period totals,
     deltas, daily series for sparklines, and distinct brand count."""
     from datetime import timedelta
@@ -618,16 +618,18 @@ def get_dashboard_kpis(days: int = 30, city: str = "all", brands: str = "all", c
 
     def base(extra: dict | None = None) -> dict:
         q = dict(extra or {})
-        if (city or "all").lower() != "all":
-            q["city"] = city
+        cities = [c.strip() for c in str(city or "all").split(",") if c.strip() and c.strip().lower() != "all"]
+        if cities:
+            q["city"] = {"$in": cities}
         brand_list = [b.strip() for b in str(brands or "all").split(",") if b.strip() and b.strip().lower() != "all"]
         if brand_list:
             q["brand"] = {"$in": brand_list}
         return q
 
+    cat_list = [c.strip() for c in str(categories or "all").split(",") if c.strip() and c.strip().lower() != "all"]
+
     def in_category(doc: dict) -> bool:
-        return (category or "all").lower() in ("all", "") or \
-            _product_category(doc.get("product")) == category
+        return not cat_list or _product_category(doc.get("product")) in cat_list
 
     def period(s, e):
         q = base({"date": {"$gte": s, "$lt": e}})

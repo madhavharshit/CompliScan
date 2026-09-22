@@ -80,18 +80,18 @@ const state = {
   mapPinsSig: "",     // skip Leaflet rebuild when pins unchanged
   rep: { status: "all", fu: "all", pri: "all" }, // detailed report filters
   repFiltersOpen: false,
-  dash: { days: 30, city: "all", category: "all", brands: [] },
+  dash: { days: 30, cities: [], categories: [], brands: [] },
   dashBrandsOpen: false,
   prodPage: 1, prodSearch: "", prodSort: "violations", prodViol: "all",
   prodBrand: "all", prodCat: "all",
 };
 
 const TITLES = {
-  dashboard: ["Compliance Dashboard", "Monitor product compliance, scan activity and violation trends"],
+  dashboard: ["Compliance Dashboard"],
   reports: ["Reports", "View all scans per official with status"],
   details: ["Report Details", "Highlighted issues and past history alerts"],
   report: ["Inspection Report", "Printable record — Print / Save as PDF"],
-  products: ["Products", "Flagged products — search, filter and audit"],
+  products: ["Products"],
   analytics: ["Analytics", "Trends, brands and officer performance"],
   rules: ["Rules", "PCR 2011 reference — what OCR verifies and what it cannot"],
   map: ["Map View", "Heatmap of violations by region"],
@@ -239,7 +239,7 @@ async function navigate(view, param, opts = {}) {
   const el = $("#view");
   const savedY = soft ? (window.scrollY || 0) : 0;
   const activeTag = soft && document.activeElement ? document.activeElement.id : "";
-  if (!soft) el.innerHTML = `<div class="empty">Loading…</div>`;
+  if (!soft) el.innerHTML = `<div class="loading-wrap"><div class="loading-ring"></div><div class="loading-dots"><i></i><i></i><i></i></div><div class="loading-text">Loading</div></div>`;
   try {
     if (view === "dashboard") await vDashboard(el);
     else if (view === "reports") await vReports(el, { keepSearchFocus: soft });
@@ -325,20 +325,119 @@ function dashFilteredScans(scans) {
   const cutoff = Date.now() - f.days * 864e5;
   return (scans || []).filter((s) => {
     if (new Date(s.date).getTime() < cutoff) return false;
-    if (f.city !== "all" && s.city !== f.city) return false;
+    if (f.cities.length && !f.cities.includes(s.city)) return false;
     if (f.brands.length && !f.brands.includes(s.brand)) return false;
-    if (f.category !== "all" && productCategory(s.product) !== f.category) return false;
+    if (f.categories.length && !f.categories.includes(productCategory(s.product))) return false;
     return true;
   });
 }
 function dashKpisUrl() {
   const f = state.dash;
   const p = new URLSearchParams({
-    days: String(f.days), city: f.city,
+    days: String(f.days),
+    cities: f.cities.length ? f.cities.join(",") : "all",
     brands: f.brands.length ? f.brands.join(",") : "all",
-    category: f.category,
+    categories: f.categories.length ? f.categories.join(",") : "all",
   });
   return `/api/dashboard/kpis?${p.toString()}`;
+}
+
+/* ================= custom dropdowns (native-select replacement) ================= */
+let _dropCloserWired = false;
+function wireDropCloser() {
+  if (_dropCloserWired) return;
+  _dropCloserWired = true;
+  document.addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest(".cdrop")) return;
+    closeAllDrops(null);
+  });
+}
+// Multi-select: everything checked = all; changes apply once when the panel closes.
+function mountMultiDrop(host, { values, options, allLabel, prefix, onApply }) {
+  if (!host) return;
+  wireDropCloser();
+  const start = [...(values || [])];
+  host.classList.add("cdrop");
+  host.innerHTML = `
+    <button type="button" class="cdrop-btn"><span>${esc(allLabel)}</span><span class="cdrop-chev">▾</span></button>
+    <div class="cdrop-panel">
+      <label class="cdrop-opt all"><input type="checkbox" data-all="1"> ${esc(allLabel)}</label>
+      ${options.map((t) => `<label class="cdrop-opt"><input type="checkbox" data-val="${esc(t)}"> <span>${esc(t)}</span></label>`).join("")}
+    </div>`;
+  const btn = host.querySelector(".cdrop-btn");
+  const panel = host.querySelector(".cdrop-panel");
+  const boxes = () => [...host.querySelectorAll("[data-val]")];
+  const cur = () => boxes().filter((b) => b.checked).map((b) => b.dataset.val);
+  const paint = () => {
+    const sel = start.length ? start : [];
+    host.querySelector("[data-all]").checked = !sel.length;
+    boxes().forEach((b) => { b.checked = !sel.length || sel.includes(b.dataset.val); });
+    btn.querySelector("span").textContent = sel.length ? `${prefix} · ${sel.length} selected` : allLabel;
+    host.dataset.value = sel.join(",");
+  };
+  paint();
+  host._syncStart = (v) => { start.length = 0; start.push(...v); paint(); };
+  const norm = (list) => (list.length >= boxes().length ? [] : list);
+  host._onClose = () => {
+    const now = norm(cur());
+    const changed = now.length !== start.length || now.some((v) => !start.includes(v));
+    host._syncStart(now);
+    if (changed) onApply([...now]);
+  };
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (host.classList.contains("open")) { closeAllDrops(null); return; }
+    closeAllDrops(host);
+    host.classList.add("open");
+    const apply = () => {
+      const now = norm(cur());
+      const changed = now.length !== start.length || now.some((v) => !start.includes(v));
+      host._syncStart(now);
+      if (changed) onApply([...now]);
+    };
+    host._onClose = apply;
+  });
+  host.querySelector("[data-all]").addEventListener("change", (e) => {
+    if (e.target.checked) boxes().forEach((b) => { b.checked = true; });
+  });
+  boxes().forEach((b) => b.addEventListener("change", () => {
+    if (!b.checked) host.querySelector("[data-all]").checked = false;
+    else if (boxes().every((x) => x.checked)) host.querySelector("[data-all]").checked = true;
+  }));
+}
+// Single-select: picks apply immediately.
+function mountSingleDrop(host, { value, options, onPick }) {
+  if (!host) return;
+  wireDropCloser();
+  host.classList.add("cdrop");
+  const labelOf = (v) => (options.find((o) => String(o.value) === String(v)) || {}).label || v;
+  host.dataset.value = value;
+  host.innerHTML = `
+    <button type="button" class="cdrop-btn"><span>${esc(labelOf(value))}</span><span class="cdrop-chev">▾</span></button>
+    <div class="cdrop-panel">
+      ${options.map((o) => `<button type="button" class="cdrop-opt${String(o.value) === String(value) ? " sel" : ""}" data-val="${esc(String(o.value))}"><span>${esc(o.label)}</span><span class="tick">✓</span></button>`).join("")}
+    </div>`;
+  const btn = host.querySelector(".cdrop-btn");
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (host.classList.contains("open")) { closeAllDrops(null); return; }
+    closeAllDrops(host);
+    host.classList.add("open");
+  });
+  host.querySelectorAll(".cdrop-opt").forEach((o) => o.addEventListener("click", () => {
+    host.dataset.value = o.dataset.val;
+    closeAllDrops(null);
+    onPick(o.dataset.val);
+  }));
+}
+function closeAllDrops(except) {
+  $$(".cdrop.open").forEach((d) => {
+    if (d === except) return;
+    d.classList.remove("open");
+    const cb = d._onClose;
+    d._onClose = null;
+    if (cb) { try { cb(); } catch (e) { /* ignore */ } }
+  });
 }
 function scanViolCats(s) {
   const out = [];
@@ -379,28 +478,13 @@ async function vDashboard(el) {
   const brandsAll = [...new Set(all.scans.map((s) => s.brand))].sort();
   const catsAll = [...new Set(all.scans.map((s) => productCategory(s.product)))].sort();
   const c = kpis.current, dlt = kpis.delta;
-  const brandLabel = f.brands.length ? `${f.brands.length} selected` : "All Brands";
 
   el.innerHTML = `
     <div class="dash-filters">
-      <select id="d-days" title="Period">
-        ${[7, 14, 30, 60].map((n) => `<option value="${n}"${f.days === n ? " selected" : ""}>Last ${n} days</option>`).join("")}
-      </select>
-      <select id="d-city" title="Facility / city">
-        <option value="all">All Facilities</option>
-        ${cities.map((t) => `<option${f.city === t ? " selected" : ""}>${esc(t)}</option>`).join("")}
-      </select>
-      <select id="d-cat" title="Category">
-        <option value="all">All Categories</option>
-        ${catsAll.map((t) => `<option${f.category === t ? " selected" : ""}>${esc(t)}</option>`).join("")}
-      </select>
-      <div class="brand-drop" id="brand-drop">
-        <button class="brand-drop-btn" id="d-brands" title="Filter brands">Brands · ${esc(brandLabel)} ▾</button>
-        <div class="brand-panel${state.dashBrandsOpen ? " open" : ""}" id="brand-panel">
-          <label class="brand-all"><input type="checkbox" id="brand-all"${f.brands.length ? "" : " checked"}> All brands</label>
-          ${brandsAll.map((t) => `<label><input type="checkbox" data-brand="${esc(t)}"${f.brands.includes(t) ? " checked" : ""}> ${esc(t)}</label>`).join("")}
-        </div>
-      </div>
+      <div class="cdrop" id="dd-days"></div>
+      <div class="cdrop" id="dd-city"></div>
+      <div class="cdrop" id="dd-cat"></div>
+      <div class="cdrop" id="dd-brand"></div>
     </div>
     <div class="kpi-row">
       <div class="kpi-card">
@@ -467,29 +551,23 @@ async function vDashboard(el) {
 
   // filters
   const refetch = () => { state.prodPage = 1; navigate("dashboard"); };
-  $("#d-days", el).addEventListener("change", (e) => { state.dash.days = +e.target.value; refetch(); });
-  $("#d-city", el).addEventListener("change", (e) => { state.dash.city = e.target.value; refetch(); });
-  $("#d-cat", el).addEventListener("change", (e) => { state.dash.category = e.target.value; refetch(); });
-  $("#d-brands", el).addEventListener("click", (e) => {
-    e.stopPropagation();
-    state.dashBrandsOpen = !state.dashBrandsOpen;
-    $("#brand-panel", el)?.classList.toggle("open", state.dashBrandsOpen);
+  mountSingleDrop($("#dd-days", el), {
+    value: String(f.days),
+    options: [7, 14, 30, 60].map((n) => ({ value: String(n), label: `Last ${n} days` })),
+    onPick: (v) => { state.dash.days = +v; refetch(); },
   });
-  document.addEventListener("click", function closeBrands(e) {
-    if (!e.target.closest || !e.target.closest("#brand-drop")) {
-      state.dashBrandsOpen = false;
-      $("#brand-panel", el)?.classList.remove("open");
-    }
-  }, { once: true });
-  $("#brand-all", el)?.addEventListener("change", (e) => {
-    state.dash.brands = [];
-    refetch();
+  mountMultiDrop($("#dd-city", el), {
+    values: f.cities, options: cities, allLabel: "All Facilities", prefix: "Facilities",
+    onApply: (v) => { state.dash.cities = v; refetch(); },
   });
-  $$("#brand-panel [data-brand]", el).forEach((cb) => cb.addEventListener("change", () => {
-    const checked = $$("#brand-panel [data-brand]:checked", el).map((x) => x.dataset.brand);
-    state.dash.brands = checked;
-    refetch();
-  }));
+  mountMultiDrop($("#dd-cat", el), {
+    values: f.categories, options: catsAll, allLabel: "All Categories", prefix: "Categories",
+    onApply: (v) => { state.dash.categories = v; refetch(); },
+  });
+  mountMultiDrop($("#dd-brand", el), {
+    values: f.brands, options: brandsAll, allLabel: "All Brands", prefix: "Brands",
+    onApply: (v) => { state.dash.brands = v; refetch(); },
+  });
 
   // sparklines (client-side daily buckets, filter-consistent)
   const daily = dailyBuckets(scans, f.days);
@@ -689,7 +767,9 @@ function paintProducts(el, scans) {
     recent: (a, b) => (b.last > a.last ? 1 : -1),
   };
   rows.sort(sorters[state.prodSort] || sorters.violations);
-  const per = 5, pages = Math.max(1, Math.ceil(rows.length / per));
+  // Fit rows to the visible container instead of a fixed page size.
+  const per = rowsPerPage(el);
+  const pages = Math.max(1, Math.ceil(rows.length / per));
   state.prodPage = Math.min(state.prodPage, pages);
   const start = (state.prodPage - 1) * per;
   const slice = rows.slice(start, start + per);
@@ -730,10 +810,42 @@ function paintProducts(el, scans) {
     clearTimeout(t);
     t = setTimeout(() => { state.prodSearch = e.target.value; re(); }, 400);
   });
-  $("#pf-brand", el).addEventListener("change", (e) => { state.prodBrand = e.target.value; re(); });
-  $("#pf-cat", el).addEventListener("change", (e) => { state.prodCat = e.target.value; re(); });
-  $("#pf-viol", el).addEventListener("change", (e) => { state.prodViol = e.target.value; re(); });
-  $("#prod-sort", el).addEventListener("change", (e) => { state.prodSort = e.target.value; re(); });
+  const brandsAll = [...new Set(scans.map((s) => s.brand))].sort();
+  const catsAll = [...new Set(scans.map((s) => productCategory(s.product)))].sort();
+  mountSingleDrop($("#pf-brand", el), {
+    value: state.prodBrand,
+    options: [{ value: "all", label: "All Brands" }, ...brandsAll.map((t) => ({ value: t, label: t }))],
+    onPick: (v) => { state.prodBrand = v; re(); },
+  });
+  mountSingleDrop($("#pf-cat", el), {
+    value: state.prodCat,
+    options: [{ value: "all", label: "All Categories" }, ...catsAll.map((t) => ({ value: t, label: t }))],
+    onPick: (v) => { state.prodCat = v; re(); },
+  });
+  mountSingleDrop($("#pf-viol", el), {
+    value: state.prodViol,
+    options: [{ value: "all", label: "Violation Type" }, ...["Labeling / Claims", "Net Quantity", "Packaging Integrity"].map((t) => ({ value: t, label: t }))],
+    onPick: (v) => { state.prodViol = v; re(); },
+  });
+  mountSingleDrop($("#prod-sort", el), {
+    value: state.prodSort,
+    options: [
+      { value: "violations", label: "Highest violations" },
+      { value: "rate", label: "Highest rate" },
+      { value: "scans", label: "Most scans" },
+      { value: "recent", label: "Recently scanned" },
+    ],
+    onPick: (v) => { state.prodSort = v; re(); },
+  });
+}
+
+// Rows per page grows to fill the visible card instead of a fixed 5.
+function rowsPerPage(el) {
+  try {
+    const card = el.querySelector ? el : document.getElementById("view");
+    const avail = window.innerHeight - card.getBoundingClientRect().top - 260;
+    return Math.max(5, Math.min(30, Math.floor(avail / 64)));
+  } catch (e) { return 8; }
 }
 
 function paintInsights(el, scans, kpis) {
@@ -838,21 +950,9 @@ async function vReports(el, opts = {}) {
         </div>
       </div>
       <div class="filter-panel${state.repFiltersOpen ? " open" : ""}" id="rep-filter-panel">
-        <label>Status
-          <select id="rf-status">
-            ${["all", "COMPLIANT", "NON-COMPLIANT", "REVIEW"].map((s) => `<option value="${s}"${state.rep.status === s ? " selected" : ""}>${s === "all" ? "All statuses" : s.charAt(0) + s.slice(1).toLowerCase().replace("_", " ")}</option>`).join("")}
-          </select>
-        </label>
-        <label>Follow-up
-          <select id="rf-fu">
-            ${[["all", "All follow-ups"], ["open", "Needs attention"], ["OPEN", "Open"], ["ASSIGNED", "Assigned"], ["IN_PROGRESS", "In progress"], ["OVERDUE", "Overdue"], ["ESCALATED", "Escalated"], ["RESOLVED", "Resolved"], ["NONE", "None"]].map(([v, l]) => `<option value="${v}"${state.rep.fu === v ? " selected" : ""}>${l}</option>`).join("")}
-          </select>
-        </label>
-        <label>Priority
-          <select id="rf-pri">
-            ${["all", "high", "medium", "low"].map((s) => `<option value="${s}"${state.rep.pri === s ? " selected" : ""}>${s === "all" ? "All priorities" : s}</option>`).join("")}
-          </select>
-        </label>
+        <div class="cs-field"><span>Status</span><div class="cdrop" id="rf-status"></div></div>
+        <div class="cs-field"><span>Follow-up</span><div class="cdrop" id="rf-fu"></div></div>
+        <div class="cs-field"><span>Priority</span><div class="cdrop" id="rf-pri"></div></div>
         <button class="btn btn-outline btn-sm" id="rf-clear">Clear</button>
       </div>
       <div style="overflow-x:auto;">
@@ -879,15 +979,21 @@ async function vReports(el, opts = {}) {
     state.repFiltersOpen = !state.repFiltersOpen;
     $("#rep-filter-panel", el)?.classList.toggle("open", state.repFiltersOpen);
   });
-  const applyAdv = () => {
-    state.rep.status = $("#rf-status", el)?.value || "all";
-    state.rep.fu = $("#rf-fu", el)?.value || "all";
-    state.rep.pri = $("#rf-pri", el)?.value || "all";
-    navigate("reports");
-  };
-  ["#rf-status", "#rf-fu", "#rf-pri"].forEach((sel) => {
-    const s = $(sel, el);
-    if (s) s.addEventListener("change", applyAdv);
+  const statusLabel = (s) => s === "all" ? "All statuses" : s.charAt(0) + s.slice(1).toLowerCase().replace("_", " ");
+  mountSingleDrop($("#rf-status", el), {
+    value: state.rep.status,
+    options: ["all", "COMPLIANT", "NON-COMPLIANT", "REVIEW"].map((s) => ({ value: s, label: statusLabel(s) })),
+    onPick: (v) => { state.rep.status = v; navigate("reports"); },
+  });
+  mountSingleDrop($("#rf-fu", el), {
+    value: state.rep.fu,
+    options: [["all", "All follow-ups"], ["open", "Needs attention"], ["OPEN", "Open"], ["ASSIGNED", "Assigned"], ["IN_PROGRESS", "In progress"], ["OVERDUE", "Overdue"], ["ESCALATED", "Escalated"], ["RESOLVED", "Resolved"], ["NONE", "None"]].map(([value, label]) => ({ value, label })),
+    onPick: (v) => { state.rep.fu = v; navigate("reports"); },
+  });
+  mountSingleDrop($("#rf-pri", el), {
+    value: state.rep.pri,
+    options: ["all", "high", "medium", "low"].map((s) => ({ value: s, label: s === "all" ? "All priorities" : s })),
+    onPick: (v) => { state.rep.pri = v; navigate("reports"); },
   });
   const clear = $("#rf-clear", el);
   if (clear) clear.addEventListener("click", () => {
@@ -924,9 +1030,9 @@ function reportsRows(scans) {
       return `<span class="cell-trunc" title="${esc(t)}">${esc(t.length > n ? t.slice(0, n - 1) + "…" : t)}</span>`;
     };
     return `<tr>
-      <td class="date-cell">${esc(fmtDate(s.date))}</td>
+      <td class="rep-date-cell">${repDate(s.date)}</td>
       <td class="cell-prod"><b>${esc(s.product)}</b></td>
-      <td class="cell-brand">${trunc(s.brand, 72)}</td>
+      <td class="cell-brand">${trunc(s.brand, 90)}</td>
       <td>${esc(s.city)}</td>
       <td>${esc(s.officer_name)}</td>
       <td>${statusChip(s.status)}</td>
@@ -939,6 +1045,17 @@ function reportsRows(scans) {
       <td class="actions-cell"><button class="link-btn" data-run="${esc(s.run_id)}">View</button></td>
     </tr>`;
   }).join("");
+}
+
+function repDate(iso) {
+  try {
+    const d = new Date(iso);
+    const day = String(d.getDate()).padStart(2, "0");
+    const mon = d.toLocaleString(undefined, { month: "short" });
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    return `<div class="rep-date"><b>${day}</b><span>${esc(mon)}</span><span class="t">${hh}:${mm}</span></div>`;
+  } catch (e) { return `<span class="muted">—</span>`; }
 }
 
 function wireReportRows(el) {
@@ -1007,16 +1124,9 @@ async function vDetails(el, runId) {
             ${fu.note ? `<div class="det-kv"><span class="k">Note</span><span class="v">${esc(fu.note)}</span></div>` : ""}
           </div>
           <div class="inline-form fu-form">
-            <select id="fu-assignee">
-              <option value="">Assign officer…</option>
-              ${officers.map((o) => `<option value="${esc(o.id)}" ${fu.assignee_officer_id === o.id ? "selected" : ""}>${esc(o.name)} (${esc(o.id)})</option>`).join("")}
-            </select>
+            <div class="cdrop" id="fu-assignee"></div>
             <input id="fu-due" type="date" title="Due date">
-            <select id="fu-priority">
-              <option value="low" ${fu.priority === "low" ? "selected" : ""}>low</option>
-              <option value="medium" ${!fu.priority || fu.priority === "medium" ? "selected" : ""}>medium</option>
-              <option value="high" ${fu.priority === "high" ? "selected" : ""}>high</option>
-            </select>
+            <div class="cdrop" id="fu-priority"></div>
             <input id="fu-note" placeholder="Note for officer (e.g. re-check MRP)">
           </div>
           <div class="row-actions">
@@ -1068,11 +1178,22 @@ async function vDetails(el, runId) {
     state.selectedRun = runId;
     navigate("report", runId);
   });
+  mountSingleDrop($("#fu-assignee"), {
+    value: fu.assignee_officer_id || "",
+    options: [{ value: "", label: "Assign officer…" },
+      ...officers.map((o) => ({ value: o.id, label: `${o.name} (${o.id})` }))],
+    onPick: () => {},
+  });
+  mountSingleDrop($("#fu-priority"), {
+    value: fu.priority || "medium",
+    options: ["low", "medium", "high"].map((s) => ({ value: s, label: s })),
+    onPick: () => {},
+  });
   const msg = (t) => { const m = $("#fu-msg"); if (m) m.textContent = t || ""; };
   const fuPayload = () => ({
-    assignee_id: ($("#fu-assignee") || {}).value || "",
+    assignee_id: ($("#fu-assignee") || {}).dataset?.value || "",
     due_date: ($("#fu-due") || {}).value ? new Date($("#fu-due").value + "T18:00:00").toISOString() : "",
-    priority: ($("#fu-priority") || {}).value || "",
+    priority: ($("#fu-priority") || {}).dataset?.value || "",
     note: ($("#fu-note") || {}).value || "",
   });
   const refresh = () => navigate("details", runId);
@@ -1166,18 +1287,13 @@ async function vProducts(el) {
   const catsAll = [...new Set(scans.map((s) => productCategory(s.product)))].sort();
   el.innerHTML = `
     <div class="card">
-      <div class="split-head"><div><h2>Flagged Products</h2><p class="sub">Every product on record — search, filter, sort and audit</p></div></div>
+      <div class="split-head"><div><h2></h2><p class="sub"></p></div></div>
       <div class="toolbar prod-tools">
         <input class="search" id="prod-search" placeholder="Search product, brand, SKU…" value="${esc(state.prodSearch)}" autocomplete="off">
-        <select id="pf-brand"><option value="all">All Brands</option>${brandsAll.map((t) => `<option value="${esc(t)}"${state.prodBrand === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
-        <select id="pf-cat"><option value="all">All Categories</option>${catsAll.map((t) => `<option value="${esc(t)}"${state.prodCat === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
-        <select id="pf-viol"><option value="all">Violation Type</option>${["Labeling / Claims", "Net Quantity", "Packaging Integrity"].map((t) => `<option${state.prodViol === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
-        <select id="prod-sort" title="Sort by">
-          <option value="violations"${state.prodSort === "violations" ? " selected" : ""}>Highest violations</option>
-          <option value="rate"${state.prodSort === "rate" ? " selected" : ""}>Highest rate</option>
-          <option value="scans"${state.prodSort === "scans" ? " selected" : ""}>Most scans</option>
-          <option value="recent"${state.prodSort === "recent" ? " selected" : ""}>Recently scanned</option>
-        </select>
+        <div class="cdrop" id="pf-brand"></div>
+        <div class="cdrop" id="pf-cat"></div>
+        <div class="cdrop" id="pf-viol"></div>
+        <div class="cdrop" id="prod-sort"></div>
       </div>
       <div style="overflow-x:auto;"><table class="data prod-table">
         <thead><tr><th>S.No</th><th>Product</th><th>Brand</th><th>Category</th><th>Scans</th><th>Violations</th><th>Violation Rate</th><th>Last Scanned</th><th>Status</th><th>Actions</th></tr></thead>
