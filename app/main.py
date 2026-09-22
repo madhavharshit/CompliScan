@@ -324,9 +324,9 @@ def _check_followup_permission(row: dict, sess: dict, action: str) -> None:
     action = (action or "").lower()
     if sess["role"] == "supervisor":
         return
-    # Officer rules: can accept + note + resolve(re-visit done) only on assigned-to-them or own scans.
+    # Officer rules: case work happens on their own / assigned reports only.
     fu = row.get("follow_up") or {}
-    if action in ("accept", "note"):
+    if action in ("accept", "note", "record_outcome", "add_note"):
         if fu.get("assignee_officer_id") not in (None, sess["user_id"]) and row.get("officer_id") != sess["user_id"]:
             raise HTTPException(status_code=403, detail="Not assigned to you")
         return
@@ -358,13 +358,22 @@ def api_followup(run_id: str, payload: dict, sess: dict = Depends(require_roles(
         except Exception:
             assignee_name = assignee_id
     try:
-        fu = db.update_followup(
-            run_id, action, sess["user_id"],
-            note=str(payload.get("note", "") or ""),
-            assignee_id=assignee_id, assignee_name=assignee_name,
-            due_date=str(payload.get("due_date", "") or "") or None,
-            priority=str(payload.get("priority", "") or "").lower() or None,
-        )
+        if action in db.CASE_ACTIONS:
+            fu = db.case_action(
+                run_id, action, sess["user_id"],
+                by_name=str(payload.get("by_name", "") or sess.get("name") or sess["user_id"]),
+                result=str(payload.get("result", "") or ""),
+                amount=payload.get("amount", 0) or 0,
+                note=str(payload.get("note", "") or ""),
+            )
+        else:
+            fu = db.update_followup(
+                run_id, action, sess["user_id"],
+                note=str(payload.get("note", "") or ""),
+                assignee_id=assignee_id, assignee_name=assignee_name,
+                due_date=str(payload.get("due_date", "") or "") or None,
+                priority=str(payload.get("priority", "") or "").lower() or None,
+            )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except RuntimeError:

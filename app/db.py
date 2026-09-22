@@ -118,6 +118,16 @@ def default_followup() -> dict:
         "resolved_at": None,
         "note": None,
         "history": [],
+        # --- case pipeline (end-to-end follow-up & investigation) ---
+        "stage": "none",          # none|notice|challan|verification|legal|resolved
+        "notes": [],              # [{at, by, by_name, text}]
+        "sla_days": CASE_SLA_DAYS,
+        "initiated_at": None,
+        "awaiting_challan": False,
+        "notice": None,           # {version, generated_at, due_date}
+        "challan": None,          # {number, amount, generated_at, paid_at, version}
+        "legal": None,            # {reference, generated_at, version}
+        "resolution": None,       # review_passed|challan_paid|legal_closed
     }
 
 
@@ -250,6 +260,190 @@ def update_followup(run_id: str, action: str, by_id: str, note: str = "",
         if note:
             fu["note"] = note
         _log("note")
+    else:
+        raise ValueError("Unknown action")
+    _scans().update_one({"_id": run_id}, {"$set": {"follow_up": fu}})
+    return fu
+
+
+# ============================================================
+# Case pipeline — end-to-end follow-up & investigation tracking.
+# Stages: none -> notice -> verification -> resolved
+#                      \-> challan -> resolved (paid) | legal -> resolved
+# The coarse `status` is kept in sync so existing reports filters,
+# chips and the officer app keep working unchanged.
+# ============================================================
+CASE_STAGES = ("none", "notice", "challan", "verification", "legal", "resolved")
+CASE_SLA_DAYS = 7
+CASE_ACTIONS = ("initiate", "generate_notice", "record_outcome", "generate_challan",
+                "mark_challan_paid", "escalate_legal", "resolve_case", "add_note")
+
+
+def case_stage(fu: dict | None) -> str:
+    """Current pipeline stage, derived for legacy docs that predate it."""
+    fu = fu or {}
+    st = str(fu.get("stage") or "").lower()
+    s = str(fu.get("status") or "NONE").upper()
+    if st == "resolved" and s in _OPEN_STATUSES:
+        return "notice"  # reopened legacy case → back to notice
+    if st in CASE_STAGES:
+        return st
+    if s == "NONE":
+        return "none"
+    if s == "RESOLVED":
+        return "resolved"
+    if s == "ESCALATED":
+        return "legal"
+    if s == "IN_PROGRESS":
+        return "verification"
+    return "notice"  # OPEN / ASSIGNED / OVERDUE legacy → notice
+
+
+def _sla_due(from_iso: str, days: int = CASE_SLA_DAYS) -> str:
+    try:
+        base = datetime.fromisoformat(str(from_iso))
+    except Exception:
+        base = datetime.now(timezone.utc)
+    if base.tzinfo is None:
+        base = base.replace(tzinfo=timezone.utc)
+    return (base + timedelta(days=days)).isoformat()
+
+
+def case_action(run_id: str, action: str, by_id: str, by_name: str = "",
+                result: str = "", amount: float = 0.0, note: str = "") -> dict:
+    """One stage-driven step of the investigation pipeline.
+
+    Follow-ups are owned by the officer who raised the report — the
+    inspecting officer is auto-assigned on initiation and the response
+    deadline is a system SLA, never supervisor-set.
+    Every step appends a timeline event to ``history``.
+    """
+    row = _scans().find_one({"_id": run_id})
+    if not row:
+        raise RuntimeError("Inspection not found")
+    fu = row.get("follow_up") or default_followup()
+    fu.setdefault("history", [])
+    fu.setdefault("notes", [])
+    now = now_iso()
+    by_name = (by_name or "").strip() or by_id
+    action = (action or "").strip().lower()
+    result = (result or "").strip().lower()
+    stage = case_stage(fu)
+    fu["stage"] = stage
+    oid = row.get("officer_id") or fu.get("assignee_officer_id")
+    oname = row.get("officer_name") or fu.get("assignee_name") or oid
+
+    def _log(act: str, msg: str = "", kind: str = "", doc: dict | None = None):
+        ev: dict = {"at": now, "by": by_id, "by_name": by_name, "action": act,
+                    "note": msg or note or ""}
+        if kind:
+            ev["kind"] = kind
+        if doc:
+            ev["doc"] = doc
+        fu["history"].append(ev)
+
+    if action == "initiate":
+        if stage != "none" and fu.get("initiated_at"):
+            raise ValueError(f"Follow-up already initiated (stage: {stage})")
+        fu["status"] = "OPEN"
+        fu["stage"] = "notice"
+        fu["created_by"] = by_id
+        fu["created_at"] = fu.get("created_at") or now
+        fu["initiated_at"] = now
+        fu["resolved_at"] = None
+        fu["resolution"] = None
+        fu["awaiting_challan"] = False
+        fu["assignee_officer_id"] = oid
+        fu["assignee_name"] = oname
+        fu["sla_days"] = CASE_SLA_DAYS
+        fu["due_date"] = _sla_due(now)
+        fu["notice"] = {"version": 1, "generated_at": now, "due_date": fu["due_date"]}
+        _log("initiate", f"Follow-up initiated with Officer {oname or oid}. Notice v1 sent to enterprise.",
+             kind="notice", doc={"type": "notice", "version": 1})
+    elif action == "generate_notice":
+        if stage != "notice":
+            raise ValueError(f"Notices are sent during the notice stage (now: {stage})")
+        ver = int((fu.get("notice") or {}).get("version") or 0) + 1
+        fu["notice"] = {"version": ver, "generated_at": now, "due_date": fu.get("due_date")}
+        _log("generate_notice", f"Notice v{ver} sent to enterprise.", kind="notice",
+             doc={"type": "notice", "version": ver})
+    elif action == "record_outcome":
+        if stage != "notice":
+            raise ValueError(f"Re-inspection outcome is recorded during the notice stage (now: {stage})")
+        if result == "compliant":
+            fu["stage"] = "verification"
+            fu["status"] = "IN_PROGRESS"
+            fu["awaiting_challan"] = False
+            _log("record_outcome", "Re-inspection: enterprise is now compliant. Pending supervisor review.",
+                 kind="verification")
+        elif result == "non_compliant":
+            fu["awaiting_challan"] = True
+            _log("record_outcome", "Re-inspection: enterprise still non-compliant. Ready to raise challan.",
+                 kind="reinspection")
+        else:
+            raise ValueError("result must be compliant or non_compliant")
+    elif action == "generate_challan":
+        if stage != "notice" or not fu.get("awaiting_challan"):
+            raise ValueError("Challan is raised only after a non-compliant re-inspection")
+        try:
+            amt = float(amount or 0)
+        except (TypeError, ValueError):
+            amt = 0.0
+        if amt <= 0:
+            raise ValueError("Challan amount must be greater than zero")
+        ver = int((fu.get("challan") or {}).get("version") or 0) + 1
+        short = str(run_id).replace("-", "")[:6].upper()
+        fu["challan"] = {"number": f"CH-{short}-{ver}", "amount": round(amt, 2),
+                         "generated_at": now, "paid_at": None, "version": ver}
+        fu["stage"] = "challan"
+        fu["status"] = "OPEN"
+        fu["awaiting_challan"] = False
+        _log("generate_challan", f"Challan {fu['challan']['number']} generated for ₹{fu['challan']['amount']:,.2f}.",
+             kind="challan", doc={"type": "challan", "version": ver})
+    elif action == "mark_challan_paid":
+        ch = fu.get("challan") or {}
+        if stage != "challan" or not ch.get("number"):
+            raise ValueError("No unpaid challan on this case")
+        if ch.get("paid_at"):
+            raise ValueError("Challan already marked paid")
+        ch["paid_at"] = now
+        fu["challan"] = ch
+        fu["stage"] = "resolved"
+        fu["status"] = "RESOLVED"
+        fu["resolved_at"] = now
+        fu["resolution"] = "challan_paid"
+        _log("mark_challan_paid", f"Challan {ch['number']} payment confirmed. Case closed.",
+             kind="resolution")
+    elif action == "escalate_legal":
+        ch = fu.get("challan") or {}
+        if stage != "challan" or not ch.get("number"):
+            raise ValueError("Legal escalation needs an unpaid challan first")
+        if ch.get("paid_at"):
+            raise ValueError("Challan is paid — no escalation needed")
+        ver = int((fu.get("legal") or {}).get("version") or 0) + 1
+        short = str(run_id).replace("-", "")[:6].upper()
+        fu["legal"] = {"reference": f"LN-{short}-{ver}", "generated_at": now, "version": ver}
+        fu["stage"] = "legal"
+        fu["status"] = "ESCALATED"
+        _log("escalate_legal", f"Challan unpaid — escalated to legal. Legal notice {fu['legal']['reference']} generated.",
+             kind="escalation", doc={"type": "legal", "version": ver})
+    elif action == "resolve_case":
+        if stage == "verification":
+            fu["resolution"] = "review_passed"
+        elif stage == "legal":
+            fu["resolution"] = "legal_closed"
+        else:
+            raise ValueError(f"Nothing to resolve at stage '{stage}' — resolve from verification or legal")
+        fu["stage"] = "resolved"
+        fu["status"] = "RESOLVED"
+        fu["resolved_at"] = now
+        _log("resolve_case", note or "Supervisor reviewed and closed the case.", kind="resolution")
+    elif action == "add_note":
+        text = (note or "").strip()
+        if not text:
+            raise ValueError("Note text is required")
+        fu["notes"].append({"at": now, "by": by_id, "by_name": by_name, "text": text})
+        _log("note", text, kind="note")
     else:
         raise ValueError("Unknown action")
     _scans().update_one({"_id": run_id}, {"$set": {"follow_up": fu}})

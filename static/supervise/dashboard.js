@@ -47,28 +47,6 @@ function statusChip(status) {
   return `<span class="status-chip ${esc(status)}"><span class="status-dot"></span>${label}</span>`;
 }
 
-function followupChip(fu) {
-  fu = fu || { status: "NONE" };
-  const st = (fu.status || "NONE").toUpperCase();
-  if (st === "NONE") return `<span class="muted">—</span>`;
-  const cls = st === "RESOLVED" ? "COMPLIANT" : st === "ESCALATED" || st === "OVERDUE" ? "NON-COMPLIANT" : "REVIEW";
-  const pri = fu.priority ? ` · ${esc(fu.priority)}` : "";
-  const due = fu.due_date ? ` · due ${esc(fmtDate(fu.due_date))}` : "";
-  const who = fu.assignee_name || fu.assignee_officer_id ? ` → ${esc(fu.assignee_name || fu.assignee_officer_id)}` : "";
-  return `<span class="status-chip ${cls}" title="${esc((fu.note || "") + who + due)}"><span class="status-dot"></span>${esc(st.charAt(0) + st.slice(1).toLowerCase())}${esc(pri)}</span>`;
-}
-
-async function postFollowup(runId, body) {
-  const res = await fetch(`/api/inspection/${encodeURIComponent(runId)}/followup`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeader() },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || "Follow-up update failed");
-  return data;
-}
-
 /* ================= state ================= */
 const state = {
   sup: null, // set from the landing-page session on boot
@@ -85,12 +63,14 @@ const state = {
   dashBrandsOpen: false,
   prodPage: 1, prodSearch: "", prodSort: "violations", prodViol: "all",
   prodBrand: "all", prodCat: "all", prodPer: 9,
+  detTab: null, _detKey: "", caseUI: null, docKind: "notice",
 };
 
 const TITLES = {
   dashboard: ["Compliance Dashboard"],
   reports: ["Reports", "View all scans per official with status"],
-  details: ["Report Details", "Highlighted issues and past history alerts"],
+  details: ["Case File", "End-to-end follow-up and investigation tracking"],
+  doc: ["Document", "Printable record — Print / Save as PDF"],
   report: ["Inspection Report", "Printable record — Print / Save as PDF"],
   products: ["Products"],
   analytics: ["Analytics", "Trends, brands and officer performance"],
@@ -246,6 +226,7 @@ async function navigate(view, param, opts = {}) {
     else if (view === "reports") await vReports(el, { keepSearchFocus: soft });
     else if (view === "details") await vDetails(el, param);
     else if (view === "report") await vReport(el, param || state.selectedRun);
+    else if (view === "doc") await vDoc(el, param || state.selectedRun, state.docKind || "notice");
     else if (view === "products") await vProducts(el);
     else if (view === "analytics") await vAnalytics(el);
     else if (view === "rules") vRules(el);
@@ -1093,6 +1074,162 @@ function wireReportRows(el) {
   }));
 }
 
+/* ================= case file: end-to-end follow-up & investigation ================= */
+function caseStage(fu) {
+  fu = fu || {};
+  const st = String(fu.stage || "").toLowerCase();
+  const s = String(fu.status || "NONE").toUpperCase();
+  if (st === "resolved" && ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"].includes(s)) return "notice";
+  if (["none", "notice", "challan", "verification", "legal", "resolved"].includes(st)) return st;
+  if (s === "NONE") return "none";
+  if (s === "RESOLVED") return "resolved";
+  if (s === "ESCALATED") return "legal";
+  if (s === "IN_PROGRESS") return "verification";
+  return "notice";
+}
+
+function caseSla(fu) {
+  // System SLA countdown — the supervisor never sets dates.
+  try {
+    if (!fu || !fu.due_date) return null;
+    const days = Math.ceil((new Date(fu.due_date).getTime() - Date.now()) / 864e5);
+    const due = new Date(fu.due_date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    return { days, overdue: days < 0, due };
+  } catch (e) { return null; }
+}
+
+function inr(n) {
+  try { return "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  catch (e) { return "₹" + String(n ?? "—"); }
+}
+
+function casePill(stage, fu) {
+  const map = {
+    none: ["grey", "No Case"],
+    notice: ["blue", "Follow-up: Open"],
+    verification: ["amber", "Under Review"],
+    challan: ["red", "Challan Issued · Unpaid"],
+    legal: ["red", "Escalated — Legal"],
+    resolved: ["green", "Resolved"],
+  };
+  const m = map[stage] || map.none;
+  let extra = "";
+  if (stage === "resolved" && fu && fu.resolution) {
+    extra = { review_passed: "Review passed", challan_paid: "Challan paid", legal_closed: "Legal closed" }[fu.resolution] || "";
+  }
+  return `<span class="case-pill ${m[0]}">${esc(m[1])}${extra ? ` · ${esc(extra)}` : ""}</span>`;
+}
+
+const CASE_STEPS = [
+  { id: "inspection", n: 1, label: "Inspection", icon: "✓" },
+  { id: "notice", n: 2, label: "Notice", icon: "▤" },
+  { id: "challan", n: 3, label: "Challan", icon: "₹" },
+  { id: "verification", n: 4, label: "Verification", icon: "◉" },
+  { id: "reinspection", n: 5, label: "Re-inspection", icon: "⌕" },
+  { id: "escalation", n: 6, label: "Escalation", icon: "🔔" },
+];
+
+function stepStates(stage, fu, revisits) {
+  fu = fu || {};
+  const hasChallan = !!(fu.challan && fu.challan.number);
+  const hasLegal = !!(fu.legal && fu.legal.reference);
+  const reinspected = (revisits && revisits.length > 0) || !!fu.awaiting_challan ||
+    ["verification", "challan", "legal"].includes(stage) ||
+    (stage === "resolved" && (hasChallan || fu.resolution === "review_passed"));
+  return {
+    inspection: "done",
+    notice: stage === "none" ? "pending" : stage === "notice" ? "current" : "done",
+    challan: hasChallan ? (stage === "challan" ? "current" : "done") : "pending",
+    verification: stage === "verification" ? "current" : (fu.resolution === "review_passed" ? "done" : "pending"),
+    reinspection: stage === "none" ? "pending" : (reinspected ? "done" : "current"),
+    escalation: stage === "legal" ? "current" : (hasLegal ? "done" : "pending"),
+  };
+}
+
+function stepSub(id, st, fu, sla) {
+  if (st === "pending") return "Pending";
+  if (id === "inspection" || st === "done") return "Completed";
+  if (id === "notice") return sla ? `Due: ${sla.due}` : "In progress";
+  if (id === "challan") return fu.challan ? `${fu.challan.number} · Unpaid` : "Ready to raise";
+  if (id === "verification") return "Pending review";
+  if (id === "reinspection") return "Awaiting re-visit";
+  if (id === "escalation") return "Legal notice sent";
+  return "In progress";
+}
+
+function paintStepper(stage, fu, sla, revisits) {
+  const states = stepStates(stage, fu, revisits);
+  return `<div class="wf-steps">` + CASE_STEPS.map((s, i) => {
+    const st = states[s.id];
+    const sub = stepSub(s.id, st, fu, sla);
+    const nodeCls = st === "done" ? "done" : st === "current" ? "current" : "";
+    const subCls = st === "done" ? "ok" : st === "current" ? "cur" : "";
+    const prevDone = i > 0 && states[CASE_STEPS[i - 1].id] === "done";
+    return `${i ? `<span class="wf-line${prevDone || st === "done" ? " done" : ""}"></span>` : ""}
+      <div class="wf-step">
+        <span class="wf-node ${nodeCls}">${st === "done" ? "✓" : st === "current" ? s.icon : s.n}</span>
+        <div class="wf-lbl">${s.n}. ${esc(s.label)}</div>
+        <div class="wf-sub ${subCls}">${esc(sub)}</div>
+      </div>`;
+  }).join("") + `</div>`;
+}
+
+async function caseAct(runId, body) {
+  const res = await fetch(`/api/inspection/${encodeURIComponent(runId)}/followup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeader() },
+    body: JSON.stringify({ by_name: (state.sup && state.sup.name) || "", ...body }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Action failed");
+  return data;
+}
+
+const TL_META = {
+  initiate: ["▤", "Follow-up initiated"],
+  generate_notice: ["▤", "Notice generated"],
+  record_outcome: ["⌕", "Re-inspection outcome"],
+  generate_challan: ["₹", "Challan generated"],
+  mark_challan_paid: ["✓", "Challan paid"],
+  escalate_legal: ["!", "Escalated to legal"],
+  resolve_case: ["✓", "Case resolved"],
+  reopen: ["↺", "Case reopened"],
+  open: ["●", "Follow-up opened"],
+  assign: ["●", "Officer assigned"],
+  accept: ["●", "Accepted by officer"],
+  resolve: ["✓", "Marked resolved"],
+  escalate: ["!", "Escalated"],
+  revisit: ["⌕", "Re-visit recorded"],
+  note: ["✎", "Note added"],
+};
+
+function docCard(title, sub, btn) {
+  return `<div class="doc-card"><span class="doc-ic">▤</span>
+    <div class="doc-tt">${esc(title)}</div><div class="muted small">${esc(sub)}</div>${btn}</div>`;
+}
+
+function nextStepCard(stage, fu) {
+  const go = (tab, label) => `<button class="link-btn" data-cgoto="${tab}">${esc(label)}</button>`;
+  if (stage === "none") return { t: "Initiate follow-up", s: "Assign officer & send notice", b: `<button class="link-btn" data-cact="initiate">Initiate</button>` };
+  if (stage === "notice" && !fu.awaiting_challan) return { t: "Awaiting re-inspection", s: "From enterprise", b: go("followup", "Record Outcome") };
+  if (stage === "notice") return { t: "If non-compliant", s: "Generate Challan", b: go("challan", "Open Challan") };
+  if (stage === "verification") return { t: "Supervisor review", s: "Verify & close the case", b: go("followup", "Review") };
+  if (stage === "challan") return { t: "If challan is not paid", s: "Generate Legal Notice", b: go("legal", "Open Legal") };
+  if (stage === "legal") return { t: "Legal proceedings", s: "Close when concluded", b: go("followup", "Review") };
+  return null;
+}
+
+function tlCards(fu) {
+  return (fu.history || []).map((ev) => {
+    const m = TL_META[ev.action] || ["●", String(ev.action || "Update").replace(/_/g, " ")];
+    const doc = ev.doc || null;
+    const sub = doc ? `${doc.type === "legal" ? "Legal notice" : doc.type.charAt(0).toUpperCase() + doc.type.slice(1)} · Version ${doc.version}` :
+      (ev.note && ev.note.length > 64 ? ev.note.slice(0, 63) + "…" : (ev.note || ""));
+    return { at: ev.at, icon: m[0], title: m[1], sub,
+      link: doc ? `<button class="link-btn" data-cdoc="${esc(doc.type)}">View</button>` : "" };
+  });
+}
+
 async function vDetails(el, runId) {
   if (!runId) {
     el.innerHTML = `<div class="card"><div class="empty">Select a report from the <b>Reports</b> table to inspect it here.</div>
@@ -1100,75 +1237,343 @@ async function vDetails(el, runId) {
     $("#go-reports").addEventListener("click", () => navigate("reports"));
     return;
   }
-  const [d, officersRes] = await Promise.all([
-    api(`/api/dashboard/scans/${runId}`),
-    api("/api/dashboard/officers").catch(() => ({ officers: [] })),
-  ]);
+  if (state._detKey !== runId) { state._detKey = runId; state.detTab = null; state.caseUI = null; }
+  const d = await api(`/api/dashboard/scans/${runId}`);
   if (d.error) {
     el.innerHTML = `<div class="card"><div class="empty">${esc(d.error)}</div></div>`;
     return;
   }
-  const r = d.result;
-  const checks = (r && r.compliance && r.compliance.checks) || [];
-  const issues = checks.filter((c) => c.status !== "PASS");
-  const conflicts = (r && r.compliance && r.compliance.conflicts) || [];
-  const firstImg = r && r.images && r.images[0];
-  const fu = d.follow_up || { status: "NONE", priority: "medium", history: [] };
-  const officers = officersRes.officers || [];
-  const fuSt = (fu.status || "NONE").toUpperCase();
-  const isOpen = ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"].includes(fuSt);
+  const r = d.result || {};
+  const fu = d.follow_up || { status: "NONE", history: [] };
+  const stage = caseStage(fu);
+  if (!state.detTab) state.detTab = stage === "none" ? "overview" : "followup";
+  const tab = state.detTab;
+  const sla = caseSla(fu);
   const revisits = d.revisits || [];
-  const history = (fu.history || []).slice().reverse();
-  const compFields = (r && r.compliance && r.compliance.fields) || {};
-  const labelById = {};
-  checks.forEach((c) => { if (c.id) labelById[c.id] = c.label || c.id; });
-  const officerChecks = Object.entries(compFields).filter(([, f]) => f && f.officer_verified);
+  const checks = (r.compliance && r.compliance.checks) || [];
+  const issues = checks.filter((c) => c.status !== "PASS");
+  const firstImg = r.images && r.images[0];
+  const thumb = firstImg ? (firstImg.annotated_url || "") : "";
+  const cat = productCategory(d.product);
+
+  const tabs = [["overview", "Overview"], ["report", "Inspection Report"], ["followup", "Follow-up"],
+    ["challan", "Challan"], ["legal", "Legal Notice"], ["docs", "Documents"], ["history", "History"]];
   el.innerHTML = `
-    <button class="back-link" id="det-back">← Back to reports</button>
+    <div class="case-top">
+      <button class="back-link" id="det-back" style="margin:0;">← Back to reports</button>
+      <div class="case-top-btns">
+        <button class="btn btn-outline btn-sm" id="det-export">⭳ Export Report</button>
+        <button class="btn btn-outline btn-sm" id="det-refresh">⟳ Refresh</button>
+      </div>
+    </div>
+    <div class="card case-head">
+      ${thumb ? `<img class="case-thumb" src="${esc(thumb)}" alt="Product">` : `<span class="case-thumb empty">▦</span>`}
+      <div class="case-title-block">
+        <div class="case-name">${esc(d.product || "—")}</div>
+        <div class="case-brand">${esc(d.brand || "")}</div>
+        <div class="case-chips"><span class="cat-ref">${esc(cat)}</span><span class="cat-ref">${esc(d.city || "")}</span></div>
+      </div>
+      <div class="case-meta">
+        <div><span>Inspection Date</span><b>▦ ${esc(fmtDate(d.date))}</b></div>
+        <div><span>Location</span><b>◉ ${esc(d.city || "—")}</b></div>
+        <div><span>Official</span><span><b>◉ ${esc(d.officer_name || "—")}</b></span></div>
+        <div><span>Report ID</span><b>▤ ${esc(d.inspection_id || runId)}</b></div>
+      </div>
+      <div class="case-pills">${statusChip(d.status)}${casePill(stage, fu)}</div>
+    </div>
+    <div class="case-tabs">${tabs.map(([v, l]) =>
+      `<button class="case-tab${tab === v ? " active" : ""}" data-dtab="${v}">${l}</button>`).join("")}</div>
+    <div id="det-tab"></div>`;
+  $("#det-back").addEventListener("click", () => navigate("reports"));
+  $("#det-refresh").addEventListener("click", () => navigate("details", runId));
+  $("#det-export").addEventListener("click", () => { state.selectedRun = runId; navigate("report", runId); });
+  $$("[data-dtab]", el).forEach((b) => b.addEventListener("click", () => {
+    state.detTab = b.dataset.dtab;
+    navigate("details", runId);
+  }));
+  const host = $("#det-tab", el);
+  if (tab === "followup") paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues);
+  else if (tab === "overview") paintOverviewTab(host, runId, d, fu, r, issues, revisits);
+  else if (tab === "report") paintCaseReportTab(host, runId, d, fu, issues);
+  else if (tab === "challan") paintChallanTab(host, runId, d, fu, stage);
+  else if (tab === "legal") paintLegalTab(host, runId, d, fu, stage);
+  else if (tab === "docs") paintDocsTab(host, runId, d, fu);
+  else paintHistoryTab(host, fu);
+}
+
+function caseMsg(text) {
+  const m = $("#case-msg");
+  if (m) m.textContent = text || "";
+}
+
+function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
+  const ui = state.caseUI || {};
+  const assignee = fu.assignee_name || fu.assignee_officer_id || d.officer_name || "—";
+  const stagePill = { none: ["grey", "Not started"], notice: ["blue", "Action Required"],
+    verification: ["amber", "Action Required"], challan: ["red", "Action Required"],
+    legal: ["red", "Escalated"], resolved: ["green", "Completed"] }[stage];
+  const stageHeads = {
+    none: ["Stage 1: Initiation", "No follow-up yet. Initiating auto-assigns the inspecting officer and sends the first notice with a 7-day system response deadline."],
+    notice: ["Stage 2: Notice & Response", "Notice sent to the enterprise — track the response and re-inspection. If still non-compliant, raise a challan."],
+    verification: ["Stage 4: Verification & Review", "Re-inspection shows the enterprise is compliant. Review the outcome and close the case."],
+    challan: ["Stage 3: Challan", "Challan raised and payable. Confirm payment when received — or escalate to legal if it stays unpaid."],
+    legal: ["Stage 6: Legal Escalation", "Unpaid challan escalated to legal. A legal notice has been generated — close the case when proceedings conclude."],
+    resolved: ["Case Resolved", "This investigation is closed. Reopen it if the issue returns."],
+  };
+  const sHead = stageHeads[stage];
+  const sTitle = sHead[0], sDesc = sHead[1];
+  const prevStage = { none: "—", notice: "Inspection (Completed)", verification: "Notice (Completed)",
+    challan: "Notice (Completed)", legal: "Challan (Issued)", resolved: "—" }[stage];
+
+  let metaRows = "";
+  if (stage === "none") {
+    metaRows = `<div class="det-kv"><span class="k">Inspecting Officer</span><span class="v">${esc(d.officer_name || "—")}</span></div>
+      <div class="det-kv"><span class="k">Report Status</span><span class="v">${esc(d.status || "—")}</span></div>
+      <div class="det-kv"><span class="k">Previous Stage</span><span class="v">Inspection (Completed)</span></div>`;
+  } else if (stage === "notice") {
+    metaRows = `<div class="det-kv"><span class="k">Assigned Officer</span><span class="v">◉ ${esc(assignee)}</span></div>
+      <div class="det-kv"><span class="k">Response Due</span><span class="v">▦ ${esc(sla ? sla.due : "—")}</span></div>
+      <div class="det-kv"><span class="k">SLA</span><span class="v">◷ ${fu.sla_days || 7} days${sla ? (sla.overdue ? ` · <b style="color:var(--danger-fg)">${-sla.days}d overdue</b>` : ` · ${sla.days}d remaining`) : ""}</span></div>
+      <div class="det-kv"><span class="k">Previous Stage</span><span class="v"><span class="v-tick">✓</span> ${esc(prevStage)}</span></div>`;
+  } else if (stage === "verification") {
+    metaRows = `<div class="det-kv"><span class="k">Assigned Officer</span><span class="v">◉ ${esc(assignee)}</span></div>
+      <div class="det-kv"><span class="k">Re-inspection</span><span class="v"><b style="color:var(--success-fg)">Compliant</b></span></div>
+      <div class="det-kv"><span class="k">Previous Stage</span><span class="v"><span class="v-tick">✓</span> ${esc(prevStage)}</span></div>`;
+  } else if (stage === "challan") {
+    const ch = fu.challan || {};
+    metaRows = `<div class="det-kv"><span class="k">Challan No</span><span class="v">${esc(ch.number || "—")}</span></div>
+      <div class="det-kv"><span class="k">Amount</span><span class="v"><b>${esc(inr(ch.amount))}</b></span></div>
+      <div class="det-kv"><span class="k">Payment</span><span class="v" style="color:var(--danger-fg)"><b>Unpaid</b></span></div>
+      <div class="det-kv"><span class="k">Previous Stage</span><span class="v"><span class="v-tick">✓</span> ${esc(prevStage)}</span></div>`;
+  } else if (stage === "legal") {
+    const lg = fu.legal || {}, ch = fu.challan || {};
+    metaRows = `<div class="det-kv"><span class="k">Legal Ref</span><span class="v">${esc(lg.reference || "—")}</span></div>
+      <div class="det-kv"><span class="k">Challan</span><span class="v">${esc(ch.number || "—")} · ${esc(inr(ch.amount))} · Unpaid</span></div>
+      <div class="det-kv"><span class="k">Previous Stage</span><span class="v"><span class="v-tick">✓</span> ${esc(prevStage)}</span></div>`;
+  } else {
+    const resLbl = { review_passed: "Compliant on re-inspection — supervisor review passed",
+      challan_paid: "Challan paid in full", legal_closed: "Legal proceedings concluded" }[fu.resolution || ""] || "Closed";
+    metaRows = `<div class="det-kv"><span class="k">Resolution</span><span class="v">${esc(resLbl)}</span></div>
+      <div class="det-kv"><span class="k">Closed On</span><span class="v">${esc(fu.resolved_at ? fmtDate(fu.resolved_at) : "—")}</span></div>
+      ${fu.challan ? `<div class="det-kv"><span class="k">Challan</span><span class="v">${esc(fu.challan.number || "—")} · ${esc(inr(fu.challan.amount))}</span></div>` : ""}
+      ${fu.legal ? `<div class="det-kv"><span class="k">Legal Ref</span><span class="v">${esc(fu.legal.reference || "—")}</span></div>` : ""}`;
+  }
+
+  const inspBtn = `<button class="btn btn-gradient btn-sm doc-btn" data-cdoc-report="1">Generate PDF</button>`;
+  const noticeVer = fu.notice ? fu.notice.version : 0;
+  const noticeBtn = noticeVer
+    ? `<button class="btn btn-outline btn-sm doc-btn" data-cdoc="notice">View Notice</button>`
+    : (stage === "notice" ? `<button class="btn btn-gradient btn-sm doc-btn" data-cact="gen_notice">Generate PDF</button>` : `<button class="btn btn-outline btn-sm doc-btn" disabled>Not available</button>`);
+  const chBtn = fu.challan && fu.challan.number
+    ? `<button class="btn btn-outline btn-sm doc-btn" data-cdoc="challan">View Challan</button>`
+    : (stage === "notice" && fu.awaiting_challan ? `<button class="btn btn-gradient btn-sm doc-btn" data-cgoto="challan">Generate PDF</button>` : `<button class="btn btn-outline btn-sm doc-btn" disabled>Not available</button>`);
+  const docsHtml = `<div class="doc-grid">
+      ${docCard("Inspection Report", "Detailed findings & observations", inspBtn)}
+      ${docCard(noticeVer ? `Notice · v${noticeVer}` : "Notice", "Response deadline & terms", noticeBtn)}
+      ${docCard(fu.challan && fu.challan.number ? `Challan ${fu.challan.number}` : "Challan", "Penalty details & payment info", chBtn)}
+    </div>`;
+
+  let banner = "";
+  if (stage === "notice" && fu.awaiting_challan) {
+    banner = `<div class="callout">ⓘ Re-inspection found the enterprise <b>still non-compliant</b> — ready to raise a challan.</div>`;
+  } else if (stage === "notice" && noticeVer) {
+    banner = `<div class="callout">ⓘ The notice has been generated. Awaiting response from the enterprise. <button class="link-btn" data-cdoc="notice" style="margin-left:8px;">◉ View Notice</button></div>`;
+  } else if (stage === "challan") {
+    banner = `<div class="callout">ⓘ Challan <b>${esc((fu.challan || {}).number || "")}</b> is unpaid. Confirm payment when received, or escalate to legal.</div>`;
+  }
+
+  const acts = [];
+  const doneRow = (t, s) => `<div class="case-act done"><span class="ca-ic ok">✓</span><span class="ca-main"><b>${t}</b><span class="muted small">${s}</span></span></div>`;
+  const lockRow = (t, s) => `<div class="case-act locked"><span class="ca-ic">›</span><span class="ca-main"><b>${t}</b><span class="muted small">${s}</span></span></div>`;
+  const goRow = (t, s, act, extra = "") => `<button class="case-act" data-cact="${act}"><span class="ca-ic">▤</span><span class="ca-main"><b>${t}</b><span class="muted small">${s}</span></span><span class="att-go">›</span>${extra}</button>`;
+  if (stage === "none") {
+    acts.push(goRow("Initiate Follow-up", "Send notice to assigned officer", "initiate"));
+  } else {
+    acts.push(doneRow("Initiate Follow-up", `Notice v${noticeVer} sent to ${assignee}`));
+  }
+  if (stage === "notice" && !fu.awaiting_challan) {
+    acts.push(ui.expand === "outcome"
+      ? `<div class="case-act-form"><b>Re-inspection outcome</b><div class="row-actions">
+           <button class="btn btn-gradient btn-sm" data-cact="outcome_ok">Compliant</button>
+           <button class="btn btn-outline btn-sm" data-cact="outcome_bad">Non-Compliant</button>
+           <button class="btn btn-outline btn-sm" data-cact="cancel">Cancel</button></div></div>`
+      : goRow("Record Re-inspection", "Compliant or still non-compliant?", "outcome"));
+  } else if (stage !== "none") {
+    acts.push(doneRow("Record Re-inspection", "Outcome recorded"));
+  }
+  if (stage === "notice" && fu.awaiting_challan) {
+    acts.push(ui.expand === "challan"
+      ? `<div class="case-act-form"><b>Raise challan</b><div class="inline-form">
+           <input id="ch-amt" type="number" min="1" step="1" placeholder="Amount in ₹" value="${esc(ui.amount || "")}">
+           <button class="btn btn-gradient btn-sm" data-cact="challan_go">Generate</button>
+           <button class="btn btn-outline btn-sm" data-cact="cancel">Cancel</button></div></div>`
+      : goRow("Generate Challan", "Enterprise still non-compliant", "challan"));
+  } else {
+    acts.push(fu.challan && fu.challan.number ? doneRow("Generate Challan", `${fu.challan.number} · ${inr(fu.challan.amount)}`) : lockRow("Generate Challan", "If still non-compliant after follow-up"));
+  }
+  if (stage === "challan") {
+    acts.push(ui.expand === "legal"
+      ? `<div class="case-act-form"><b>Escalate to legal?</b><div class="row-actions">
+           <button class="btn btn-gradient btn-sm" data-cact="legal_go">Confirm Escalation</button>
+           <button class="btn btn-outline btn-sm" data-cact="cancel">Cancel</button></div></div>`
+      : goRow("Generate Legal Notice", "If challan is not paid", "legal"));
+  } else {
+    acts.push(fu.legal && fu.legal.reference ? doneRow("Generate Legal Notice", fu.legal.reference) : lockRow("Generate Legal Notice", "If challan is not paid"));
+  }
+  if (stage === "challan") {
+    acts.push(ui.expand === "paid"
+      ? `<div class="case-act-form"><b>Confirm challan payment of ${esc(inr((fu.challan || {}).amount))}?</b><div class="row-actions">
+           <button class="btn btn-gradient btn-sm" data-cact="paid_go">Confirm Paid</button>
+           <button class="btn btn-outline btn-sm" data-cact="cancel">Cancel</button></div></div>`
+      : goRow("Mark Challan Paid", "Payment confirmed manually", "paid"));
+  }
+  if (stage === "verification" || stage === "legal") {
+    acts.push(ui.expand === "resolve"
+      ? `<div class="case-act-form"><b>Close this case?</b><div class="row-actions">
+           <button class="btn btn-gradient btn-sm" data-cact="resolve_go">Mark as Resolved</button>
+           <button class="btn btn-outline btn-sm" data-cact="cancel">Cancel</button></div></div>`
+      : goRow("Mark as Resolved", "Close the case", "resolve"));
+  } else {
+    acts.push(stage === "resolved" ? doneRow("Mark as Resolved", "Case closed") : lockRow("Mark as Resolved", "Close the case"));
+  }
+  if (stage === "resolved") {
+    acts.push(ui.expand === "reopen"
+      ? `<div class="case-act-form"><b>Reopen this case?</b><div class="row-actions">
+           <button class="btn btn-gradient btn-sm" data-cact="reopen_go">Reopen</button>
+           <button class="btn btn-outline btn-sm" data-cact="cancel">Cancel</button></div></div>`
+      : goRow("Reopen Case", "Issue has returned", "reopen"));
+  }
+
+  const notes = (fu.notes || []).slice().reverse();
+  const notesHtml = notes.length ? notes.map((n) =>
+    `<div class="note-item"><span class="note-ic">◉</span><div><b>${esc(n.by_name || n.by || "")}</b>
+     <span class="muted small"> · ${esc(fmtDate(n.at))}</span><div>${esc(n.text)}</div></div></div>`).join("")
+    : `<div class="empty">No notes yet.</div>`;
+
+  const cards = tlCards(fu);
+  const strip = cards.slice(-8).map((c) =>
+    `<div class="tl-card"><span class="tl-ic">${esc(c.icon)}</span>
+      <div class="tl-time">${esc(fmtDate(c.at))}</div><b>${esc(c.title)}</b>
+      ${c.sub ? `<div class="muted small">${esc(c.sub)}</div>` : ""}${c.link || ""}</div>`).join("");
+  const next = nextStepCard(stage, fu);
+  const nextHtml = next ? `<div class="tl-card next"><span class="tl-ic">◷</span>
+    <div class="tl-time">Next event</div><b>${esc(next.t)}</b><div class="muted small">${esc(next.s)}</div>${next.b}</div>` : "";
+
+  host.innerHTML = `
+    <div class="case-grid">
+      <div>
+        <div class="card">
+          <h2>Follow-up Workflow</h2>
+          <p class="sub">Track the progress and generate required documents at each stage.</p>
+          ${paintStepper(stage, fu, sla, revisits)}
+          <div class="stage-card">
+            <div class="stage-head"><span class="doc-ic">▤</span>
+              <div><b>${esc(sTitle)}</b><div class="muted small">${esc(sDesc)}</div></div>
+              <span class="stage-pill ${stagePill[0]}" style="margin-left:auto;">${esc(stagePill[1])}</span></div>
+            <div class="stage-grid"><div>${metaRows}</div>
+              <div><b>Generate Documents</b>${docsHtml}</div></div>
+            ${banner}
+            ${stage === "none" ? `<div class="row-actions"><button class="btn btn-gradient btn-sm" data-cact="initiate">Initiate Follow-up</button></div>` : ""}
+            ${stage === "notice" && !fu.awaiting_challan ? `<div class="row-actions">
+              <button class="btn btn-outline btn-sm" data-cact="outcome_ok">Mark Compliant</button>
+              <button class="btn btn-outline btn-sm" data-cact="outcome_bad">Mark Non-Compliant</button></div>` : ""}
+          </div>
+        </div>
+        <div class="card">
+          <div class="split-head"><div><h2>Case Timeline</h2><p class="sub">Chronological view of all actions, documents and updates.</p></div>
+            <button class="link-btn" data-cgoto="history">View All</button></div>
+          <div class="tl-strip">${strip || `<div class="empty">No events yet — initiate the follow-up to start the trail.</div>`}${nextHtml}</div>
+        </div>
+      </div>
+      <div>
+        <div class="card"><h2>Follow-up Actions</h2><div class="case-actions">${acts.join("")}</div>
+          <div class="muted" id="case-msg" style="margin-top:8px;"></div></div>
+        <div class="card">
+          <div class="split-head"><div><h2>Additional Notes</h2></div>
+            <button class="btn btn-outline btn-sm" data-cact="note">${ui.expand === "note" ? "Close" : "+ Add Note"}</button></div>
+          ${ui.expand === "note" ? `<div class="inline-form" style="margin:10px 0;">
+            <input id="note-text" placeholder="Write a case note…"><button class="btn btn-gradient btn-sm" data-cact="note_go">Save</button></div>` : ""}
+          <div class="notes-list">${notesHtml}</div>
+        </div>
+        <div class="card esc-card">
+          <div class="esc-head"><span class="esc-ic">⚠</span><b>Escalation Path</b></div>
+          <p>If challan is not paid within the due date, create a legal notice and escalate the case.</p>
+          <button class="link-btn" data-cgoto="rules">View Policy ›</button>
+        </div>
+      </div>
+    </div>`;
+
+  const refresh = () => { state.caseUI = null; navigate("details", runId); };
+  const run = async (body) => {
+    caseMsg("Saving…");
+    try { await caseAct(runId, body); refresh(); }
+    catch (e) { caseMsg(e.message); }
+  };
+  $$("[data-cact]", host).forEach((b) => b.addEventListener("click", () => {
+    const a = b.dataset.cact;
+    if (a === "cancel") { state.caseUI = null; navigate("details", runId); }
+    else if (a === "initiate") run({ action: "initiate" });
+    else if (a === "outcome") { state.caseUI = { expand: "outcome" }; navigate("details", runId); }
+    else if (a === "outcome_ok") run({ action: "record_outcome", result: "compliant" });
+    else if (a === "outcome_bad") run({ action: "record_outcome", result: "non_compliant" });
+    else if (a === "gen_notice") run({ action: "generate_notice" });
+    else if (a === "challan") { state.caseUI = { expand: "challan", amount: (ui.amount || "") }; navigate("details", runId); }
+    else if (a === "challan_go") {
+      const v = ($("#ch-amt") || {}).value || "";
+      if (!v || +v <= 0) { caseMsg("Enter a challan amount greater than zero."); return; }
+      state.caseUI = { expand: "challan", amount: v };
+      run({ action: "generate_challan", amount: +v });
+    }
+    else if (a === "legal") { state.caseUI = { expand: "legal" }; navigate("details", runId); }
+    else if (a === "legal_go") run({ action: "escalate_legal" });
+    else if (a === "paid") { state.caseUI = { expand: "paid" }; navigate("details", runId); }
+    else if (a === "paid_go") run({ action: "mark_challan_paid" });
+    else if (a === "resolve") { state.caseUI = { expand: "resolve" }; navigate("details", runId); }
+    else if (a === "resolve_go") run({ action: "resolve_case" });
+    else if (a === "reopen") { state.caseUI = { expand: "reopen" }; navigate("details", runId); }
+    else if (a === "reopen_go") run({ action: "reopen" });
+    else if (a === "note") { state.caseUI = { expand: ui.expand === "note" ? null : "note" }; navigate("details", runId); }
+    else if (a === "note_go") {
+      const v = (($("#note-text") || {}).value || "").trim();
+      if (!v) { caseMsg("Write a note first."); return; }
+      run({ action: "add_note", note: v });
+    }
+  }));
+  $$("[data-cgoto]", host).forEach((b) => b.addEventListener("click", () => {
+    const t = b.dataset.cgoto;
+    if (t === "rules") { navigate("rules"); return; }
+    state.detTab = t;
+    navigate("details", runId);
+  }));
+  $$("[data-cdoc]", host).forEach((b) => b.addEventListener("click", () => {
+    state.docKind = b.dataset.cdoc;
+    navigate("doc", runId);
+  }));
+  const docRep = $("[data-cdoc-report]", host);
+  if (docRep) docRep.addEventListener("click", () => { state.selectedRun = runId; navigate("report", runId); });
+}
+
+function paintOverviewTab(host, runId, d, fu, r, issues, revisits) {
+  const firstImg = r.images && r.images[0];
+  const compFields = (r.compliance && r.compliance.fields) || {};
+  const labelById = {};
+  ((r.compliance && r.compliance.checks) || []).forEach((c) => { if (c.id) labelById[c.id] = c.label || c.id; });
+  const officerChecks = Object.entries(compFields).filter(([, f]) => f && f.officer_verified);
+  const conflicts = (r.compliance && r.compliance.conflicts) || [];
+  host.innerHTML = `
     <div class="det-layout">
       <div class="card">
         ${firstImg ? `<div class="det-photo"><img src="${esc(firstImg.annotated_url)}" alt="Product photo"></div>` : ""}
         <div class="det-name">${esc(d.product)}</div>
         <div class="det-brand">${esc(d.brand)}</div>
-        <div style="margin-bottom:10px; display:flex; gap:8px; flex-wrap:wrap;">${statusChip(d.status)} ${followupChip(fu)}</div>
+        <div style="margin-bottom:10px; display:flex; gap:8px; flex-wrap:wrap;">${statusChip(d.status)}</div>
         <div class="det-kv"><span class="k">Inspection</span><span class="v">${esc(d.inspection_id)}</span></div>
         <div class="det-kv"><span class="k">Location</span><span class="v">${esc(d.city)}${d.lat != null ? ` (${Number(d.lat).toFixed(4)}°, ${Number(d.lng).toFixed(4)}°)` : ""}</span></div>
         <div class="det-kv"><span class="k">Official</span><span class="v">${esc(d.officer_name)}</span></div>
         <div class="det-kv"><span class="k">Date</span><span class="v">${esc(fmtDate(d.date))}</span></div>
-        <div class="det-kv"><span class="k">Report</span><span class="v">${d.submitted ? "Submitted to supervisor" : d.report_generated ? "Generated, not yet submitted" : "Not generated yet"}</span></div>
-        ${d.parent_run_id ? `<div class="det-kv"><span class="k">Re-visit of</span><span class="v"><a href="#" id="fu-parent">${esc(d.parent_run_id)}</a></span></div>` : ""}
-        <div class="det-actions">
-          <button class="btn btn-gradient btn-sm" id="det-report">View Report (PDF)</button>
-        </div>
+        ${d.parent_run_id ? `<div class="det-kv"><span class="k">Re-visit of</span><span class="v"><a href="#" id="ov-parent">${esc(d.parent_run_id)}</a></span></div>` : ""}
       </div>
       <div>
-        <div class="card fu-panel">
-          <h2>Follow Up</h2>
-          <p class="sub">${isOpen ? "Open — assign an officer, set a due date, track re-visit" : fuSt === "RESOLVED" ? "Resolved — reopen if the issue returns" : "No follow-up yet — auto-opens on failures, or open manually"}</p>
-          <div class="fu-meta">
-            <div class="det-kv"><span class="k">Status</span><span class="v">${esc(fuSt.charAt(0) + fuSt.slice(1).toLowerCase())}</span></div>
-            <div class="det-kv"><span class="k">Priority</span><span class="v">${esc(fu.priority || "—")}${fu.due_date ? ` · due ${esc(fmtDate(fu.due_date))}` : ""}</span></div>
-            <div class="det-kv"><span class="k">Assignee</span><span class="v">${esc(fu.assignee_name || fu.assignee_officer_id || "—")}</span></div>
-            ${fu.note ? `<div class="det-kv"><span class="k">Note</span><span class="v">${esc(fu.note)}</span></div>` : ""}
-          </div>
-          <div class="inline-form fu-form">
-            <div class="cdrop" id="fu-assignee"></div>
-            <input id="fu-due" type="date" title="Due date">
-            <div class="cdrop" id="fu-priority"></div>
-            <input id="fu-note" placeholder="Note for officer (e.g. re-check MRP)">
-          </div>
-          <div class="row-actions">
-            ${fuSt === "NONE" ? `<button class="btn btn-gradient btn-sm" id="fu-open">Open Follow Up</button>` : ""}
-            <button class="btn btn-outline btn-sm" id="fu-assign">Assign</button>
-            ${isOpen ? `<button class="btn btn-outline btn-sm" id="fu-resolve">Mark Resolved</button>
-            <button class="btn btn-outline btn-sm" id="fu-escalate">Escalate</button>` : ""}
-            ${fuSt === "RESOLVED" ? `<button class="btn btn-outline btn-sm" id="fu-reopen">Reopen</button>` : ""}
-          </div>
-          <div class="muted" id="fu-msg" style="margin-top:8px;"></div>
-          ${history.length ? `<div class="fu-timeline">${history.map((h) => `<div class="fu-ev"><span class="fu-dot"></span><span><b>${esc(h.action)}</b> · ${esc(h.by || "")} · ${esc(fmtDate(h.at))}${h.note ? ` — ${esc(h.note)}` : ""}</span></div>`).join("")}</div>` : ""}
-          ${revisits.length ? `<div class="sub" style="margin:12px 0 6px;">Re-visits (${revisits.length})</div>
-            <ul class="issue-list">${revisits.map((rv) => `<li><span class="x">●</span><span><b>${esc(rv.product)}</b> · ${esc(rv.status)} · ${esc(fmtDate(rv.date))} · ${esc(rv.officer_name)} <a href="#" data-revisit="${esc(rv.run_id)}">open</a></span></li>`).join("")}</ul>` : ""}
-        </div>
         <div class="card">
           <h2>Detected Issues</h2>
           <p class="sub">${issues.length + conflicts.length ? "Declarations that failed or need review" : "No issues — all checks passed"}</p>
@@ -1181,9 +1586,15 @@ async function vDetails(el, runId) {
           <h2>Officer Verification</h2>
           <p class="sub">${officerChecks.length} value${officerChecks.length === 1 ? "" : "s"} confirmed or corrected on device</p>
           <ul class="issue-list">
-            ${officerChecks.map(([k, f]) => `<li><span class="v-tick">✓</span><span><b>${esc(labelById[k] || k)}</b> — AI: “${esc(f.ai_value ?? "—")}” → Officer: “${esc(f.officer_value ?? "—")}”${f.officer_id ? ` · ${esc(f.officer_id)}` : ""}${f.verified_at ? ` · ${esc(fmtDate(f.verified_at))}` : ""}</span></li>`).join("")}
+            ${officerChecks.map(([k, f]) => `<li><span class="v-tick">✓</span><span><b>${esc(labelById[k] || k)}</b> — AI: “${esc(f.ai_value ?? "—")}” → Officer: “${esc(f.officer_value ?? "—")}”</span></li>`).join("")}
           </ul>
         </div>` : ""}
+        <div class="card">
+          <h2>Re-visits (${revisits.length})</h2>
+          <p class="sub">Follow-up inspections linked to this case</p>
+          ${revisits.length ? `<ul class="issue-list">${revisits.map((rv) => `<li><span class="x">●</span><span><b>${esc(rv.product)}</b> · ${esc(rv.status)} · ${esc(fmtDate(rv.date))} · ${esc(rv.officer_name)} <a href="#" data-revisit="${esc(rv.run_id)}">open</a></span></li>`).join("")}</ul>`
+            : `<div class="empty">No re-visits recorded yet.</div>`}
+        </div>
         <div class="card">
           <h2>Previous Reports</h2>
           <p class="sub">Similar violations on record</p>
@@ -1192,56 +1603,218 @@ async function vDetails(el, runId) {
               `<li><span class="x">●</span><span><b>${esc(s.product)}</b> flagged in ${esc(s.city)} · ${esc(fmtDate(s.date))} · ${esc(s.officer_name)}</span></li>`).join("")}</ul>`
             : `<div class="empty">No similar violations found in this region.</div>`}
         </div>
-        ${r && r.images && r.images.length ? `<div class="card">
-          <h2>Extracted Label (Highlighted)</h2>
-          <p class="sub">Annotated OCR evidence from the officer's scan</p>
-          ${r.images.slice(0, 3).map((img) =>
-            `<div class="ev-thumb"><img src="${esc(img.annotated_url)}" alt="Annotated label"></div>`).join("")}
-        </div>` : ""}
       </div>
     </div>`;
-  $("#det-back").addEventListener("click", () => navigate("reports"));
-  const repBtn = $("#det-report");
-  if (repBtn) repBtn.addEventListener("click", () => {
-    state.selectedRun = runId;
-    navigate("report", runId);
-  });
-  mountSingleDrop($("#fu-assignee"), {
-    value: fu.assignee_officer_id || "",
-    options: [{ value: "", label: "Assign officer…" },
-      ...officers.map((o) => ({ value: o.id, label: `${o.name} (${o.id})` }))],
-    onPick: () => {},
-  });
-  mountSingleDrop($("#fu-priority"), {
-    value: fu.priority || "medium",
-    options: ["low", "medium", "high"].map((s) => ({ value: s, label: s })),
-    onPick: () => {},
-  });
-  const msg = (t) => { const m = $("#fu-msg"); if (m) m.textContent = t || ""; };
-  const fuPayload = () => ({
-    assignee_id: ($("#fu-assignee") || {}).dataset?.value || "",
-    due_date: ($("#fu-due") || {}).value ? new Date($("#fu-due").value + "T18:00:00").toISOString() : "",
-    priority: ($("#fu-priority") || {}).dataset?.value || "",
-    note: ($("#fu-note") || {}).value || "",
-  });
-  const refresh = () => navigate("details", runId);
-  const wire = (id, body) => {
-    const b = $(id);
-    if (!b) return;
-    b.addEventListener("click", async () => {
-      msg("Saving…");
-      try { await postFollowup(runId, body()); msg("Saved."); refresh(); }
-      catch (e) { msg(e.message); }
-    });
-  };
-  wire("#fu-open", () => ({ action: "open", ...fuPayload() }));
-  wire("#fu-assign", () => ({ action: "assign", ...fuPayload() }));
-  wire("#fu-resolve", () => ({ action: "resolve", ...fuPayload() }));
-  wire("#fu-escalate", () => ({ action: "escalate", ...fuPayload() }));
-  wire("#fu-reopen", () => ({ action: "reopen", ...fuPayload() }));
-  const parent = $("#fu-parent");
+  const parent = $("#ov-parent", host);
   if (parent) parent.addEventListener("click", (e) => { e.preventDefault(); navigate("details", d.parent_run_id); });
-  $$("[data-revisit]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); navigate("details", a.dataset.revisit); }));
+  $$("[data-revisit]", host).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); navigate("details", a.dataset.revisit); }));
+}
+
+function paintCaseReportTab(host, runId, d, fu, issues) {
+  host.innerHTML = `<div class="card">
+      <h2>Inspection Report</h2>
+      <p class="sub">Printable record of the original inspection — findings, evidence and officer verification.</p>
+      <div class="det-kv"><span class="k">Report</span><span class="v">${d.submitted ? "Submitted to supervisor" : d.report_generated ? "Generated, not yet submitted" : "Not generated yet"}</span></div>
+      <div class="det-kv"><span class="k">Findings</span><span class="v">${issues.length} issue${issues.length === 1 ? "" : "s"} flagged</span></div>
+      <div class="det-kv"><span class="k">Status</span><span class="v">${esc(d.status || "—")}</span></div>
+      <div class="row-actions"><button class="btn btn-gradient btn-sm" id="cr-open">Open Printable Report</button></div>
+    </div>`;
+  $("#cr-open", host).addEventListener("click", () => { state.selectedRun = runId; navigate("report", runId); });
+}
+
+function paintChallanTab(host, runId, d, fu, stage) {
+  const ch = fu.challan || {};
+  const ready = stage === "notice" && fu.awaiting_challan;
+  host.innerHTML = `<div class="card">
+      <h2>Challan</h2>
+      <p class="sub">${ch.number ? "Penalty raised against the enterprise" : ready ? "Re-inspection found the enterprise still non-compliant — raise the challan" : "A challan can be raised after a non-compliant re-inspection"}</p>
+      ${ch.number ? `
+        <div class="det-kv"><span class="k">Challan No</span><span class="v">${esc(ch.number)}</span></div>
+        <div class="det-kv"><span class="k">Amount</span><span class="v"><b>${esc(inr(ch.amount))}</b></span></div>
+        <div class="det-kv"><span class="k">Generated</span><span class="v">${esc(fmtDate(ch.generated_at))}</span></div>
+        <div class="det-kv"><span class="k">Payment</span><span class="v">${ch.paid_at ? `Paid · ${esc(fmtDate(ch.paid_at))}` : `<b style="color:var(--danger-fg)">Unpaid</b>`}</span></div>
+        <div class="row-actions">
+          <button class="btn btn-outline btn-sm" id="ch-view">View Challan (PDF)</button>
+          ${!ch.paid_at && stage === "challan" ? `<button class="btn btn-gradient btn-sm" id="ch-paid">Mark Paid</button>
+          <button class="btn btn-outline btn-sm" id="ch-legal">Escalate to Legal</button>` : ""}
+        </div>
+        <div class="muted" id="case-msg" style="margin-top:8px;"></div>`
+      : ready ? `
+        <div class="inline-form"><input id="ch-amt2" type="number" min="1" step="1" placeholder="Amount in ₹">
+          <button class="btn btn-gradient btn-sm" id="ch-gen">Generate Challan</button></div>
+        <div class="muted" id="case-msg" style="margin-top:8px;"></div>`
+      : `<div class="empty">No challan on this case yet.</div>`}
+    </div>`;
+  const msg = (t) => { const m = $("#case-msg", host); if (m) m.textContent = t || ""; };
+  const go = async (body) => {
+    msg("Saving…");
+    try { await caseAct(runId, body); state.detTab = "challan"; navigate("details", runId); }
+    catch (e) { msg(e.message); }
+  };
+  const v = $("#ch-view", host);
+  if (v) v.addEventListener("click", () => { state.docKind = "challan"; navigate("doc", runId); });
+  const g = $("#ch-gen", host);
+  if (g) g.addEventListener("click", () => {
+    const amt = ($("#ch-amt2", host) || {}).value || "";
+    if (!amt || +amt <= 0) { msg("Enter a challan amount greater than zero."); return; }
+    go({ action: "generate_challan", amount: +amt });
+  });
+  const p = $("#ch-paid", host);
+  if (p) p.addEventListener("click", () => go({ action: "mark_challan_paid" }));
+  const l = $("#ch-legal", host);
+  if (l) l.addEventListener("click", () => go({ action: "escalate_legal" }));
+}
+
+function paintLegalTab(host, runId, d, fu, stage) {
+  const lg = fu.legal || {}, ch = fu.challan || {};
+  const canEsc = stage === "challan" && ch.number && !ch.paid_at;
+  host.innerHTML = `<div class="card">
+      <h2>Legal Notice</h2>
+      <p class="sub">${lg.reference ? "Case escalated — legal notice issued" : canEsc ? "Challan is unpaid — escalate this case to legal" : "Legal escalation follows an unpaid challan"}</p>
+      ${lg.reference ? `
+        <div class="det-kv"><span class="k">Reference</span><span class="v">${esc(lg.reference)}</span></div>
+        <div class="det-kv"><span class="k">Generated</span><span class="v">${esc(fmtDate(lg.generated_at))}</span></div>
+        <div class="det-kv"><span class="k">Challan</span><span class="v">${esc(ch.number || "—")} · ${esc(inr(ch.amount))} · Unpaid</span></div>
+        <div class="row-actions">
+          <button class="btn btn-outline btn-sm" id="lg-view">View Legal Notice (PDF)</button>
+          ${stage === "legal" ? `<button class="btn btn-gradient btn-sm" id="lg-resolve">Mark as Resolved</button>` : ""}
+        </div>
+        <div class="muted" id="case-msg" style="margin-top:8px;"></div>`
+      : canEsc ? `
+        <div class="row-actions"><button class="btn btn-gradient btn-sm" id="lg-go">Generate Legal Notice & Escalate</button></div>
+        <div class="muted" id="case-msg" style="margin-top:8px;"></div>`
+      : `<div class="empty">No legal notice on this case yet.</div>`}
+    </div>`;
+  const msg = (t) => { const m = $("#case-msg", host); if (m) m.textContent = t || ""; };
+  const v = $("#lg-view", host);
+  if (v) v.addEventListener("click", () => { state.docKind = "legal"; navigate("doc", runId); });
+  const g = $("#lg-go", host);
+  if (g) g.addEventListener("click", async () => {
+    msg("Saving…");
+    try { await caseAct(runId, { action: "escalate_legal" }); state.detTab = "legal"; navigate("details", runId); }
+    catch (e) { msg(e.message); }
+  });
+  const rs = $("#lg-resolve", host);
+  if (rs) rs.addEventListener("click", async () => {
+    msg("Saving…");
+    try { await caseAct(runId, { action: "resolve_case" }); navigate("details", runId); }
+    catch (e) { msg(e.message); }
+  });
+}
+
+function paintDocsTab(host, runId, d, fu) {
+  const rows = [`<div class="det-kv"><span class="k">Inspection Report</span><span class="v">Original findings & evidence</span>
+    <span style="margin-left:auto;"><button class="link-btn" data-docrep="1">View</button></span></div>`];
+  (fu.history || []).forEach((ev) => {
+    if (!ev.doc) return;
+    const label = ev.doc.type === "legal" ? "Legal Notice" : ev.doc.type.charAt(0).toUpperCase() + ev.doc.type.slice(1);
+    rows.push(`<div class="det-kv"><span class="k">${esc(label)} · v${esc(String(ev.doc.version))}</span>
+      <span class="v">${esc(fmtDate(ev.at))} · ${esc(ev.by_name || ev.by || "")}</span>
+      <span style="margin-left:auto;"><button class="link-btn" data-cdoc2="${esc(ev.doc.type)}">View</button></span></div>`);
+  });
+  host.innerHTML = `<div class="card"><h2>Documents</h2>
+    <p class="sub">Every generated record on this case — open any of them to print or save as PDF.</p>
+    ${rows.join("")}</div>`;
+  const rep = $("[data-docrep]", host);
+  if (rep) rep.addEventListener("click", () => { state.selectedRun = runId; navigate("report", runId); });
+  $$("[data-cdoc2]", host).forEach((b) => b.addEventListener("click", () => {
+    state.docKind = b.dataset.cdoc2;
+    navigate("doc", runId);
+  }));
+}
+
+function paintHistoryTab(host, fu) {
+  const evs = (fu.history || []).slice().reverse();
+  host.innerHTML = `<div class="card"><h2>Case History</h2>
+    <p class="sub">Every action on this case, newest first.</p>
+    ${evs.length ? `<div class="fu-timeline">${evs.map((h) => {
+      const m = TL_META[h.action] || ["●", String(h.action || "Update").replace(/_/g, " ")];
+      return `<div class="fu-ev"><span class="fu-dot"></span><span><b>${esc(m[1])}</b> · ${esc(h.by_name || h.by || "")} · ${esc(fmtDate(h.at))}${h.note ? ` — ${esc(h.note)}` : ""}</span></div>`;
+    }).join("")}</div>` : `<div class="empty">No events yet.</div>`}</div>`;
+}
+
+/* Printable enforcement documents: notice, challan, legal notice */
+async function vDoc(el, runId, kind) {
+  kind = ["notice", "challan", "legal"].includes(kind) ? kind : "notice";
+  if (!runId) {
+    el.innerHTML = `<div class="card"><div class="empty">Select a case first.</div></div>`;
+    return;
+  }
+  const d = await api(`/api/dashboard/scans/${runId}`);
+  if (d.error) {
+    el.innerHTML = `<div class="card"><div class="empty">${esc(d.error)}</div></div>`;
+    return;
+  }
+  const r = d.result || {};
+  const fu = d.follow_up || {};
+  const rec = kind === "notice" ? fu.notice : kind === "challan" ? fu.challan : fu.legal;
+  const back = () => navigate("details", runId);
+  if (!rec || (kind === "challan" && !rec.number) || (kind === "legal" && !rec.reference)) {
+    el.innerHTML = `<button class="back-link no-print" id="doc-back">← Back to case</button>
+      <div class="card"><div class="empty">This ${esc(kind === "legal" ? "legal notice" : kind)} has not been generated yet for this case.</div></div>`;
+    $("#doc-back").addEventListener("click", back);
+    return;
+  }
+  const checks = (r.compliance && r.compliance.checks) || [];
+  const issues = checks.filter((c) => c.status !== "PASS");
+  const supName = (state.sup && state.sup.name) || "Supervisor";
+  const titles = {
+    notice: [`Notice to Enterprise`, `NOTICE-${esc(d.inspection_id || runId)} · Version ${rec.version || 1}`],
+    challan: [`Challan`, `${esc(rec.number || "")} · ${esc(inr(rec.amount))}`],
+    legal: [`Legal Notice`, `${esc(rec.reference || "")}`],
+  };
+  const due = fu.due_date ? new Date(fu.due_date).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "—";
+  let body = "";
+  if (kind === "notice") {
+    body = `<p>To,<br><b>The Enterprise — ${esc(d.brand || "—")}</b> (Product: ${esc(d.product || "—")})</p>
+      <p><b>Subject: Notice to remedy non-compliance under the Legal Metrology (Packaged Commodities) Rules, 2011.</b></p>
+      <p>On ${esc(fmtDate(d.date))}, the above product was inspected at ${esc(d.city || "—")} by Officer ${esc(d.officer_name || "—")} and found <b>non-compliant</b> in ${issues.length} declaration${issues.length === 1 ? "" : "s"} listed below.</p>
+      <p>You are directed to remedy the violations and confirm compliance within <b>${fu.sla_days || 7} days</b>, i.e. on or before <b>${esc(due)}</b>. Failure to comply will result in a challan being raised against the enterprise.</p>`;
+  } else if (kind === "challan") {
+    const payBy = (() => { try { return new Date(new Date(rec.generated_at).getTime() + 15 * 864e5).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }); } catch (e) { return "—"; } })();
+    body = `<p>Whereas Notice${fu.notice ? ` v${fu.notice.version}` : ""} dated ${esc(fmtDate((fu.notice || {}).generated_at))} was served on <b>${esc(d.brand || "—")}</b> and the enterprise remains non-compliant on re-inspection, a penalty is hereby imposed:</p>
+      <table class="data"><tbody>
+        <tr><th>Challan No</th><td><b>${esc(rec.number || "")}</b></td><th>Amount</th><td><b>${esc(inr(rec.amount))}</b></td></tr>
+        <tr><th>Issued</th><td>${esc(fmtDate(rec.generated_at))}</td><th>Pay By</th><td><b>${esc(payBy)}</b></td></tr>
+        <tr><th>Payment</th><td colspan="3">${rec.paid_at ? `Paid · ${esc(fmtDate(rec.paid_at))}` : "<b>UNPAID</b> — non-payment will lead to legal escalation"}</td></tr>
+      </tbody></table>`;
+  } else {
+    body = `<p>Whereas Challan <b>${esc((fu.challan || {}).number || "")}</b> for <b>${esc(inr((fu.challan || {}).amount))}</b> issued on ${esc(fmtDate((fu.challan || {}).generated_at))} against <b>${esc(d.brand || "—")}</b> remains <b>unpaid</b> despite due notice, the case is hereby <b>escalated for legal proceedings</b> under the Legal Metrology Act, 2009.</p>
+      <p>The enterprise is directed to respond to this notice within <b>15 days</b>, failing which prosecution will be initiated as per law.</p>`;
+  }
+  el.innerHTML = `
+    <button class="back-link no-print" id="doc-back">← Back to case</button>
+    <div class="card print-report">
+      <div class="pr-head">
+        <div>
+          <div class="muted">CompliScan · Legal Metrology Enforcement</div>
+          <div class="pr-title">${titles[kind][0]}</div>
+          <div class="pr-id">${titles[kind][1]} · Generated ${esc(fmtDate(rec.generated_at))}</div>
+        </div>
+        <div>${statusChip(d.status)}</div>
+      </div>
+      <table class="data pr-meta"><tbody>
+        <tr><th>Product</th><td>${esc(d.product || "—")}</td><th>Brand</th><td>${esc(d.brand || "—")}</td></tr>
+        <tr><th>Inspection ID</th><td>${esc(d.inspection_id || runId)}</td><th>Inspection Date</th><td>${esc(fmtDate(d.date))}</td></tr>
+        <tr><th>Location</th><td>${esc(d.city || "—")}</td><th>Inspecting Officer</th><td>${esc(d.officer_name || "—")}</td></tr>
+      </tbody></table>
+      <div class="pr-disc">${body}</div>
+      <h2>Recorded Violations</h2>
+      <table class="data">
+        <thead><tr><th>Declaration</th><th>Status</th><th>Detail</th></tr></thead>
+        <tbody>${issues.map((c) => `<tr><td><b>${esc(c.label)}</b></td><td>${esc(c.status)}</td><td>${esc(c.reason || "—")}</td></tr>`).join("") || `<tr><td colspan="3"><div class="empty">No violations recorded.</div></td></tr>`}</tbody>
+      </table>
+      <table class="data pr-meta" style="margin-top:16px;"><tbody>
+        <tr><th>Inspecting Officer</th><td>${esc(d.officer_name || "—")}</td><th>Supervisor</th><td>${esc(supName)}</td></tr>
+        <tr><th>Officer Signature</th><td style="height:44px;"></td><th>Supervisor Signature</th><td></td></tr>
+      </tbody></table>
+      <p class="muted pr-disc">System-generated enforcement record. Verify thresholds, amounts and legal references against the current official rules before enforcement use.</p>
+      <div class="row-actions no-print">
+        <button class="btn btn-gradient btn-sm" id="doc-print">Print / Save as PDF</button>
+      </div>
+    </div>`;
+  $("#doc-back").addEventListener("click", back);
+  $("#doc-print").addEventListener("click", () => window.print());
 }
 
 async function vReport(el, runId) {
