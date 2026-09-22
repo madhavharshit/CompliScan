@@ -528,11 +528,33 @@ def api_officers(_sup: dict = Depends(require_roles("supervisor"))):
 
 @app.post("/api/dashboard/officers")
 def api_officer_add(payload: dict, _sup: dict = Depends(require_roles("supervisor"))):
-    officer_id = str(payload.get("id", "")).strip()
+    officer_id = str(payload.get("id", "") or payload.get("employee_id", "")).strip()
+    name = str(payload.get("name", "")).strip()
     if not officer_id:
         return {"error": "Officer ID is required"}
-    db.add_officer(officer_id, str(payload.get("name", "")).strip() or officer_id,
-                    str(payload.get("dept", "") or "Legal Metrology Department"))
+    if not name:
+        return {"error": "Full name is required"}
+    city = str(payload.get("city", "") or "").strip() or "Unknown"
+    dept = str(payload.get("dept", "") or "").strip() or city
+    try:
+        db.add_officer(
+            officer_id, name, dept,
+            email=str(payload.get("email", "") or ""),
+            phone=str(payload.get("phone", "") or ""),
+            team_role=str(payload.get("team_role", "") or payload.get("role", "") or "Inspector"),
+            city=city,
+            status=str(payload.get("status", "") or "Active"),
+            reporting_to=str(payload.get("reporting_to", "") or ""),
+        )
+    except ValueError as exc:
+        return {"error": str(exc)}
+    return {"status": "ok", "id": officer_id}
+
+
+@app.patch("/api/dashboard/officers/{officer_id}")
+def api_officer_update(officer_id: str, payload: dict, _sup: dict = Depends(require_roles("supervisor"))):
+    if not db.update_officer(officer_id, payload or {}):
+        raise HTTPException(status_code=404, detail="Officer not found")
     return {"status": "ok"}
 
 

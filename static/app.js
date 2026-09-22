@@ -320,6 +320,9 @@ async function enterApp() {
     if (active.id === "screen-history") await renderHistory(document.querySelector("#history-filters .filter-chip.active")?.dataset.filter || "all");
     if (active.id === "screen-reports") await renderReports();
   });
+  // …and poll for newly assigned follow-ups while the app is open
+  _fuSig = fuSig(state.followups);
+  setInterval(pollOfficerFollowups, 45000);
 }
 
 async function logout() {
@@ -576,6 +579,43 @@ function statusLabel(status) {
   return status;
 }
 
+function fuStageLabel(fu) {
+  const st = String((fu || {}).stage || "").toLowerCase();
+  if (st === "notice") return "Notice issued";
+  if (st === "verification") return "Under review";
+  if (st === "challan") return "Challan issued";
+  if (st === "legal") return "Legal escalation";
+  if (st === "resolved") return "Resolved";
+  return null;
+}
+
+let _fuSig = "";
+function fuSig(list) { return (list || []).map((x) => x.runId).sort().join("|"); }
+
+async function pollOfficerFollowups() {
+  // Real-time follow-up updates: lightweight 45s poll, never interrupts photo flow.
+  try {
+    if (document.hidden || !state.officer) return;
+    const active = document.querySelector(".screen.active");
+    if (active && ["screen-capture", "screen-analyzing", "screen-result"].includes(active.id)) return;
+    const fres = await authFetch("/api/officer/followups");
+    const fdata = await fres.json();
+    const list = Array.isArray(fdata.followups) ? fdata.followups.map(mapScanDoc) : [];
+    const sig = fuSig(list);
+    if (!_fuSig) { _fuSig = sig; return; }
+    if (sig === _fuSig) return;
+    const known = new Set((state.followups || []).map((x) => x.runId));
+    const fresh = list.filter((x) => !known.has(x.runId));
+    state.followups = list;
+    _fuSig = sig;
+    renderFollowupBanner();
+    if (active && active.id === "screen-home" && typeof renderHome === "function") {
+      try { await renderHome(); } catch (e) { /* keep current view */ }
+    }
+    fresh.forEach((f) => toast(`New follow-up assigned: ${f.product || "case"}`));
+  } catch (e) { /* best-effort; focus-resync is the backstop */ }
+}
+
 function renderFollowupBanner() {
   let banner = $("#home-followup-card");
   if (!banner) {
@@ -598,11 +638,12 @@ function renderFollowupBanner() {
     <div class="section-title" style="margin:2px 0 8px;">Follow-ups assigned (${open.length})</div>
     ${open.slice(0, 3).map((h) => {
       const fu = h.followUp || {};
+      const stageLbl = fuStageLabel(fu);
       return `<div class="hist-item" data-fu-row="${esc(h.runId)}">
         <div class="hist-thumb">${ICONS.warn}</div>
         <div class="hist-info">
           <div class="hn">${esc(h.product || "Unnamed product")}</div>
-          <div class="hd">${esc((fu.priority || "medium").toUpperCase())} · ${esc((fu.status || "OPEN"))} · ${esc(fmtDate(h.date))}${fu.due_date ? " · due " + esc(fmtDate(fu.due_date)) : ""}</div>
+          <div class="hd">${esc((fu.priority || "medium").toUpperCase())} · ${esc((fu.status || "OPEN"))}${stageLbl ? " · " + esc(stageLbl) : ""} · ${esc(fmtDate(h.date))}${fu.due_date ? " · due " + esc(fmtDate(fu.due_date)) : ""}</div>
         </div>
         <div class="hist-right"><button class="mini-btn" data-revisit="${esc(h.runId)}">Re-visit</button></div>
       </div>`;
@@ -944,7 +985,7 @@ function renderSummary(data) {
       }
       fuBanner.style.display = "";
       fuBanner.innerHTML = `
-        <div class="card-head"><div class="card-ic blue">${ICONS.warn}</div><div class="card-title">Follow-up: ${esc(fu.status)}${fu.priority ? " · " + esc(fu.priority) : ""}</div></div>
+        <div class="card-head"><div class="card-ic blue">${ICONS.warn}</div><div class="card-title">Follow-up: ${esc(fu.status)}${fuStageLabel(fu) ? " · " + esc(fuStageLabel(fu)) : ""}${fu.priority ? " · " + esc(fu.priority) : ""}</div></div>
         <div class="quality-sub">${esc(fu.note || "Supervisor requested a re-visit.")}${fu.due_date ? " · Due " + esc(fmtDate(fu.due_date)) : ""}</div>
         <div class="report-actions" style="margin-top:10px;">
           <button class="btn btn-primary" id="fu-accept">Accept</button>
@@ -1273,6 +1314,10 @@ function renderEvidence(images) {
     overlay.innerHTML = "";
     extracted.innerHTML = `<div class="empty-note">No annotated images available.</div>`;
     grid.innerHTML = "";
+    const subEmpty = $("#ev-extract-sub");
+    if (subEmpty) subEmpty.textContent = "No image";
+    const accEmpty = $("#ev-accuracy");
+    if (accEmpty) accEmpty.textContent = "AI OCR • —";
     return;
   }
 
@@ -1299,11 +1344,31 @@ function renderEvidence(images) {
   viewerWrap.classList.remove("swap");
   void viewerWrap.offsetWidth;
   viewerWrap.classList.add("swap");
-  $("#ev-extract-title").textContent = `Extracted Text (${imageLabel(img, idx)})`;
+  $("#ev-extract-sub").textContent = imageLabel(img, idx);
   $("#ev-full").href = source;
 
   extracted.innerHTML = "";
   const imgFields = img.fields || {};
+  // Header accuracy badge — mean confidence of detected declarations.
+  const detectedConfs = Object.keys(FIELD_LABELS)
+    .filter((k) => k !== "readability")
+    .map((k) => imgFields[k])
+    .filter((f) => f && f.detected && f.confidence != null)
+    .map((f) => Number(f.confidence) * 100);
+  const accuracyEl = $("#ev-accuracy");
+  if (accuracyEl) {
+    accuracyEl.textContent = detectedConfs.length
+      ? `AI OCR • ${Math.round(detectedConfs.reduce((a, b) => a + b, 0) / detectedConfs.length)}% accuracy`
+      : "AI OCR • —";
+  }
+  const EV_CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.18"/><path d="m8 12.5 2.7 2.7L16 9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const EV_WARN = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M12 3.5 22 20H2L12 3.5Z" fill="currentColor" opacity="0.2"/><path d="M12 3.5 22 20H2L12 3.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.2v.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const EV_INFO = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 11v5M12 7.8v.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const formatVal = (key, raw) => {
+    let s = String(raw ?? "");
+    if (key === "mrp" && s && !/^(₹|Rs\.?|INR)/i.test(s.trim())) s = "₹" + s.trim();
+    return esc(s).replace(/\n/g, "<br>");
+  };
   let shown = 0;
   Object.keys(FIELD_LABELS).forEach((key) => {
     if (key === "readability") return;
@@ -1313,12 +1378,19 @@ function renderEvidence(images) {
     const row = document.createElement("div");
     row.className = "ext-row evidence-field" + (state.activeEvidenceField === key ? " selected" : "");
     const confPct = Math.round((f.confidence || 0) * 100);
-    const pill = !f.detected
-      ? `<span class="conf-pill na">—</span>`
-      : `<span class="conf-pill ${confPct >= 90 ? "high" : confPct >= 60 ? "mid" : "low"}">${confPct}%</span>`;
-    const val = !f.detected || f.value == null
-      ? `<span class="v" style="color:var(--muted);font-weight:400;">Not detected</span>`
-      : `<span class="v">${key === "mrp" ? "₹" : ""}${esc(f.value)}</span>`;
+    let pill;
+    if (!f.detected) {
+      pill = `<span class="ev-conf na"><span class="ev-dash">—</span>${EV_INFO}</span>`;
+    } else if (confPct >= 85) {
+      pill = `<span class="ev-conf high">${EV_CHECK}<b>${confPct}%</b></span>`;
+    } else if (confPct >= 60) {
+      pill = `<span class="ev-conf mid">${EV_WARN}<b>${confPct}%</b></span>`;
+    } else {
+      pill = `<span class="ev-conf low">${EV_WARN}<b>${confPct}%</b></span>`;
+    }
+    const val = !f.detected || f.value == null || String(f.value).trim() === ""
+      ? `<span class="v not-detected">Not detected</span>`
+      : `<span class="v">${formatVal(key, f.value)}</span>`;
     row.innerHTML = `<span class="k">${esc(FIELD_LABELS[key])}</span>${val}${pill}`;
     if (f.detected && f.bbox) {
       row.tabIndex = 0;

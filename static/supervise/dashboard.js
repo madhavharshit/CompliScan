@@ -64,6 +64,7 @@ const state = {
   prodPage: 1, prodSearch: "", prodSort: "violations", prodViol: "all",
   prodBrand: "all", prodCat: "all", prodPer: 9,
   detTab: null, _detKey: "", caseUI: null, docKind: "notice",
+  team: { q: "", cities: [], role: "all", status: "all", page: 1, per: 12, expanded: [], collapsed: [], filtersOpen: true, drawer: false, editing: null },
 };
 
 const TITLES = {
@@ -76,7 +77,7 @@ const TITLES = {
   analytics: ["Analytics", "Trends, brands and officer performance"],
   rules: ["Rules", "PCR 2011 reference — what OCR verifies and what it cannot"],
   map: ["Map View", "Heatmap of violations by region"],
-  team: ["Team Management", "Manage officers and groups"],
+  team: ["Team Management", "Manage officers and groups across all cities"],
   settings: ["Settings", "Prototype configuration"],
 };
 
@@ -921,7 +922,7 @@ async function vReports(el, opts = {}) {
       </div>
       <div class="grow" style="overflow-x:auto;">
       <table class="data prod-table">
-        <thead><tr><th>S.No</th><th>Date</th><th>Product</th><th>Brand</th><th>Location</th><th>Official</th><th>Status</th><th>Report</th><th>Follow-up</th><th>Actions</th></tr></thead>
+        <thead><tr><th>S.No</th><th>Date</th><th>Product</th><th>Brand</th><th>Location</th><th>Official</th><th>Status</th><th>Follow-up</th><th>Actions</th></tr></thead>
         <tbody id="rep-tbody"></tbody>
       </table>
       </div>
@@ -1043,7 +1044,7 @@ function wirePager(host, go) {
 }
 
 function reportsRows(scans, start = 0) {
-  if (!scans.length) return `<tr><td colspan="10"><div class="empty">No scans match.</div></td></tr>`;
+  if (!scans.length) return `<tr><td colspan="9"><div class="empty">No scans match.</div></td></tr>`;
   return scans.map((s, i) => {
     const prod = String(s.product ?? "—");
     const brand = String(s.brand ?? "—");
@@ -1056,11 +1057,6 @@ function reportsRows(scans, start = 0) {
       <td>${esc(s.city)}</td>
       <td>${esc(s.officer_name)}</td>
       <td>${statusChip(s.status)}</td>
-      <td>${s.submitted
-        ? `<span class="status-chip sm COMPLIANT"><span class="status-dot"></span>Submitted</span>`
-        : s.report_generated
-          ? `<span class="status-chip sm REVIEW"><span class="status-dot"></span>Generated</span>`
-          : `<span class="muted">—</span>`}</td>
       <td>${followupShort(s.follow_up)}</td>
       <td class="actions-cell"><button class="link-btn" data-run="${esc(s.run_id)}">View</button></td>
     </tr>`;
@@ -1203,11 +1199,6 @@ const TL_META = {
   note: ["✎", "Note added"],
 };
 
-function docCard(title, sub, btn) {
-  return `<div class="doc-card"><span class="doc-ic">▤</span>
-    <div class="doc-tt">${esc(title)}</div><div class="muted small">${esc(sub)}</div>${btn}</div>`;
-}
-
 function nextStepCard(stage, fu) {
   const go = (tab, label) => `<button class="link-btn" data-cgoto="${tab}">${esc(label)}</button>`;
   if (stage === "none") return { t: "Initiate follow-up", s: "Assign officer & send notice", b: `<button class="link-btn" data-cact="initiate">Initiate</button>` };
@@ -1294,7 +1285,7 @@ async function vDetails(el, runId) {
   const host = $("#det-tab", el);
   if (tab === "followup") paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues);
   else if (tab === "overview") paintOverviewTab(host, runId, d, fu, r, issues, revisits);
-  else if (tab === "report") paintCaseReportTab(host, runId, d, fu, issues);
+  else if (tab === "report") paintCaseReportTab(host, runId, d, fu, issues, revisits);
   else if (tab === "challan") paintChallanTab(host, runId, d, fu, stage);
   else if (tab === "legal") paintLegalTab(host, runId, d, fu, stage);
   else if (tab === "docs") paintDocsTab(host, runId, d, fu);
@@ -1359,25 +1350,18 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
       ${fu.legal ? `<div class="det-kv"><span class="k">Legal Ref</span><span class="v">${esc(fu.legal.reference || "—")}</span></div>` : ""}`;
   }
 
-  const inspBtn = `<button class="btn btn-gradient btn-sm doc-btn" data-cdoc-report="1">Generate PDF</button>`;
   const noticeVer = fu.notice ? fu.notice.version : 0;
-  const noticeBtn = noticeVer
-    ? `<button class="btn btn-outline btn-sm doc-btn" data-cdoc="notice">View Notice</button>`
-    : (stage === "notice" ? `<button class="btn btn-gradient btn-sm doc-btn" data-cact="gen_notice">Generate PDF</button>` : `<button class="btn btn-outline btn-sm doc-btn" disabled>Not available</button>`);
-  const chBtn = fu.challan && fu.challan.number
-    ? `<button class="btn btn-outline btn-sm doc-btn" data-cdoc="challan">View Challan</button>`
-    : (stage === "notice" && fu.awaiting_challan ? `<button class="btn btn-gradient btn-sm doc-btn" data-cgoto="challan">Generate PDF</button>` : `<button class="btn btn-outline btn-sm doc-btn" disabled>Not available</button>`);
-  const docsHtml = `<div class="doc-grid">
-      ${docCard("Inspection Report", "Detailed findings & observations", inspBtn)}
-      ${docCard(noticeVer ? `Notice · v${noticeVer}` : "Notice", "Response deadline & terms", noticeBtn)}
-      ${docCard(fu.challan && fu.challan.number ? `Challan ${fu.challan.number}` : "Challan", "Penalty details & payment info", chBtn)}
-    </div>`;
+  const initiated = !!fu.initiated_at;
+  const docsCount = (fu.history || []).filter((ev) => ev.doc).length + 1; // + inspection report
+  const docsLink = `<div class="muted" style="margin-top:12px;">ⓘ Case documents auto-generate as the case moves — <button class="link-btn" data-cgoto="docs">${docsCount} document${docsCount === 1 ? "" : "s"} · View in Documents</button></div>`;
 
   let banner = "";
-  if (stage === "notice" && fu.awaiting_challan) {
+  if (stage === "notice" && !initiated) {
+    banner = `<div class="callout">ⓘ This follow-up was auto-opened — <b>initiate</b> to assign ${esc(d.officer_name || "the inspecting officer")} and send Notice v1. <button class="btn btn-gradient btn-sm" data-cact="initiate" style="margin-left:8px;">Initiate Follow-up</button></div>`;
+  } else if (stage === "notice" && fu.awaiting_challan) {
     banner = `<div class="callout">ⓘ Re-inspection found the enterprise <b>still non-compliant</b> — ready to raise a challan.</div>`;
   } else if (stage === "notice" && noticeVer) {
-    banner = `<div class="callout">ⓘ The notice has been generated. Awaiting response from the enterprise. <button class="link-btn" data-cdoc="notice" style="margin-left:8px;">◉ View Notice</button></div>`;
+    banner = `<div class="callout">ⓘ The notice has been generated. Awaiting response from the enterprise. <button class="link-btn" data-cdoc="notice" style="margin-left:8px;">◉ View Notice</button> <button class="link-btn" data-cact="gen_notice">Re-send</button></div>`;
   } else if (stage === "challan") {
     banner = `<div class="callout">ⓘ Challan <b>${esc((fu.challan || {}).number || "")}</b> is unpaid. Confirm payment when received, or escalate to legal.</div>`;
   }
@@ -1388,10 +1372,12 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
   const goRow = (t, s, act, extra = "") => `<button class="case-act" data-cact="${act}"><span class="ca-ic">▤</span><span class="ca-main"><b>${t}</b><span class="muted small">${s}</span></span><span class="att-go">›</span>${extra}</button>`;
   if (stage === "none") {
     acts.push(goRow("Initiate Follow-up", "Send notice to assigned officer", "initiate"));
+  } else if (!initiated) {
+    acts.push(goRow("Initiate Follow-up", `Adopt case — assign ${assignee} & send Notice v1`, "initiate"));
   } else {
     acts.push(doneRow("Initiate Follow-up", `Notice v${noticeVer} sent to ${assignee}`));
   }
-  if (stage === "notice" && !fu.awaiting_challan) {
+  if (stage === "notice" && !fu.awaiting_challan && initiated) {
     acts.push(ui.expand === "outcome"
       ? `<div class="case-act-form"><b>Re-inspection outcome</b><div class="row-actions">
            <button class="btn btn-gradient btn-sm" data-cact="outcome_ok">Compliant</button>
@@ -1464,17 +1450,17 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
       <div>
         <div class="card">
           <h2>Follow-up Workflow</h2>
-          <p class="sub">Track the progress and generate required documents at each stage.</p>
+          <p class="sub">Track the progress of every stage — documents generate automatically.</p>
           ${paintStepper(stage, fu, sla, revisits)}
           <div class="stage-card">
             <div class="stage-head"><span class="doc-ic">▤</span>
               <div><b>${esc(sTitle)}</b><div class="muted small">${esc(sDesc)}</div></div>
               <span class="stage-pill ${stagePill[0]}" style="margin-left:auto;">${esc(stagePill[1])}</span></div>
-            <div class="stage-grid"><div>${metaRows}</div>
-              <div><b>Generate Documents</b>${docsHtml}</div></div>
+            <div class="stage-grid single"><div>${metaRows}</div></div>
+            ${docsLink}
             ${banner}
-            ${stage === "none" ? `<div class="row-actions"><button class="btn btn-gradient btn-sm" data-cact="initiate">Initiate Follow-up</button></div>` : ""}
-            ${stage === "notice" && !fu.awaiting_challan ? `<div class="row-actions">
+            ${stage === "none" || (stage === "notice" && !initiated) ? `<div class="row-actions"><button class="btn btn-gradient btn-sm" data-cact="initiate">Initiate Follow-up</button></div>` : ""}
+            ${stage === "notice" && !fu.awaiting_challan && initiated ? `<div class="row-actions">
               <button class="btn btn-outline btn-sm" data-cact="outcome_ok">Mark Compliant</button>
               <button class="btn btn-outline btn-sm" data-cact="outcome_bad">Mark Non-Compliant</button></div>` : ""}
           </div>
@@ -1531,7 +1517,7 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
     else if (a === "resolve") { state.caseUI = { expand: "resolve" }; navigate("details", runId); }
     else if (a === "resolve_go") run({ action: "resolve_case" });
     else if (a === "reopen") { state.caseUI = { expand: "reopen" }; navigate("details", runId); }
-    else if (a === "reopen_go") run({ action: "reopen" });
+    else if (a === "reopen_go") run({ action: "reopen_case" });
     else if (a === "note") { state.caseUI = { expand: ui.expand === "note" ? null : "note" }; navigate("details", runId); }
     else if (a === "note_go") {
       const v = (($("#note-text") || {}).value || "").trim();
@@ -1549,8 +1535,6 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
     state.docKind = b.dataset.cdoc;
     navigate("doc", runId);
   }));
-  const docRep = $("[data-cdoc-report]", host);
-  if (docRep) docRep.addEventListener("click", () => { state.selectedRun = runId; navigate("report", runId); });
 }
 
 function paintOverviewTab(host, runId, d, fu, r, issues, revisits) {
@@ -1610,16 +1594,20 @@ function paintOverviewTab(host, runId, d, fu, r, issues, revisits) {
   $$("[data-revisit]", host).forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); navigate("details", a.dataset.revisit); }));
 }
 
-function paintCaseReportTab(host, runId, d, fu, issues) {
+function paintCaseReportTab(host, runId, d, fu, issues, revisits) {
+  const latest = (revisits || [])[0];
   host.innerHTML = `<div class="card">
       <h2>Inspection Report</h2>
       <p class="sub">Printable record of the original inspection — findings, evidence and officer verification.</p>
+      ${latest ? `<div class="callout">ⓘ <b>Updated inspection available</b> — re-visit on ${esc(fmtDate(latest.date))} by ${esc(latest.officer_name || "—")}: <b>${esc(latest.status || "—")}</b>${(revisits || []).length > 1 ? ` (${(revisits || []).length} re-visits total)` : ""}. <button class="link-btn" data-revisit-rep="${esc(latest.run_id)}" style="margin-left:8px;">Open Updated Report</button></div>` : ""}
       <div class="det-kv"><span class="k">Report</span><span class="v">${d.submitted ? "Submitted to supervisor" : d.report_generated ? "Generated, not yet submitted" : "Not generated yet"}</span></div>
       <div class="det-kv"><span class="k">Findings</span><span class="v">${issues.length} issue${issues.length === 1 ? "" : "s"} flagged</span></div>
       <div class="det-kv"><span class="k">Status</span><span class="v">${esc(d.status || "—")}</span></div>
       <div class="row-actions"><button class="btn btn-gradient btn-sm" id="cr-open">Open Printable Report</button></div>
     </div>`;
   $("#cr-open", host).addEventListener("click", () => { state.selectedRun = runId; navigate("report", runId); });
+  const up = $("[data-revisit-rep]", host);
+  if (up) up.addEventListener("click", () => { state.selectedRun = up.dataset.revisitRep; navigate("report", up.dataset.revisitRep); });
 }
 
 function paintChallanTab(host, runId, d, fu, stage) {
@@ -2038,47 +2026,441 @@ async function vMap(el) {
   setTimeout(() => renderRealMap("real-map", pins), 0);
 }
 
+/* ================= team management (live officers) ================= */
+function normalizeOfficer(o) {
+  const role = String(o.team_role || o.role || "Inspector").trim().toLowerCase() === "supervisor" ? "Supervisor" : "Inspector";
+  let st = String(o.status || "Active").trim();
+  const low = st.toLowerCase();
+  st = low === "on leave" || low === "on_leave" || low === "on-leave" ? "On Leave"
+    : low === "suspended" ? "Suspended"
+    : low === "pending" ? "Pending" : "Active";
+  const rawCity = String(o.city || "").trim();
+  const rawDept = String(o.dept || "").trim();
+  const city = rawCity || (rawDept && rawDept !== "Legal Metrology Department" ? rawDept : "Unknown");
+  return {
+    id: String(o.id || ""),
+    name: String(o.name || o.id || ""),
+    email: String(o.email || ""),
+    phone: String(o.phone || ""),
+    team_role: role,
+    city,
+    status: st,
+    reporting_to: String(o.reporting_to || ""),
+    scans: Number(o.scans ?? o.scans_count ?? 0),
+    violations: Number(o.violations || 0),
+  };
+}
+
+function teamInitials(name) {
+  const parts = String(name || "?").trim().split(/\s+/).filter(Boolean);
+  return (((parts[0] || "?")[0] || "") + (((parts[1] || "")[0] || ""))).toUpperCase();
+}
+
+function teamRolePill(role) {
+  const cls = role === "Supervisor" ? "sup" : "insp";
+  return `<span class="role-pill ${cls}">${esc(role)}</span>`;
+}
+
+function teamStatusPill(status) {
+  const cls = status === "Active" ? "active" : status === "On Leave" ? "leave" : status === "Suspended" ? "susp" : "pend";
+  const dot = status === "Active" ? "●" : status === "On Leave" ? "◐" : status === "Suspended" ? "●" : "◷";
+  return `<span class="team-status ${cls}">${dot} ${esc(status)}</span>`;
+}
+
+function teamFiltered(all) {
+  const t = state.team;
+  const q = (t.q || "").trim().toLowerCase();
+  return all.filter((o) => {
+    if (t.cities && t.cities.length && !t.cities.includes(o.city)) return false;
+    if (t.role !== "all" && o.team_role !== t.role) return false;
+    if (t.status !== "all" && o.status !== t.status) return false;
+    if (q && !`${o.name} ${o.id} ${o.email} ${o.phone} ${o.city}`.toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name));
+}
+
 async function vTeam(el) {
   const data = await api("/api/dashboard/officers");
-  const groups = {};
-  data.officers.forEach((o) => {
-    (groups[o.dept] = groups[o.dept] || []).push(o);
+  state._teamCache = (data.officers || []).map(normalizeOfficer);
+  if (!state.team) state.team = { q: "", cities: [], role: "all", status: "all", page: 1, per: 12, expanded: [], collapsed: [], filtersOpen: true, drawer: false, editing: null };
+  if (!Array.isArray(t.cities)) t.cities = [];
+  if (!Array.isArray(t.expanded)) t.expanded = [];
+  if (!Array.isArray(t.collapsed)) t.collapsed = [];
+  paintTeam(el);
+}
+
+function paintTeam(el) {
+  const t = state.team;
+  const all = (state._teamCache || []).map(normalizeOfficer);
+  const filtered = teamFiltered(all);
+  const total = all.length;
+  const cities = [...new Set(all.map((o) => o.city))].sort();
+  const active = all.filter((o) => o.status === "Active").length;
+  const pending = all.filter((o) => o.status === "Pending").length;
+  const activePct = total ? Math.round((100 * active) / total) : 0;
+  const filterCount = ((t.cities || []).length ? 1 : 0) + (t.role !== "all" ? 1 : 0) + (t.status !== "all" ? 1 : 0) + (t.q.trim() ? 1 : 0);
+
+  const per = t.per || 12;
+  const pages = Math.max(1, Math.ceil(filtered.length / per));
+  t.page = Math.min(Math.max(1, t.page), pages);
+  const start = (t.page - 1) * per;
+  const slice = filtered.slice(start, start + per);
+
+  // City totals across the whole filtered set (headers stay truthful per page).
+  const cityTotals = {};
+  filtered.forEach((o) => { cityTotals[o.city] = (cityTotals[o.city] || 0) + 1; });
+  const citySeenBefore = {};
+  filtered.slice(0, start).forEach((o) => { citySeenBefore[o.city] = (citySeenBefore[o.city] || 0) + 1; });
+
+  const groups = [];
+  slice.forEach((o) => {
+    if (!groups.length || groups[groups.length - 1].city !== o.city) groups.push({ city: o.city, rows: [] });
+    groups[groups.length - 1].rows.push(o);
   });
+
+  const end = Math.min(filtered.length, start + per);
+  const collapsed = t.collapsed || [];
+  const expanded = t.expanded || [];
+
   el.innerHTML = `
-    ${Object.entries(groups).map(([dept, members]) => `
-      <div class="card">
-        <div class="team-head">${esc(dept)} <span class="count">${members.length} officer${members.length === 1 ? "" : "s"}</span></div>
-        <table class="data">
-          <thead><tr><th>Officer ID</th><th>Name</th><th>Scans</th><th>Violations</th><th></th></tr></thead>
-          <tbody>${members.map((o) => `<tr>
-            <td><b>${esc(o.id)}</b></td><td>${esc(o.name)}</td><td>${o.scans}</td><td>${o.violations || 0}</td>
-            <td><button class="link-btn" data-remove="${esc(o.id)}">Remove</button></td>
-          </tr>`).join("")}</tbody>
-        </table>
-      </div>`).join("") || `<div class="card"><div class="empty">No teams yet.</div></div>`}
-    <div class="card">
-      <h2>Add Officer</h2>
-      <p class="sub">Register an officer ID they can sign in with on the inspect app</p>
-      <div class="inline-form">
-        <input id="new-off-id" placeholder="Officer ID (e.g. OFF6604)">
-        <input id="new-off-name" placeholder="Full name">
-        <input id="new-off-dept" placeholder="Group / department">
-        <button class="btn btn-gradient btn-sm" id="add-off">Add</button>
+    <div class="team-live-row"><span class="live-chip"><span class="dot"></span>Live · shared database</span></div>
+    <div class="team-kpis">
+      <div class="team-kpi"><span class="team-kpi-ic blue">👤</span><div><span class="team-kpi-label">Total Officers</span><b>${total}</b><span class="team-kpi-sub">across ${cities.length} ${cities.length === 1 ? "city" : "cities"}</span></div></div>
+      <div class="team-kpi"><span class="team-kpi-ic green">📍</span><div><span class="team-kpi-label">Cities</span><b>${cities.length}</b><span class="team-kpi-sub">${cities.length ? "All cities active" : "No cities yet"}</span></div></div>
+      <div class="team-kpi"><span class="team-kpi-ic shield">🛡</span><div><span class="team-kpi-label">Active Officers</span><b>${active}</b><span class="team-kpi-sub">${activePct}% of total</span></div></div>
+      <div class="team-kpi"><span class="team-kpi-ic amber">◷</span><div><span class="team-kpi-label">Pending Invites</span><b>${pending}</b><span class="team-kpi-sub">Awaiting acceptance</span></div></div>
+    </div>
+    <div class="card team-toolbar-card">
+      <div class="toolbar team-toolbar">
+        <input class="search team-search" id="team-search" placeholder="Search by name, ID, email, phone, or city…" value="${esc(t.q)}" autocomplete="off">
+        <span class="team-filter-set"${t.filtersOpen ? "" : ' style="display:none;"'}>
+          <span class="cdrop" id="tf-city"></span>
+          <span class="cdrop" id="tf-role"></span>
+          <span class="cdrop" id="tf-status"></span>
+          <button class="link-btn ghost" id="team-clear">Clear All</button>
+        </span>
+        <span class="team-tools">
+          <button class="btn btn-outline btn-sm" id="team-filter-btn">⧩ Filters${filterCount ? ` · ${filterCount}` : ""}</button>
+          <button class="btn btn-outline btn-sm" id="team-refresh" title="Reload from database">Refresh</button>
+          <button class="btn btn-gradient btn-sm" id="team-add">＋ Add Officer</button>
+        </span>
       </div>
-    </div>`;
-  $$("[data-remove]", el).forEach((b) => b.addEventListener("click", async () => {
-    if (!confirm(`Remove ${b.dataset.remove} from your team? Their past scans stay on record.`)) return;
-    await api(`/api/dashboard/officers/${encodeURIComponent(b.dataset.remove)}`, { method: "DELETE" });
-    navigate("team");
-  }));
-  $("#add-off").addEventListener("click", async () => {
-    const id = $("#new-off-id").value.trim();
-    if (!id) return;
-    await api("/api/dashboard/officers", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, name: $("#new-off-name").value.trim(), dept: $("#new-off-dept").value.trim() }),
+    </div>
+    <div id="team-groups">
+      ${groups.map((g) => {
+        const isCollapsed = collapsed.includes(g.city);
+        const isExpanded = expanded.includes(g.city);
+        const shown = isCollapsed ? [] : (isExpanded ? g.rows : g.rows.slice(0, 4));
+        const before = citySeenBefore[g.city] || 0;
+        const remaining = (cityTotals[g.city] || 0) - before - shown.length;
+        return `
+        <div class="card team-city">
+          <button class="team-city-head" data-cityhead="${esc(g.city)}">
+            <span class="team-pin">📍</span><b>${esc(g.city)}</b>
+            <span class="count">${cityTotals[g.city]} officer${cityTotals[g.city] === 1 ? "" : "s"}</span>
+            <span class="team-chev">${isCollapsed ? "▸" : "▾"}</span>
+          </button>
+          ${isCollapsed ? "" : `
+          <div style="overflow-x:auto;"><table class="data team-table">
+            <thead><tr><th>Name</th><th>Role</th><th>ID</th><th>Contact</th><th>Status</th><th></th></tr></thead>
+            <tbody>
+              ${shown.map((o) => `
+              <tr>
+                <td><div class="team-user"><span class="avatar">${esc(teamInitials(o.name))}</span><b>${esc(o.name)}</b></div></td>
+                <td>${teamRolePill(o.team_role)}</td>
+                <td class="muted">${esc(o.id)}</td>
+                <td>${o.phone ? `<span class="team-phone">📞 ${esc(o.phone.startsWith("+") ? o.phone : "+91 " + o.phone)}</span>` : `<span class="muted">—</span>`}</td>
+                <td>${teamStatusPill(o.status)}</td>
+                <td class="actions-cell"><div class="kebab-wrap">
+                  <button class="kebab" data-kebab="${esc(o.id)}" aria-label="Officer actions">•••</button>
+                  <div class="kebab-menu" data-menu="${esc(o.id)}">
+                    <button data-edit="${esc(o.id)}">Edit Details</button>
+                    ${o.status !== "Active" ? `<button data-act="Active" data-id="${esc(o.id)}">Set Active</button>` : ""}
+                    ${o.status !== "On Leave" ? `<button data-act="On Leave" data-id="${esc(o.id)}">Set On Leave</button>` : ""}
+                    ${o.status !== "Suspended" ? `<button data-act="Suspended" data-id="${esc(o.id)}">Suspend</button>` : ""}
+                    <button class="danger" data-remove="${esc(o.id)}">Remove</button>
+                  </div>
+                </div></td>
+              </tr>`).join("") || `<tr><td colspan="6"><div class="empty">No officers in this group.</div></td></tr>`}
+            </tbody>
+          </table></div>
+          ${remaining > 0 ? `<button class="team-more" data-more="${esc(g.city)}">+${remaining} more officer${remaining === 1 ? "" : "s"} <span>›</span></button>` : ""}
+          `}
+        </div>`;
+      }).join("") || `<div class="card"><div class="empty">No officers match these filters. <button class="link-btn" id="team-empty-clear">Clear filters</button></div></div>`}
+    </div>
+    <div class="team-foot">
+      <span class="muted">Showing ${filtered.length ? `${start + 1}–${end}` : "0"} of ${filtered.length} officer${filtered.length === 1 ? "" : "s"}${filtered.length !== all.length ? ` (filtered from ${all.length})` : ""}</span>
+      <div class="pager" id="team-pages"></div>
+    </div>
+    <div class="team-drawer-backdrop${t.drawer ? " open" : ""}" id="team-backdrop"></div>
+    <aside class="team-drawer${t.drawer ? " open" : ""}" id="team-drawer" aria-label="${t.editing ? "Edit officer" : "Add new officer"}">
+      <div class="drawer-head"><div><h2>${t.editing ? "Edit Officer" : "Add New Officer"}</h2><p class="sub">${t.editing ? "Update this officer's details — changes apply immediately" : "Register an officer and assign them to a city"}</p></div>
+        <button class="kebab" id="team-drawer-x" aria-label="Close">✕</button></div>
+      <div class="drawer-steps"><span class="on"><i>1</i>Personal Info</span><span class="on"><i>2</i>Assignment</span><span><i>3</i>Access &amp; Review</span></div>
+      <div class="drawer-sec">Personal Information</div>
+      <label class="drawer-field"><span>Full Name *</span><input id="to-name" placeholder="Enter full name" autocomplete="off"></label>
+      <label class="drawer-field"><span>Email Address *</span><input id="to-email" placeholder="officer@company.com" autocomplete="off"></label>
+      <div class="drawer-field"><span>Phone Number *</span>
+        <div class="phone-row"><select id="to-code" aria-label="Country code"><option value="+91">+91</option><option value="+1">+1</option><option value="+44">+44</option><option value="+61">+61</option></select><input id="to-phone" placeholder="98765 43210" autocomplete="off"></div></div>
+      <label class="drawer-field"><span>Employee ID *</span><input id="to-id" placeholder="e.g. OFF1234" autocomplete="off"${t.editing ? " disabled" : ""}></label>
+      <div class="drawer-field"><span>Role *</span><div class="cdrop" id="to-role"></div></div>
+      <div class="drawer-sec">City &amp; Assignment</div>
+      <div class="drawer-field"><span>City *</span><div class="cdrop" id="to-city-dd"></div>
+        <input id="to-city" placeholder="Type new city name" autocomplete="off" style="display:none;margin-top:6px;"></div>
+      <div class="drawer-field"><span>Status *</span><div class="cdrop" id="to-status"></div></div>
+      <div class="drawer-field"><span>Reporting To (Optional)</span><div class="cdrop" id="to-rep"></div></div>
+      <div class="drawer-sec">Additional Details</div>
+      <div class="drawer-field"><span>Profile Photo</span>
+        <label class="photo-drop"><input type="file" id="to-photo" accept="image/*" hidden><span class="photo-ic">📤</span><b>Click to upload photo</b><span class="muted small">or drag and drop · PNG, JPG (Max 2MB)</span><span class="muted small" id="to-photo-name"></span></label></div>
+      <div class="muted small" id="team-form-msg" style="min-height:18px;"></div>
+      <div class="drawer-actions"><button class="btn btn-outline btn-sm" id="team-cancel">Cancel</button><button class="btn btn-gradient btn-sm" id="team-submit">${t.editing ? "Save Changes" : "Add Officer"}</button></div>
+      <p class="muted small">The officer signs in on the inspect app with <b>Employee ID + Full Name</b> immediately after creation.</p>
+    </aside>`;
+
+  // pager
+  const pg = $("#team-pages", el);
+  if (pg) {
+    const pagesTotal = Math.max(1, Math.ceil(filtered.length / per));
+    pg.innerHTML = pagerHTML(t.page, pagesTotal);
+    wirePager(pg, (v) => {
+      t.page = v === "prev" ? t.page - 1 : v === "next" ? t.page + 1 : +v;
+      paintTeam(el);
     });
-    navigate("team");
+  }
+
+  // search (debounced, keeps focus)
+  const search = $("#team-search", el);
+  let deb = null;
+  search.addEventListener("input", () => {
+    clearTimeout(deb);
+    deb = setTimeout(() => {
+      t.q = search.value;
+      t.page = 1;
+      paintTeam(el);
+      const back = $("#team-search", el);
+      if (back) { back.focus({ preventScroll: true }); back.setSelectionRange(back.value.length, back.value.length); }
+    }, 350);
+  });
+
+  // dropdown filters — same custom UI as Reports / Products.
+  // City is multi-select: changes apply once when the panel closes, so the
+  // list never re-renders on each individual checkbox toggle.
+  mountMultiDrop($("#tf-city", el), {
+    values: t.cities || [],
+    options: cities,
+    allLabel: "All Cities",
+    prefix: "Cities",
+    onApply: (v) => { t.cities = v; t.page = 1; paintTeam(el); },
+  });
+  mountSingleDrop($("#tf-role", el), {
+    value: t.role,
+    options: [{ value: "all", label: "All Roles" }, { value: "Inspector", label: "Inspector" }, { value: "Supervisor", label: "Supervisor" }],
+    onPick: (v) => { t.role = v; t.page = 1; paintTeam(el); },
+  });
+  mountSingleDrop($("#tf-status", el), {
+    value: t.status,
+    options: [{ value: "all", label: "All Statuses" }, { value: "Active", label: "Active" }, { value: "On Leave", label: "On Leave" }, { value: "Suspended", label: "Suspended" }, { value: "Pending", label: "Pending" }],
+    onPick: (v) => { t.status = v; t.page = 1; paintTeam(el); },
+  });
+
+  const clearAll = () => { t.q = ""; t.cities = []; t.role = "all"; t.status = "all"; t.page = 1; t.expanded = []; paintTeam(el); };
+  $("#team-clear", el)?.addEventListener("click", clearAll);
+  $("#team-empty-clear", el)?.addEventListener("click", clearAll);
+  // Toggle the filter row in place — no repaint, no reset of scrolled position.
+  $("#team-filter-btn", el)?.addEventListener("click", () => {
+    t.filtersOpen = !t.filtersOpen;
+    const set = $(".team-filter-set", el);
+    if (set) set.style.display = t.filtersOpen ? "" : "none";
+    closeAllDrops(null);
+  });
+  $("#team-refresh", el)?.addEventListener("click", () => navigate("team"));
+  $("#team-add", el)?.addEventListener("click", () => { t.editing = null; t.drawer = true; paintTeam(el); });
+  const closeDrawer = () => { t.drawer = false; t.editing = null; paintTeam(el); };
+  $("#team-drawer-x", el)?.addEventListener("click", closeDrawer);
+  $("#team-backdrop", el)?.addEventListener("click", closeDrawer);
+  $("#team-cancel", el)?.addEventListener("click", closeDrawer);
+
+  // city collapse + "+N more"
+  $$("[data-cityhead]", el).forEach((b) => b.addEventListener("click", () => {
+    const c = b.dataset.cityhead;
+    t.collapsed = t.collapsed || [];
+    t.collapsed = t.collapsed.includes(c) ? t.collapsed.filter((x) => x !== c) : [...t.collapsed, c];
+    paintTeam(el);
+  }));
+  $$("[data-more]", el).forEach((b) => b.addEventListener("click", () => {
+    const c = b.dataset.more;
+    t.expanded = t.expanded || [];
+    const g = groups.find((x) => x.city === c);
+    if (!t.expanded.includes(c) && g && g.rows.length > 4) {
+      t.expanded.push(c);
+      paintTeam(el);
+    } else if (t.page < pages) {
+      t.page += 1;
+      paintTeam(el);
+    }
+  }));
+
+  // kebab row menus — fixed-positioned so the table's horizontal scroll
+  // container never clips them; flips upward when the row sits low on screen.
+  $$("[data-kebab]", el).forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const id = b.dataset.kebab;
+    const menu = $(`[data-menu="${CSS.escape(id)}"]`, el);
+    const wasOpen = menu?.classList.contains("open");
+    $$(".kebab-menu.open", el).forEach((m) => { m.classList.remove("open"); m.style.cssText = ""; });
+    if (!menu || wasOpen) return;
+    const r = b.getBoundingClientRect();
+    menu.classList.add("open");
+    const mw = 160;
+    const mh = menu.offsetHeight || 160;
+    const openUp = r.bottom + mh + 8 > window.innerHeight;
+    menu.style.position = "fixed";
+    menu.style.right = "auto";
+    menu.style.left = `${Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw))}px`;
+    menu.style.top = openUp ? `${Math.max(8, r.top - mh - 4)}px` : `${r.bottom + 4}px`;
+  }));
+  document.addEventListener("click", () => $$(".kebab-menu.open", el).forEach((m) => { m.classList.remove("open"); m.style.cssText = ""; }), { once: true });
+  $$("[data-edit]", el).forEach((b) => b.addEventListener("click", () => {
+    const o = (state._teamCache || []).find((x) => x.id === b.dataset.edit);
+    if (!o) return;
+    t.editing = b.dataset.edit;
+    t.drawer = true;
+    paintTeam(el);
+  }));
+  $$("[data-act]", el).forEach((b) => b.addEventListener("click", async () => {
+    try {
+      const res = await fetch(`/api/dashboard/officers/${encodeURIComponent(b.dataset.id)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", ...authHeader() },
+        body: JSON.stringify({ status: b.dataset.act }),
+      });
+      if (!res.ok) throw new Error("update failed");
+      const fresh = await api("/api/dashboard/officers");
+      state._teamCache = (fresh.officers || []).map(normalizeOfficer);
+      paintTeam(el);
+    } catch (e) { /* keep list on failure */ }
+  }));
+  $$("[data-remove]", el).forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm(`Remove ${b.dataset.remove}? Their past scans stay on record.`)) return;
+    await api(`/api/dashboard/officers/${encodeURIComponent(b.dataset.remove)}`, { method: "DELETE" });
+    const fresh = await api("/api/dashboard/officers");
+    state._teamCache = (fresh.officers || []).map(normalizeOfficer);
+    paintTeam(el);
+  }));
+
+  if (t.drawer) wireDrawer(el);
+}
+
+function wireDrawer(el) {
+  const t = state.team;
+  const all = state._teamCache || [];
+  const drawer = $("#team-drawer", el);
+  if (!drawer || !drawer.classList.contains("open")) return;
+  if (drawer.dataset.wired) return;
+  drawer.dataset.wired = "1";
+
+  const editing = t.editing ? all.find((o) => o.id === t.editing) : null;
+  const cities = [...new Set(all.map((o) => o.city))].filter((c) => c && c !== "Unknown").sort();
+
+  // City picker — select from existing cities, or choose "＋ New city…" to type.
+  const cityChoices = [...cities.map((c) => ({ value: c, label: c })), { value: "__new__", label: "＋ New city…" }];
+  const setCityInput = (show) => {
+    const inp = $("#to-city", el);
+    if (inp) inp.style.display = show ? "" : "none";
+    if (show) inp.focus();
+  };
+  const cityHost = $("#to-city-dd", el);
+  mountSingleDrop(cityHost, {
+    value: editing && cities.includes(editing.city) ? editing.city : (editing ? "__new__" : (cities[0] || "__new__")),
+    options: cityChoices.length ? cityChoices : [{ value: "__new__", label: "＋ New city…" }],
+    onPick: (v) => {
+      if (v === "__new__") setCityInput(true);
+      else { setCityInput(false); const inp = $("#to-city", el); if (inp) inp.value = ""; }
+    },
+  });
+  if (cityHost && cityHost.dataset.value === "__new__") {
+    setCityInput(true);
+    const inp = $("#to-city", el);
+    if (inp && editing) inp.value = editing.city || "";
+  }
+
+  mountSingleDrop($("#to-role", el), {
+    value: editing ? editing.team_role : "Inspector",
+    options: [{ value: "Inspector", label: "Inspector" }, { value: "Supervisor", label: "Supervisor" }],
+    onPick: () => {},
+  });
+  mountSingleDrop($("#to-status", el), {
+    value: editing ? editing.status : "Active",
+    options: [{ value: "Active", label: "Active" }, { value: "On Leave", label: "On Leave" }, { value: "Suspended", label: "Suspended" }, { value: "Pending", label: "Pending" }],
+    onPick: () => {},
+  });
+  mountSingleDrop($("#to-rep", el), {
+    value: editing ? (editing.reporting_to || "") : "",
+    options: [{ value: "", label: "None" }, ...all.filter((o) => o.id !== t.editing).map((o) => ({ value: o.id, label: `${o.name} (${o.id})` }))],
+    onPick: () => {},
+  });
+
+  // Prefill personal fields when editing.
+  if (editing) {
+    $("#to-name", el).value = editing.name;
+    $("#to-email", el).value = editing.email || "";
+    $("#to-id", el).value = editing.id;
+    const m = String(editing.phone || "").match(/^(\+\d{1,3})\s*(.*)$/);
+    if (m) { $("#to-code", el).value = m[1]; $("#to-phone", el).value = m[2]; }
+    else { $("#to-phone", el).value = String(editing.phone || "").replace(/^\+?91\s*/, ""); }
+  }
+
+  $("#to-photo", el)?.addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    $("#to-photo-name", el).textContent = f ? `Selected: ${f.name}` : "";
+  });
+
+  $("#team-submit", el)?.addEventListener("click", async () => {
+    const msg = $("#team-form-msg", el);
+    const say = (s) => { if (msg) msg.textContent = s; };
+    const name = $("#to-name", el).value.trim();
+    const email = $("#to-email", el).value.trim();
+    const code = $("#to-code", el).value;
+    const phoneInput = $("#to-phone", el).value.trim();
+    const phoneRaw = phoneInput.replace(/[\s-]/g, "");
+    const oid = $("#to-id", el).value.trim().toUpperCase();
+    const role = $("#to-role", el).dataset.value || "Inspector";
+    const status = $("#to-status", el).dataset.value || "Active";
+    const rep = $("#to-rep", el).dataset.value || "";
+    const cityChoice = $("#to-city-dd", el).dataset.value;
+    const city = cityChoice === "__new__" ? $("#to-city", el).value.trim() : cityChoice;
+    if (!name) return say("Full name is required.");
+    if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say("Enter a valid email address.");
+    if (!phoneRaw || phoneRaw.replace(/\D/g, "").length < 7) return say("Enter a valid phone number.");
+    if (!oid) return say("Employee ID is required (e.g. OFF1234).");
+    if (!city) return say("Select or enter a city.");
+    say("Saving…");
+    const payload = {
+      name, email, phone: `${code} ${phoneInput}`,
+      team_role: role, role, city, reporting_to: rep, status,
+    };
+    try {
+      let res;
+      if (t.editing) {
+        res = await fetch(`/api/dashboard/officers/${encodeURIComponent(t.editing)}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json", ...authHeader() },
+          body: JSON.stringify(payload),
+        });
+      } else {
+        res = await fetch("/api/dashboard/officers", {
+          method: "POST", headers: { "Content-Type": "application/json", ...authHeader() },
+          body: JSON.stringify({ id: oid, ...payload }),
+        });
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) throw new Error(data.error || "Could not save officer.");
+      t.drawer = false;
+      t.editing = null;
+      t.page = 1;
+      const fresh = await api("/api/dashboard/officers");
+      state._teamCache = (fresh.officers || []).map(normalizeOfficer);
+      paintTeam(el);
+    } catch (e) { say(e.message); }
   });
 }
 

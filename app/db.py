@@ -77,9 +77,19 @@ def backfill_runs() -> int:
 def upsert_officer(officer_id: str, name: str, dept: str = "Legal Metrology Department") -> None:
     if not officer_id:
         return
+    # Preserve supervisor-managed fields (city/role/status/contact) on every
+    # scan — only refresh identity + activity, backfill defaults on insert.
     _officers().update_one(
         {"_id": officer_id},
-        {"$set": {"name": name or officer_id, "dept": dept or "Legal Metrology Department", "last_seen": now_iso()}},
+        {
+            "$set": {"name": name or officer_id, "dept": dept or "Legal Metrology Department", "last_seen": now_iso()},
+            "$setOnInsert": {
+                "created_at": now_iso(),
+                "status": "Active",
+                "team_role": "Inspector",
+                "city": "Unknown",
+            },
+        },
         upsert=True,
     )
 
@@ -276,7 +286,7 @@ def update_followup(run_id: str, action: str, by_id: str, note: str = "",
 CASE_STAGES = ("none", "notice", "challan", "verification", "legal", "resolved")
 CASE_SLA_DAYS = 7
 CASE_ACTIONS = ("initiate", "generate_notice", "record_outcome", "generate_challan",
-                "mark_challan_paid", "escalate_legal", "resolve_case", "add_note")
+                "mark_challan_paid", "escalate_legal", "resolve_case", "reopen_case", "add_note")
 
 
 def case_stage(fu: dict | None) -> str:
@@ -307,6 +317,21 @@ def _sla_due(from_iso: str, days: int = CASE_SLA_DAYS) -> str:
     if base.tzinfo is None:
         base = base.replace(tzinfo=timezone.utc)
     return (base + timedelta(days=days)).isoformat()
+
+
+def _adopt_fu(fu: dict, row: dict, now: str) -> None:
+    """Adopt a legacy auto-opened follow-up: inspecting officer owns it,
+    response deadline is the system SLA. Idempotent."""
+    if fu.get("initiated_at"):
+        return
+    oid = row.get("officer_id") or fu.get("assignee_officer_id")
+    oname = row.get("officer_name") or fu.get("assignee_name") or oid
+    fu["assignee_officer_id"] = oid
+    fu["assignee_name"] = oname
+    fu["initiated_at"] = fu.get("created_at") or now
+    fu["sla_days"] = CASE_SLA_DAYS
+    if not fu.get("due_date"):
+        fu["due_date"] = _sla_due(fu["initiated_at"])
 
 
 def case_action(run_id: str, action: str, by_id: str, by_name: str = "",
@@ -363,13 +388,15 @@ def case_action(run_id: str, action: str, by_id: str, by_name: str = "",
     elif action == "generate_notice":
         if stage != "notice":
             raise ValueError(f"Notices are sent during the notice stage (now: {stage})")
+        _adopt_fu(fu, row, now)
         ver = int((fu.get("notice") or {}).get("version") or 0) + 1
         fu["notice"] = {"version": ver, "generated_at": now, "due_date": fu.get("due_date")}
         _log("generate_notice", f"Notice v{ver} sent to enterprise.", kind="notice",
              doc={"type": "notice", "version": ver})
     elif action == "record_outcome":
-        if stage != "notice":
+        if stage not in ("notice", "verification"):
             raise ValueError(f"Re-inspection outcome is recorded during the notice stage (now: {stage})")
+        _adopt_fu(fu, row, now)
         if result == "compliant":
             fu["stage"] = "verification"
             fu["status"] = "IN_PROGRESS"
@@ -378,6 +405,10 @@ def case_action(run_id: str, action: str, by_id: str, by_name: str = "",
                  kind="verification")
         elif result == "non_compliant":
             fu["awaiting_challan"] = True
+            if stage == "verification":
+                # fresh re-visit evidence overturned the earlier review — back for challan
+                fu["stage"] = "notice"
+                fu["status"] = "OPEN"
             _log("record_outcome", "Re-inspection: enterprise still non-compliant. Ready to raise challan.",
                  kind="reinspection")
         else:
@@ -444,6 +475,15 @@ def case_action(run_id: str, action: str, by_id: str, by_name: str = "",
             raise ValueError("Note text is required")
         fu["notes"].append({"at": now, "by": by_id, "by_name": by_name, "text": text})
         _log("note", text, kind="note")
+    elif action == "reopen_case":
+        if stage != "resolved":
+            raise ValueError(f"Only resolved cases can be reopened (now: {stage})")
+        fu["stage"] = "notice"
+        fu["status"] = "OPEN"
+        fu["resolved_at"] = None
+        fu["resolution"] = None
+        fu["awaiting_challan"] = False
+        _log("reopen_case", note or "Case reopened for continued follow-up.", kind="system")
     else:
         raise ValueError("Unknown action")
     _scans().update_one({"_id": run_id}, {"$set": {"follow_up": fu}})
@@ -735,29 +775,129 @@ def get_officer_overview(officer_id: str) -> dict:
             "followups_assigned": assigned}
 
 def get_officers() -> list[dict]:
-    pipeline = [
-        {"$lookup": {"from": "scans", "localField": "_id", "foreignField": "officer_id", "as": "scans"}},
-        {"$addFields": {
-            "scans_count": {"$size": "$scans"},
-            "violations": {"$sum": {"$cond": [{"$eq": ["$scans.status", "NON-COMPLIANT"]}, 1, 0]}},
-            "compliant": {"$sum": {"$cond": [{"$eq": ["$scans.status", "COMPLIANT"]}, 1, 0]}},
-        }},
-        {"$project": {"scans": 0}},
-        {"$sort": {"scans_count": -1}},
-    ]
-    rows = list(_officers().aggregate(pipeline))
+    # Lookup scan stats in Python (avoids $sum-over-array mis-counts) and
+    # always return the full team profile so the dashboard filters work live.
+    officers = list(_officers().find({}).sort("name", 1))
     out = []
-    for r in rows:
+    for r in officers:
         doc = dict(r)
-        doc["id"] = doc.pop("_id")
-        out.append(doc)
+        oid = doc.pop("_id")
+        scans_count = _scans().count_documents({"officer_id": oid})
+        violations = _scans().count_documents({"officer_id": oid, "status": "NON-COMPLIANT"})
+        compliant = _scans().count_documents({"officer_id": oid, "status": "COMPLIANT"})
+        raw_city = (doc.get("city") or "").strip()
+        raw_dept = (doc.get("dept") or "").strip()
+        if raw_city:
+            city = raw_city
+        elif raw_dept and raw_dept != "Legal Metrology Department":
+            city = raw_dept
+        else:
+            city = "Unknown"
+        out.append({
+            "id": oid,
+            "name": doc.get("name") or oid,
+            "dept": doc.get("dept") or "Legal Metrology Department",
+            "email": doc.get("email") or "",
+            "phone": doc.get("phone") or "",
+            "team_role": doc.get("team_role") or doc.get("role") or "Inspector",
+            "city": city,
+            "status": doc.get("status") or "Active",
+            "reporting_to": doc.get("reporting_to") or "",
+            "created_at": doc.get("created_at"),
+            "last_seen": doc.get("last_seen"),
+            "scans": scans_count,
+            "scans_count": scans_count,
+            "violations": violations,
+            "compliant": compliant,
+        })
+    out.sort(key=lambda o: (-o["scans"], o["name"].lower()))
     return out
 
 def officer_exists(officer_id: str) -> bool:
     return _officers().find_one({"_id": officer_id}) is not None
 
-def add_officer(officer_id: str, name: str, dept: str = "Legal Metrology Department") -> None:
-    upsert_officer(officer_id, name, dept)
+def add_officer(officer_id: str, name: str, dept: str = "Legal Metrology Department",
+                email: str = "", phone: str = "", team_role: str = "Inspector",
+                city: str = "Unknown", status: str = "Active", reporting_to: str = "") -> None:
+    """Register an officer so ID + full-name sign-in works immediately."""
+    oid = (officer_id or "").strip()
+    if not oid:
+        raise ValueError("Officer ID is required")
+    clean_name = (name or "").strip() or oid
+    clean_city = (city or "").strip() or "Unknown"
+    clean_dept = (dept or "").strip() or clean_city
+    if clean_dept == "Legal Metrology Department" and clean_city != "Unknown":
+        clean_dept = clean_city
+    role = (team_role or "Inspector").strip().title()
+    if role.lower() not in ("inspector", "supervisor"):
+        role = "Inspector"
+    st = (status or "Active").strip().title()
+    if st.lower() not in ("active", "on leave", "suspended", "pending"):
+        st = "Active"
+    # Normalise "on leave" casing ("On Leave") for the UI pills.
+    if st.lower() == "on leave":
+        st = "On Leave"
+    if st.lower() == "pending":
+        st = "Pending"
+    _officers().update_one(
+        {"_id": oid},
+        {
+            "$set": {
+                "name": clean_name,
+                "dept": clean_dept,
+                "email": (email or "").strip(),
+                "phone": (phone or "").strip(),
+                "team_role": role,
+                "role": role,
+                "city": clean_city,
+                "status": st,
+                "reporting_to": (reporting_to or "").strip(),
+                "last_seen": now_iso(),
+            },
+            "$setOnInsert": {"created_at": now_iso()},
+        },
+        upsert=True,
+    )
+
+
+TEAM_STATUSES = ("Active", "On Leave", "Suspended", "Pending")
+TEAM_ROLES = ("Inspector", "Supervisor")
+
+
+def update_officer(officer_id: str, patch: dict) -> bool:
+    """Status / role / city edits from the ... row menu. Returns True if found."""
+    oid = (officer_id or "").strip()
+    if not oid:
+        return False
+    sets: dict = {}
+    if "name" in patch and str(patch["name"]).strip():
+        sets["name"] = str(patch["name"]).strip()
+    if "email" in patch:
+        sets["email"] = str(patch.get("email") or "").strip()
+    if "phone" in patch:
+        sets["phone"] = str(patch.get("phone") or "").strip()
+    if "team_role" in patch or "role" in patch:
+        role = str(patch.get("team_role") or patch.get("role") or "").strip().title()
+        if role.lower() in ("inspector", "supervisor"):
+            sets["team_role"] = role
+            sets["role"] = role
+    if "city" in patch and str(patch["city"]).strip():
+        sets["city"] = str(patch["city"]).strip()
+    if "dept" in patch and str(patch["dept"]).strip():
+        sets["dept"] = str(patch["dept"]).strip()
+    if "status" in patch:
+        st = str(patch.get("status") or "").strip()
+        norm = st.title()
+        if norm.lower() == "on leave":
+            norm = "On Leave"
+        if norm in TEAM_STATUSES:
+            sets["status"] = norm
+    if "reporting_to" in patch:
+        sets["reporting_to"] = str(patch.get("reporting_to") or "").strip()
+    if not sets:
+        return _officers().find_one({"_id": oid}) is not None
+    res = _officers().update_one({"_id": oid}, {"$set": sets})
+    return res.matched_count > 0
 
 def remove_officer(officer_id: str) -> None:
     _officers().delete_one({"_id": officer_id})

@@ -238,6 +238,22 @@
 
         <!-- ============ EVIDENCE ============ -->
         <div class="tab-panel" id="tab-evidence">
+          <div class="card extracted-card">
+            <div class="extracted-head">
+              <div class="extracted-title-wrap">
+                <div class="extracted-ic">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14 3v5h5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 13h6M9 16.5h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                </div>
+                <div>
+                  <div class="extracted-title" id="ev-extract-title">Extracted Information</div>
+                  <div class="extracted-sub" id="ev-extract-sub">Image 1</div>
+                </div>
+              </div>
+              <span class="extracted-accuracy" id="ev-accuracy">AI OCR • —</span>
+            </div>
+            <div id="ev-extracted"></div>
+          </div>
+
           <div class="ev-controls">
             <select id="ev-select" aria-label="Select image"></select>
             <div class="ev-pager">
@@ -259,22 +275,12 @@
             <label class="ev-toggle"><input type="checkbox" id="ev-show-ocr"> <span>Show OCR boxes</span></label>
           </div>
           <div class="ev-viewer" id="ev-viewer"><img id="ev-image" alt="Package evidence image"><div class="ev-overlay" id="ev-overlay" aria-label="OCR text regions"></div></div>
-          <p class="ev-help">Tap an extracted declaration below to spotlight its evidence. Use OCR boxes to inspect every detected text region.</p>
-
-          <div class="card">
-            <div class="card-head">
-              <div class="card-ic blue">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M20 8.5 12 4 4 8.5v7L12 20l8-4.5v-7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 8.5 12 13l8-4.5M12 13v7" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-              </div>
-              <div class="card-title" id="ev-extract-title">Extracted Text</div>
-            </div>
-            <div id="ev-extracted"></div>
-            <a class="list-row" id="ev-full" href="#" target="_blank" rel="noopener">
-              <div class="lr-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2.4" stroke="currentColor" stroke-width="1.6"/><circle cx="8.3" cy="9.3" r="1.6" stroke="currentColor" stroke-width="1.5"/><path d="m4 17 5-5 3.2 3.2L16 10.5l4 4.5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
-              <div class="lr-text">Full Image</div>
-              <svg class="lr-chev" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </a>
-          </div>
+          <p class="ev-help">Tap an extracted declaration above to spotlight its evidence. Use OCR boxes to inspect every detected text region.</p>
+          <a class="list-row" id="ev-full" href="#" target="_blank" rel="noopener">
+            <div class="lr-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2.4" stroke="currentColor" stroke-width="1.6"/><circle cx="8.3" cy="9.3" r="1.6" stroke="currentColor" stroke-width="1.5"/><path d="m4 17 5-5 3.2 3.2L16 10.5l4 4.5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
+            <div class="lr-text">Full Image</div>
+            <svg class="lr-chev" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
 
           <div class="card">
             <div class="card-head">
