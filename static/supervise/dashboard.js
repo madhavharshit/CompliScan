@@ -939,8 +939,8 @@ async function vReports(el, opts = {}) {
         <button class="btn btn-outline btn-sm" id="rf-clear">Clear</button>
       </div>
       <div class="grow" style="overflow-x:auto;">
-      <table class="data compact">
-        <thead><tr><th>Date</th><th>Product</th><th>Brand</th><th>Location</th><th>Official</th><th>Status</th><th>Report</th><th>Follow-up</th><th></th></tr></thead>
+      <table class="data prod-table">
+        <thead><tr><th>S.No</th><th>Date</th><th>Product</th><th>Brand</th><th>Location</th><th>Official</th><th>Status</th><th>Report</th><th>Follow-up</th><th>Actions</th></tr></thead>
         <tbody id="rep-tbody"></tbody>
       </table>
       </div>
@@ -1024,7 +1024,7 @@ function paintRepPage(el) {
   const start = (state.repPage - 1) * per;
   const tb = $("#rep-tbody", el);
   if (tb) {
-    tb.innerHTML = reportsRows(scans.slice(start, start + per));
+    tb.innerHTML = reportsRows(scans.slice(start, start + per), start);
     wireReportRows(el);
   }
   const pg = $("#rep-pages", el);
@@ -1039,9 +1039,21 @@ function paintRepPage(el) {
 
 function pagerHTML(page, pages) {
   if (pages <= 1) return "";
+  // Windowed page numbers — never overflows the card no matter the page count.
+  const nums = [];
+  const push = (v) => { if (!nums.includes(v)) nums.push(v); };
+  if (pages <= 7) {
+    for (let i = 1; i <= pages; i++) push(i);
+  } else {
+    push(1);
+    if (page > 3) nums.push("…");
+    for (let i = Math.max(2, page - 1); i <= Math.min(pages - 1, page + 1); i++) push(i);
+    if (page < pages - 2) nums.push("…");
+    push(pages);
+  }
   return `<button data-pg="prev"${page <= 1 ? " disabled" : ""}>‹</button>` +
-    Array.from({ length: pages }, (_, i) =>
-      `<button data-pg="${i + 1}"${page === i + 1 ? " class='on'" : ""}>${i + 1}</button>`).join("") +
+    nums.map((n) => n === "…" ? `<span class="pg-ellipsis">…</span>`
+      : `<button data-pg="${n}"${page === n ? " class='on'" : ""}>${n}</button>`).join("") +
     `<button data-pg="next"${page >= pages ? " disabled" : ""}>›</button>`;
 }
 
@@ -1049,17 +1061,17 @@ function wirePager(host, go) {
   $$("[data-pg]", host).forEach((b) => b.addEventListener("click", () => go(b.dataset.pg)));
 }
 
-function reportsRows(scans) {
-  if (!scans.length) return `<tr><td colspan="9"><div class="empty">No scans match.</div></td></tr>`;
-  return scans.map((s) => {
-    const trunc = (v, n) => {
-      const t = String(v ?? "—");
-      return `<span class="cell-trunc" title="${esc(t)}">${esc(t.length > n ? t.slice(0, n - 1) + "…" : t)}</span>`;
-    };
+function reportsRows(scans, start = 0) {
+  if (!scans.length) return `<tr><td colspan="10"><div class="empty">No scans match.</div></td></tr>`;
+  return scans.map((s, i) => {
+    const prod = String(s.product ?? "—");
+    const brand = String(s.brand ?? "—");
+    const sub = String(s.inspection_id || String(s.run_id || "").slice(0, 8) || "—");
     return `<tr>
-      <td class="rep-date-cell">${repDate(s.date)}</td>
-      <td class="cell-prod"><b>${esc(s.product)}</b></td>
-      <td class="cell-brand">${trunc(s.brand, 90)}</td>
+      <td class="muted">${start + i + 1}</td>
+      <td class="date-cell">${esc(fmtDate(s.date))}</td>
+      <td><div class="prod-cell"><div><b>${esc(prod.length > 26 ? prod.slice(0, 25) + "…" : prod)}</b><div class="muted small">${esc(sub)}</div></div></div></td>
+      <td>${esc(brand.length > 18 ? brand.slice(0, 17) + "…" : brand)}</td>
       <td>${esc(s.city)}</td>
       <td>${esc(s.officer_name)}</td>
       <td>${statusChip(s.status)}</td>
@@ -1072,17 +1084,6 @@ function reportsRows(scans) {
       <td class="actions-cell"><button class="link-btn" data-run="${esc(s.run_id)}">View</button></td>
     </tr>`;
   }).join("");
-}
-
-function repDate(iso) {
-  try {
-    const d = new Date(iso);
-    const day = String(d.getDate()).padStart(2, "0");
-    const mon = d.toLocaleString(undefined, { month: "short" });
-    const hh = String(d.getHours()).padStart(2, "0");
-    const mm = String(d.getMinutes()).padStart(2, "0");
-    return `<div class="rep-date"><b>${day}</b><span>${esc(mon)}</span><span class="t">${hh}:${mm}</span></div>`;
-  } catch (e) { return `<span class="muted">—</span>`; }
 }
 
 function wireReportRows(el) {
