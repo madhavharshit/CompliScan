@@ -52,6 +52,10 @@ def _ensure_indexes() -> None:
     _scans().create_index([("status", ASCENDING)])
     _scans().create_index([("brand", ASCENDING)])
     _scans().create_index([("city", ASCENDING)])
+    _scans().create_index([("follow_up.status", ASCENDING)])
+    _scans().create_index([("follow_up.assignee_officer_id", ASCENDING)])
+    _scans().create_index([("follow_up.due_date", ASCENDING)])
+    _scans().create_index([("parent_run_id", ASCENDING)])
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -85,7 +89,243 @@ def insert_scan(record: dict) -> None:
     doc.setdefault("report_generated", 0)
     doc.setdefault("submitted", 0)
     doc.setdefault("has_result", 1)
+    doc.setdefault("parent_run_id", None)
+    if "follow_up" not in doc or not isinstance(doc.get("follow_up"), dict):
+        doc["follow_up"] = default_followup()
     _scans().replace_one({"_id": record["run_id"]}, doc, upsert=True)
+
+
+# ============================================================
+# Follow-up pipeline — Standard scope with auto-priority
+# Status: NONE -> OPEN -> ASSIGNED -> IN_PROGRESS -> RESOLVED
+#                        \-> OVERDUE / ESCALATED (computed + stored)
+# ============================================================
+FOLLOW_UP_STATUSES = ("NONE", "OPEN", "ASSIGNED", "IN_PROGRESS", "RESOLVED", "OVERDUE", "ESCALATED")
+FOLLOW_UP_PRIORITIES = ("low", "medium", "high")
+
+_OPEN_STATUSES = ("OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED")
+
+
+def default_followup() -> dict:
+    return {
+        "status": "NONE",
+        "priority": "medium",
+        "due_date": None,
+        "assignee_officer_id": None,
+        "assignee_name": None,
+        "created_by": None,
+        "created_at": None,
+        "resolved_at": None,
+        "note": None,
+        "history": [],
+    }
+
+
+def auto_followup_for_scan(status: str, failed: int = 0, review: int = 0, has_conflict: bool = False) -> dict:
+    """Auto-priority rule agreed: NON-COMPLIANT always opens, REVIEW opens low."""
+    fu = default_followup()
+    if status == "NON-COMPLIANT":
+        fu["status"] = "OPEN"
+        if has_conflict or (failed or 0) >= 2:
+            fu["priority"] = "high"
+        else:
+            fu["priority"] = "medium"
+        fu["created_at"] = now_iso()
+        fu["note"] = "Auto-opened: compliance failures need re-visit."
+        fu["history"] = [{"at": fu["created_at"], "by": "system", "action": "open",
+                          "note": f"Auto-opened ({failed} failed, conflict={bool(has_conflict)})"}]
+    elif status == "REVIEW":
+        fu["status"] = "OPEN"
+        fu["priority"] = "low"
+        fu["created_at"] = now_iso()
+        fu["note"] = "Auto-opened: needs officer review."
+        fu["history"] = [{"at": fu["created_at"], "by": "system", "action": "open",
+                          "note": f"Auto-opened for review ({review} to review)"}]
+    return fu
+
+
+def _is_overdue_fu(fu: dict) -> bool:
+    if not fu or fu.get("status") in ("NONE", "RESOLVED"):
+        return False
+    due = fu.get("due_date")
+    if not due:
+        return False
+    try:
+        return datetime.fromisoformat(str(due)) < datetime.now(timezone.utc)
+    except Exception:
+        return False
+
+
+def with_computed_followup(doc: dict | None) -> dict | None:
+    """Attach computed overdue flag without writing on every read."""
+    if not doc:
+        return doc
+    fu = doc.get("follow_up") or default_followup()
+    if _is_overdue_fu(fu) and fu.get("status") not in ("OVERDUE", "RESOLVED"):
+        fu = {**fu, "status": "OVERDUE"}
+    doc["follow_up"] = fu
+    return doc
+
+
+def update_followup(run_id: str, action: str, by_id: str, note: str = "",
+                    assignee_id: str | None = None, assignee_name: str | None = None,
+                    due_date: str | None = None, priority: str | None = None) -> dict:
+    row = _scans().find_one({"_id": run_id})
+    if not row:
+        raise RuntimeError("Inspection not found")
+    fu = row.get("follow_up") or default_followup()
+    now = now_iso()
+    action = (action or "").strip().lower()
+
+    def _log(act: str, msg: str = ""):
+        fu.setdefault("history", []).append({"at": now, "by": by_id, "action": act, "note": msg or note or ""})
+
+    if action == "open":
+        if fu.get("status") in _OPEN_STATUSES:
+            raise ValueError("Follow-up already open")
+        fu["status"] = "OPEN"
+        fu["created_by"] = by_id
+        fu["created_at"] = now
+        fu["resolved_at"] = None
+        if priority in FOLLOW_UP_PRIORITIES:
+            fu["priority"] = priority
+        if note:
+            fu["note"] = note
+        _log("open")
+    elif action == "assign":
+        if not assignee_id:
+            raise ValueError("assignee_id is required")
+        if fu.get("status") == "NONE":
+            fu["status"] = "ASSIGNED"
+            fu["created_by"] = by_id
+            fu["created_at"] = now
+        elif fu.get("status") in ("OPEN", "ESCALATED", "OVERDUE"):
+            fu["status"] = "ASSIGNED"
+        elif fu.get("status") == "ASSIGNED":
+            pass
+        else:
+            raise ValueError(f"Cannot assign from {fu.get('status')}")
+        fu["assignee_officer_id"] = assignee_id
+        fu["assignee_name"] = assignee_name or assignee_id
+        if due_date:
+            fu["due_date"] = due_date
+        if priority in FOLLOW_UP_PRIORITIES:
+            fu["priority"] = priority
+        if note:
+            fu["note"] = note
+        _log("assign", f"Assigned to {fu['assignee_name']}")
+    elif action == "accept":
+        if fu.get("status") not in ("ASSIGNED", "OPEN", "OVERDUE"):
+            raise ValueError(f"Cannot accept from {fu.get('status')}")
+        fu["status"] = "IN_PROGRESS"
+        if note:
+            fu["note"] = note
+        _log("accept")
+    elif action == "resolve":
+        if fu.get("status") == "NONE":
+            raise ValueError("No open follow-up to resolve")
+        if fu.get("status") == "RESOLVED":
+            raise ValueError("Already resolved")
+        fu["status"] = "RESOLVED"
+        fu["resolved_at"] = now
+        if note:
+            fu["note"] = note
+        _log("resolve")
+    elif action == "reopen":
+        fu["status"] = "OPEN"
+        fu["resolved_at"] = None
+        if note:
+            fu["note"] = note
+        _log("reopen")
+    elif action == "escalate":
+        if fu.get("status") == "NONE":
+            raise ValueError("No open follow-up to escalate")
+        fu["status"] = "ESCALATED"
+        if priority in FOLLOW_UP_PRIORITIES:
+            fu["priority"] = priority
+        if note:
+            fu["note"] = note
+        _log("escalate")
+    elif action == "note":
+        if note:
+            fu["note"] = note
+        _log("note")
+    else:
+        raise ValueError("Unknown action")
+    _scans().update_one({"_id": run_id}, {"$set": {"follow_up": fu}})
+    return fu
+
+
+def mark_parent_in_progress(parent_run_id: str, child_run_id: str, by_id: str) -> None:
+    row = _scans().find_one({"_id": parent_run_id})
+    if not row:
+        return
+    fu = row.get("follow_up") or default_followup()
+    if fu.get("status") in ("ASSIGNED", "OPEN", "OVERDUE", "ESCALATED"):
+        fu["status"] = "IN_PROGRESS"
+        fu.setdefault("history", []).append({
+            "at": now_iso(), "by": by_id, "action": "revisit",
+            "note": f"Re-visit started: {child_run_id}"})
+        _scans().update_one({"_id": parent_run_id}, {"$set": {"follow_up": fu}})
+
+
+def get_revisits(parent_run_id: str) -> list[dict]:
+    rows = list(_scans().find({"parent_run_id": parent_run_id}).sort("date", -1).limit(20))
+    out = []
+    for r in rows:
+        doc = dict(r)
+        doc["run_id"] = doc.pop("_id")
+        out.append(with_computed_followup(doc))
+    return out
+
+
+def list_followups(status: str = "open", priority: str = "all", assignee: str = "",
+                   q: str = "", limit: int = 200) -> list[dict]:
+    query: dict = {}
+    s = (status or "open").lower()
+    if s in ("open", "needs-attention", "active"):
+        query["follow_up.status"] = {"$in": ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"]}
+    elif s.upper() in FOLLOW_UP_STATUSES:
+        query["follow_up.status"] = s.upper()
+    elif s not in ("all", ""):
+        query["follow_up.status"] = {"$in": ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"]}
+    if (priority or "all").lower() in ("low", "medium", "high"):
+        query["follow_up.priority"] = priority.lower()
+    if assignee.strip():
+        query["follow_up.assignee_officer_id"] = assignee.strip()
+    if q.strip():
+        query["$or"] = [
+            {"product": {"$regex": q.strip(), "$options": "i"}},
+            {"brand": {"$regex": q.strip(), "$options": "i"}},
+            {"officer_name": {"$regex": q.strip(), "$options": "i"}},
+            {"city": {"$regex": q.strip(), "$options": "i"}},
+        ]
+    rows = list(_scans().find(query).sort("follow_up.due_date", 1).limit(max(1, min(500, limit))))
+    out = []
+    for r in rows:
+        doc = dict(r)
+        doc["run_id"] = doc.pop("_id")
+        out.append(with_computed_followup(doc))
+    return out
+
+
+def get_followup_overview() -> dict:
+    open_q = {"follow_up.status": {"$in": ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"]}}
+    total_open = _scans().count_documents(open_q)
+    high = _scans().count_documents({**open_q, "follow_up.priority": "high"})
+    overdue = 0
+    try:
+        rows = list(_scans().find({**open_q, "follow_up.due_date": {"$ne": None}}).limit(500))
+        now = datetime.now(timezone.utc)
+        for r in rows:
+            try:
+                if datetime.fromisoformat(str((r.get("follow_up") or {}).get("due_date"))) < now:
+                    overdue += 1
+            except Exception:
+                continue
+    except Exception:
+        overdue = 0
+    return {"open": total_open, "high_priority": high, "overdue": overdue}
 
 def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
@@ -175,21 +415,44 @@ def flag_scan(run_id: str, column: str) -> dict:
         raise RuntimeError("Inspection not found")
     return {"status": "ok", column: 1}
 
+
+def update_result_field(run_id: str, field_name: str, patch: dict) -> bool:
+    """Mirror an officer field verification into the Mongo-persisted result so the
+    supervisor dashboard (and redeploys without local files) sees corrections."""
+    if not field_name or "/" in field_name or field_name.startswith("$"):
+        return False
+    allowed = {k: v for k, v in (patch or {}).items()
+               if k in ("ai_value", "officer_value", "officer_verified", "officer_id", "verified_at", "value", "detected")}
+    if not allowed:
+        return False
+    sets = {f"result.compliance.fields.{field_name}.{k}": v for k, v in allowed.items()}
+    try:
+        res = _scans().update_one({"_id": run_id}, {"$set": sets})
+        return res.matched_count > 0
+    except Exception:
+        return False
+
 def get_scan(run_id: str) -> dict | None:
     row = _scans().find_one({"_id": run_id})
     if not row:
         return None
     row = dict(row)
     row["run_id"] = row.pop("_id")
-    return row
+    return with_computed_followup(row)
 
 def scan_exists(run_id: str) -> bool:
     return _scans().find_one({"_id": run_id}) is not None
 
-def get_scans(status: str = "all", q: str = "", limit: int = 200) -> list[dict]:
+def get_scans(status: str = "all", q: str = "", limit: int = 200, followup: str = "", priority: str = "all") -> list[dict]:
     query = {}
     if status.upper() in ("COMPLIANT", "NON-COMPLIANT", "REVIEW"):
         query["status"] = status.upper()
+    if (followup or "").lower() in ("open", "needs-attention", "active", "followup"):
+        query["follow_up.status"] = {"$in": ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"]}
+    elif (followup or "").upper() in ("OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED", "RESOLVED", "NONE"):
+        query["follow_up.status"] = followup.upper()
+    if (priority or "all").lower() in ("low", "medium", "high"):
+        query["follow_up.priority"] = priority.lower()
     if q.strip():
         query["$or"] = [
             {"product": {"$regex": q.strip(), "$options": "i"}},
@@ -203,7 +466,7 @@ def get_scans(status: str = "all", q: str = "", limit: int = 200) -> list[dict]:
     for r in rows:
         doc = dict(r)
         doc["run_id"] = doc.pop("_id")
-        out.append(doc)
+        out.append(with_computed_followup(doc))
     return out
 
 def get_scan_detail(run_id: str) -> dict | None:
@@ -212,7 +475,7 @@ def get_scan_detail(run_id: str) -> dict | None:
         return None
     doc = dict(row)
     doc["run_id"] = doc.pop("_id")
-    return doc
+    return with_computed_followup(doc)
 
 def get_map_pins() -> list[dict]:
     rows = list(_scans().find({"lat": {"$ne": None}, "lng": {"$ne": None}}).sort("date", -1).limit(500))
@@ -240,23 +503,30 @@ def get_locations() -> list[dict]:
     rows = list(_scans().aggregate(pipeline))
     return [{"city": r["_id"], "total": r["total"], "violations": r["violations"]} for r in rows]
 
-def get_officer_scans(officer_id: str, status: str = "all", q: str = "", limit: int = 200) -> list[dict]:
+def get_officer_scans(officer_id: str, status: str = "all", q: str = "", limit: int = 200, followup: str = "") -> list[dict]:
     query: dict = {"officer_id": officer_id}
     if status.upper() in ("COMPLIANT", "NON-COMPLIANT", "REVIEW"):
         query["status"] = status.upper()
+    if (followup or "").lower() in ("open", "assigned", "mine"):
+        query["follow_up.assignee_officer_id"] = officer_id
+        query["follow_up.status"] = {"$in": ["ASSIGNED", "OPEN", "IN_PROGRESS", "OVERDUE", "ESCALATED"]}
     if q.strip():
         qr = {"$regex": q.strip(), "$options": "i"}
         query["$or"] = [{"product": qr}, {"brand": qr}, {"city": qr}, {"inspection_id": qr}]
         # $or must be at top level with officer_id – use $and
-        query = {"$and": [{"officer_id": officer_id}, {"$or": [{"product": qr}, {"brand": qr}, {"city": qr}, {"inspection_id": qr}]}]}
+        base = {"officer_id": officer_id}
         if status.upper() in ("COMPLIANT", "NON-COMPLIANT", "REVIEW"):
-            query["$and"].append({"status": status.upper()})
+            base["status"] = status.upper()
+        if (followup or "").lower() in ("open", "assigned", "mine"):
+            base["follow_up.assignee_officer_id"] = officer_id
+            base["follow_up.status"] = {"$in": ["ASSIGNED", "OPEN", "IN_PROGRESS", "OVERDUE", "ESCALATED"]}
+        query = {"$and": [base, {"$or": [{"product": qr}, {"brand": qr}, {"city": qr}, {"inspection_id": qr}]}]}
     rows = list(_scans().find(query).sort("date", -1).limit(max(1, min(500, limit))))
     out = []
     for r in rows:
         doc = dict(r)
         doc["run_id"] = doc.pop("_id")
-        out.append(doc)
+        out.append(with_computed_followup(doc))
     return out
 
 def get_officer_overview(officer_id: str) -> dict:
@@ -264,7 +534,11 @@ def get_officer_overview(officer_id: str) -> dict:
     violations = _scans().count_documents({"officer_id": officer_id, "status": "NON-COMPLIANT"})
     compliant = _scans().count_documents({"officer_id": officer_id, "status": "COMPLIANT"})
     pending = _scans().count_documents({"officer_id": officer_id, "submitted": {"$ne": 1}})
-    return {"total_scans": total, "violations": violations, "compliant": compliant, "pending": pending}
+    assigned = _scans().count_documents({
+        "follow_up.assignee_officer_id": officer_id,
+        "follow_up.status": {"$in": ["ASSIGNED", "OPEN", "IN_PROGRESS", "OVERDUE", "ESCALATED"]}})
+    return {"total_scans": total, "violations": violations, "compliant": compliant, "pending": pending,
+            "followups_assigned": assigned}
 
 def get_officers() -> list[dict]:
     pipeline = [
@@ -300,7 +574,13 @@ def get_dashboard_overview() -> dict:
     violations = _scans().count_documents({"status": "NON-COMPLIANT"})
     compliant = _scans().count_documents({"status": "COMPLIANT"})
     officials = _officers().count_documents({})
-    return {"total_scans": total, "violations": violations, "compliant": compliant, "officials": officials}
+    try:
+        fu = get_followup_overview()
+    except Exception:
+        fu = {"open": 0, "high_priority": 0, "overdue": 0}
+    return {"total_scans": total, "violations": violations, "compliant": compliant, "officials": officials,
+            "followups_open": fu.get("open", 0), "followups_high": fu.get("high_priority", 0),
+            "followups_overdue": fu.get("overdue", 0)}
 
 def get_dashboard_trends(days: int = 7) -> dict:
     from datetime import timedelta

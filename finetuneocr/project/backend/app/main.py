@@ -24,7 +24,7 @@ from app.evidence.annotator import get_annotator, encode_image_to_base64 as anno
 import os
 FREE_TIER = os.getenv("OCR_FREE_TIER") == "1"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
-MAX_IMAGES = 5
+MAX_IMAGES = 6
 
 
 def _unrotate_box(bbox: List[int], w: int, h: int, code: int) -> List[int]:

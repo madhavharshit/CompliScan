@@ -125,7 +125,9 @@ class PaddleOCREngine:
                 det_db_unclip_ratio=2.0,
                 det_limit_side_len=1600 if free else 2880,
                 det_limit_type='max',
-                drop_score=0.3,
+                # Low drop_score keeps weak recognitions: the rule engine
+                # decides PASS vs REVIEW, never the OCR layer.
+                drop_score=0.2,
             )
         except Exception as e:
             logger.warning(f"Tuned PaddleOCR init failed ({e}), using defaults")

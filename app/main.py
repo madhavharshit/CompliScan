@@ -131,6 +131,7 @@ async def scan(
     city: str = Form("Unknown"),
     lat: str = Form(""),
     lng: str = Form(""),
+    parent_run_id: str = Form(""),
     sess: dict = Depends(require_roles("officer", "supervisor")),
 ):
     run_id = uuid.uuid4().hex[:12]
@@ -208,6 +209,14 @@ async def scan(
     comp_fields = compliance.get("fields", {}) or {}
     manufacturer = (comp_fields.get("manufacturer") or {}).get("value")
     product = (comp_fields.get("product_name") or {}).get("value")
+    overall_status = compliance.get("overall_status", "REVIEW")
+    summary = compliance.get("summary", {}) or {}
+    has_conflict = bool(compliance.get("conflicts"))
+    # Auto-priority follow-up: NON-COMPLIANT always opens, REVIEW opens low.
+    auto_fu = db.auto_followup_for_scan(
+        overall_status, failed=summary.get("failed", 0),
+        review=summary.get("review", 0), has_conflict=has_conflict)
+    parent_clean = (parent_run_id or "").strip() or None
     db.insert_scan({
         "run_id": run_id,
         "inspection_id": response["inspection_id"],
@@ -219,11 +228,13 @@ async def scan(
         "city": city_val,
         "lat": lat_f,
         "lng": lng_f,
-        "status": compliance.get("overall_status", "REVIEW"),
-        "passed": compliance.get("summary", {}).get("passed", 0),
-        "failed": compliance.get("summary", {}).get("failed", 0),
-        "review": compliance.get("summary", {}).get("review", 0),
+        "status": overall_status,
+        "passed": summary.get("passed", 0),
+        "failed": summary.get("failed", 0),
+        "review": summary.get("review", 0),
         "image_count": len(response["images"]),
+        "parent_run_id": parent_clean,
+        "follow_up": auto_fu,
         # Persist slim result in MongoDB so Cloudinary images survive ephemeral disk
         "result": {
             "inspection_id": response["inspection_id"],
@@ -235,6 +246,14 @@ async def scan(
         },
         "has_result": 1,
     })
+    # If this scan is a re-visit, move the parent follow-up to IN_PROGRESS.
+    if parent_clean:
+        try:
+            db.mark_parent_in_progress(parent_clean, run_id, sess["user_id"])
+        except Exception:
+            pass
+    response["follow_up"] = auto_fu
+    response["parent_run_id"] = parent_clean
     return response
 
 @app.post("/api/inspection/{run_id}/verify-field")
@@ -252,6 +271,20 @@ def verify_field(run_id: str, payload: dict, sess: dict = Depends(require_roles(
     field["officer_id"] = sess["user_id"]
     field["verified_at"] = datetime.now(timezone.utc).isoformat()
     result_path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
+    # Mirror into MongoDB so corrections survive ephemeral disk and appear
+    # on the supervisor dashboard even when result.json is unavailable.
+    try:
+        db.update_result_field(run_id, field_name, {
+            "ai_value": field.get("ai_value"),
+            "officer_value": field.get("officer_value"),
+            "officer_verified": True,
+            "officer_id": sess["user_id"],
+            "verified_at": field.get("verified_at"),
+            "value": payload.get("value") if payload.get("value") not in (None, "") else field.get("value"),
+            "detected": True,
+        })
+    except Exception:
+        pass
     return {"status": "ok", "field": field}
 
 @app.get("/api/result/{run_id}")
@@ -285,11 +318,85 @@ def api_mark_submitted(run_id: str, sess: dict = Depends(require_roles("officer"
 
 
 # ============================================================
+# Follow-up pipeline — Standard scope
+# ============================================================
+def _check_followup_permission(row: dict, sess: dict, action: str) -> None:
+    action = (action or "").lower()
+    if sess["role"] == "supervisor":
+        return
+    # Officer rules: can accept + note + resolve(re-visit done) only on assigned-to-them or own scans.
+    fu = row.get("follow_up") or {}
+    if action in ("accept", "note"):
+        if fu.get("assignee_officer_id") not in (None, sess["user_id"]) and row.get("officer_id") != sess["user_id"]:
+            raise HTTPException(status_code=403, detail="Not assigned to you")
+        return
+    if action in ("resolve",):
+        if fu.get("assignee_officer_id") != sess["user_id"] and row.get("officer_id") != sess["user_id"]:
+            raise HTTPException(status_code=403, detail="Not your follow-up")
+        return
+    raise HTTPException(status_code=403, detail="Only supervisor can perform this action")
+
+
+@app.post("/api/inspection/{run_id}/followup")
+def api_followup(run_id: str, payload: dict, sess: dict = Depends(require_roles("officer", "supervisor"))):
+    action = str(payload.get("action", "")).lower().strip()
+    row = db.get_scan(run_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Inspection not found")
+    try:
+        _check_followup_permission(row, sess, action)
+    except HTTPException:
+        raise
+    assignee_id = str(payload.get("assignee_id", "") or payload.get("assignee", "")).strip() or None
+    assignee_name = str(payload.get("assignee_name", "") or "").strip() or None
+    if assignee_id and not assignee_name:
+        try:
+            from .db import _officers as _off
+            orow = _off().find_one({"_id": assignee_id})
+            if orow:
+                assignee_name = orow.get("name") or assignee_id
+        except Exception:
+            assignee_name = assignee_id
+    try:
+        fu = db.update_followup(
+            run_id, action, sess["user_id"],
+            note=str(payload.get("note", "") or ""),
+            assignee_id=assignee_id, assignee_name=assignee_name,
+            due_date=str(payload.get("due_date", "") or "") or None,
+            priority=str(payload.get("priority", "") or "").lower() or None,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError:
+        raise HTTPException(status_code=404, detail="Inspection not found")
+    return {"status": "ok", "follow_up": fu}
+
+
+@app.get("/api/inspection/{run_id}/revisits")
+def api_revisits(run_id: str, sess: dict = Depends(require_roles("officer", "supervisor"))):
+    return {"revisits": db.get_revisits(run_id)}
+
+
+# ============================================================
 # Officer — per-officer history synced to MongoDB
 # ============================================================
 @app.get("/api/officer/scans")
-def api_officer_scans(status: str = "all", q: str = "", limit: int = 200, sess: dict = Depends(require_roles("officer"))):
-    return {"scans": db.get_officer_scans(sess["user_id"], status, q, limit)}
+def api_officer_scans(status: str = "all", q: str = "", limit: int = 200, followup: str = "", sess: dict = Depends(require_roles("officer"))):
+    return {"scans": db.get_officer_scans(sess["user_id"], status, q, limit, followup)}
+
+
+@app.get("/api/officer/followups")
+def api_officer_followups(sess: dict = Depends(require_roles("officer"))):
+    """Queue assigned to this officer + own scans needing attention."""
+    assigned = db.list_followups(status="open", assignee=sess["user_id"], limit=200)
+    own_open = [s for s in db.get_officer_scans(sess["user_id"], "all", "", 200)
+                if (s.get("follow_up") or {}).get("status") in ("OPEN", "IN_PROGRESS", "OVERDUE", "ESCALATED")
+                and (s.get("follow_up") or {}).get("assignee_officer_id") != sess["user_id"]]
+    seen = {s["run_id"] for s in assigned}
+    combined = list(assigned) + [s for s in own_open if s["run_id"] not in seen]
+    combined.sort(key=lambda s: ((s.get("follow_up") or {}).get("due_date") or "9999",
+                                 {"high": 0, "medium": 1, "low": 2}.get((s.get("follow_up") or {}).get("priority", "medium"), 1)))
+    return {"followups": combined}
 
 @app.get("/api/officer/overview")
 def api_officer_overview(sess: dict = Depends(require_roles("officer"))):
@@ -336,8 +443,14 @@ def api_trends(days: int = 7, _sup: dict = Depends(require_roles("supervisor")))
 
 
 @app.get("/api/dashboard/scans")
-def api_scans(status: str = "all", q: str = "", limit: int = 200, _sup: dict = Depends(require_roles("supervisor"))):
-    return {"scans": db.get_scans(status, q, limit)}
+def api_scans(status: str = "all", q: str = "", limit: int = 200, followup: str = "", priority: str = "all", _sup: dict = Depends(require_roles("supervisor"))):
+    return {"scans": db.get_scans(status, q, limit, followup, priority)}
+
+
+@app.get("/api/dashboard/followups")
+def api_followups(status: str = "open", priority: str = "all", assignee: str = "", q: str = "", limit: int = 200, _sup: dict = Depends(require_roles("supervisor"))):
+    return {"followups": db.list_followups(status, priority, assignee, q, limit),
+            "overview": db.get_followup_overview()}
 
 
 @app.get("/api/dashboard/scans/{run_id}")
@@ -369,6 +482,10 @@ def api_scan_detail(run_id: str, _sup: dict = Depends(require_roles("supervisor"
         detail["similar"] = [s for s in db.get_scans("NON-COMPLIANT") if s.get("brand") == detail.get("brand") and s.get("run_id") != run_id][:5]
     except Exception:
         detail["similar"] = detail.get("similar") or []
+    try:
+        detail["revisits"] = db.get_revisits(run_id)
+    except Exception:
+        detail["revisits"] = detail.get("revisits") or []
     return detail
 
 

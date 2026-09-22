@@ -88,7 +88,9 @@ function writeJSON(key, value) {
 const state = {
   officer: null, // set from the landing-page session on boot
   history: [],
-  settings: readJSON(STORAGE_KEYS.settings, { defaultBackend: "auto", lastSync: null }),
+  followups: [],
+  pendingParentRun: null, // run_id this scan is a re-visit of
+  settings: readJSON(STORAGE_KEYS.settings, { defaultBackend: "auto", assistedAnalysis: true, lastSync: null }),
   photos: [],   // [{ file, dataUrl, name }] — bulk upload + live capture, max 6
   currentRun: null,    // last /api/scan response
   currentHistoryId: null, // id of the history entry currently being viewed
@@ -212,6 +214,7 @@ function migrateStoredHistory() {
 
 function mapScanDoc(entry) {
   // MongoDB scan doc → officer history entry shape used by renderers
+  const fu = entry.follow_up || { status: "NONE", priority: "medium", history: [] };
   return {
     id: entry.inspection_id || entry.run_id,
     runId: entry.run_id,
@@ -226,9 +229,16 @@ function mapScanDoc(entry) {
     submitted: !!entry.submitted,
     reportGenerated: !!entry.report_generated,
     imageCount: entry.image_count || 0,
+    parentRunId: entry.parent_run_id || null,
+    followUp: fu,
     raw: entry.result ? { inspection_id: entry.inspection_id, compliance: entry.result.compliance, images: entry.result.images, disclaimer: entry.result.disclaimer, legal_notice: entry.result.legal_notice, warnings: entry.result.warnings } : null,
     _doc: entry,
   };
+}
+
+function isFollowupOpen(h) {
+  const st = ((h.followUp || {}).status || "NONE").toUpperCase();
+  return ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"].includes(st);
 }
 
 async function syncHistoryFromServer() {
@@ -247,6 +257,11 @@ async function syncHistoryFromServer() {
     const cached = readJSON(historyKey(), null);
     if (Array.isArray(cached) && cached.length) state.history = cached;
   }
+  try {
+    const fres = await authFetch("/api/officer/followups");
+    const fdata = await fres.json();
+    state.followups = Array.isArray(fdata.followups) ? fdata.followups.map(mapScanDoc) : [];
+  } catch (e) { /* keep previous */ }
 }
 
 const SESSION_KEY = "compliscan.session";
@@ -478,6 +493,12 @@ function wireStaticEvents() {
     writeJSON(STORAGE_KEYS.settings, state.settings);
     toast(`Default OCR engine set to ${next}`);
   });
+  $("#profile-assisted").addEventListener("click", () => {
+    state.settings.assistedAnalysis = !(state.settings.assistedAnalysis !== false);
+    writeJSON(STORAGE_KEYS.settings, state.settings);
+    paintAssistedSwitch();
+    toast(state.settings.assistedAnalysis ? "Assisted Analysis on" : "Assisted Analysis off");
+  });
   $("#profile-help").addEventListener("click", () => {
     toast("For support, contact your district Legal Metrology office.");
   });
@@ -524,6 +545,7 @@ async function renderHome() {
   $("#stat-flagged").textContent = flaggedThisMonth;
   $("#stat-pending").textContent = pendingCount;
 
+  renderFollowupBanner();
   const recent = [...state.history].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
   const listEl = $("#home-recent-list");
   const emptyEl = $("#home-recent-empty");
@@ -554,15 +576,79 @@ function statusLabel(status) {
   return status;
 }
 
+function renderFollowupBanner() {
+  let banner = $("#home-followup-card");
+  if (!banner) {
+    const anchor = $("#home-recent-card");
+    if (!anchor) return;
+    banner = document.createElement("div");
+    banner.className = "card";
+    banner.id = "home-followup-card";
+    banner.style.cssText = "padding:10px 12px;margin-top:10px;";
+    anchor.parentNode.insertBefore(banner, anchor);
+  }
+  const open = (state.followups || []).filter(isFollowupOpen);
+  if (!open.length) {
+    banner.innerHTML = "";
+    banner.style.display = "none";
+    return;
+  }
+  banner.style.display = "";
+  banner.innerHTML = `
+    <div class="section-title" style="margin:2px 0 8px;">Follow-ups assigned (${open.length})</div>
+    ${open.slice(0, 3).map((h) => {
+      const fu = h.followUp || {};
+      return `<div class="hist-item" data-fu-row="${esc(h.runId)}">
+        <div class="hist-thumb">${ICONS.warn}</div>
+        <div class="hist-info">
+          <div class="hn">${esc(h.product || "Unnamed product")}</div>
+          <div class="hd">${esc((fu.priority || "medium").toUpperCase())} · ${esc((fu.status || "OPEN"))} · ${esc(fmtDate(h.date))}${fu.due_date ? " · due " + esc(fmtDate(fu.due_date)) : ""}</div>
+        </div>
+        <div class="hist-right"><button class="mini-btn" data-revisit="${esc(h.runId)}">Re-visit</button></div>
+      </div>`;
+    }).join("")}
+    ${open.length > 3 ? `<div class="empty-note">${open.length - 3} more in History → Follow-ups</div>` : ""}`;
+  banner.querySelectorAll("[data-revisit]").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    startRevisit(b.dataset.revisit);
+  }));
+  banner.querySelectorAll("[data-fu-row]").forEach((row) => row.addEventListener("click", () => {
+    const h = state.history.find((x) => x.runId === row.dataset.fuRow)
+      || state.followups.find((x) => x.runId === row.dataset.fuRow);
+    if (h) openHistoryEntry(h.id, "home");
+  }));
+}
+
+function startRevisit(runId) {
+  state.pendingParentRun = runId;
+  startCaptureFlow("home");
+  $("#capture-hint").textContent = "Re-visit: capture fresh photos of the same product for follow-up closure.";
+  toast("Re-visit started — photos will link to the original case");
+}
+
+async function acceptFollowup(runId) {
+  try {
+    await authFetch(`/api/inspection/${runId}/followup`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "accept" }),
+    });
+    await syncHistoryFromServer();
+    toast("Follow-up accepted");
+  } catch (e) { toast("Could not accept follow-up"); }
+}
+
 /* ============================================================
    CAPTURE
    ============================================================ */
 function startCaptureFlow(origin) {
   state.resultOrigin = origin;
+  if (origin !== "revisit") state.pendingParentRun = state.pendingParentRun || null;
   state.photos = [];
   renderPhotoStrip();
   updateCaptureState();
-  $("#capture-hint").textContent = "Add up to 6 photos of the package — front, back and close-ups of small print.";
+  if (!state.pendingParentRun) {
+    $("#capture-hint").textContent = "Add up to 6 photos of the package — front, back and close-ups of small print.";
+  }
   showScreen("capture");
 }
 
@@ -676,6 +762,7 @@ async function runAnalysis(shots) {
       formData.append("lng", String(state.location.lng));
     }
     if (state.city) formData.append("city", state.city);
+    if (state.pendingParentRun) formData.append("parent_run_id", state.pendingParentRun);
 
     const response = await authFetch("/api/scan", { method: "POST", body: formData });
     const data = await response.json();
@@ -722,8 +809,11 @@ async function handleScanSuccess(data, shots) {
     submitted: false,
     reportGenerated: false,
     imageCount: (data.images || []).length,
+    parentRunId: state.pendingParentRun || null,
+    followUp: data.follow_up || { status: "NONE" },
     raw: data,
   };
+  state.pendingParentRun = null;
 
   state.currentHistoryId = entry.id;
   // Optimistically show, then sync authoritative history from MongoDB
@@ -839,6 +929,36 @@ function renderSummary(data) {
   $("#sum-pass").textContent = c.summary.passed;
   $("#sum-fail").textContent = c.summary.failed;
   $("#sum-review").textContent = c.summary.review;
+
+  // Follow-up banner for this entry (assigned by supervisor or auto-opened)
+  try {
+    const fuEntry = currentEntry();
+    const fu = fuEntry ? fuEntry.followUp : null;
+    let fuBanner = $("#sum-followup");
+    if (fu && ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"].includes((fu.status || "NONE").toUpperCase())) {
+      if (!fuBanner) {
+        fuBanner = document.createElement("div");
+        fuBanner.id = "sum-followup";
+        fuBanner.className = "card";
+        verdict.parentNode.insertBefore(fuBanner, verdict.nextSibling);
+      }
+      fuBanner.style.display = "";
+      fuBanner.innerHTML = `
+        <div class="card-head"><div class="card-ic blue">${ICONS.warn}</div><div class="card-title">Follow-up: ${esc(fu.status)}${fu.priority ? " · " + esc(fu.priority) : ""}</div></div>
+        <div class="quality-sub">${esc(fu.note || "Supervisor requested a re-visit.")}${fu.due_date ? " · Due " + esc(fmtDate(fu.due_date)) : ""}</div>
+        <div class="report-actions" style="margin-top:10px;">
+          <button class="btn btn-primary" id="fu-accept">Accept</button>
+          <button class="btn btn-outline" id="fu-revisit">Start Re-visit</button>
+        </div>`;
+      const acc = $("#fu-accept");
+      if (acc) acc.addEventListener("click", async () => { if (fuEntry.runId) await acceptFollowup(fuEntry.runId); renderSummary(state.currentRun); });
+      const rv = $("#fu-revisit");
+      if (rv) rv.addEventListener("click", () => { if (fuEntry.runId) startRevisit(fuEntry.runId); });
+    } else if (fuBanner) {
+      fuBanner.style.display = "none";
+      fuBanner.innerHTML = "";
+    }
+  } catch (e) { /* banner optional */ }
 
   // Product card
   const firstImg = images[0];
@@ -986,18 +1106,38 @@ function renderFindings(c) {
   const reviews = (c.checks || []).filter((r) => r.status === "REVIEW" || r.status === "NOT_ASSESSABLE");
   const verified = (c.checks || []).filter((r) => r.status === "PASS");
 
+  if (isAssisted()) {
+    const total = attention.length + reviews.length + verified.length;
+    const bar = document.createElement("div");
+    bar.className = "assist-bar";
+    bar.innerHTML = `Assisted check — confirm each value, correct where wrong. <b id="assist-count"></b>`;
+    el.appendChild(bar);
+    bar.dataset.total = String(total);
+  }
+
   if (attention.length) {
     el.appendChild(buildFindGroup("bad", "Needs Attention", attention.length,
-      "Review and resolve these issues", attention));
+      isAssisted() ? "" : "Review and resolve these issues", attention));
   }
   if (reviews.length) {
     el.appendChild(buildFindGroup("warn", "Needs Review", reviews.length,
-      "Detected with low confidence — officer verification recommended", reviews));
+      isAssisted() ? "" : "Detected with low confidence — officer verification recommended", reviews));
   }
   if (verified.length) {
     el.appendChild(buildFindGroup("ok", "Verified", verified.length,
-      "Extracted with sufficient confidence", verified));
+      isAssisted() ? "" : "Extracted with sufficient confidence", verified));
   }
+  updateAssistProgress();
+}
+
+function updateAssistProgress() {
+  const slot = $("#assist-count");
+  if (!slot) return;
+  const data = state.currentRun;
+  if (!data || !data.compliance) { slot.textContent = ""; return; }
+  const all = [...(data.compliance.checks || [])];
+  const done = all.filter((r) => r.field && r.field.officer_verified).length;
+  slot.textContent = `${done} of ${all.length} checked`;
 }
 
 function buildFindGroup(tone, title, count, sub, items) {
@@ -1009,20 +1149,26 @@ function buildFindGroup(tone, title, count, sub, items) {
       <div class="find-group-ic ${tone}">${icon}</div>
       <h3>${esc(title)} (${count})</h3>
     </div>
-    <div class="find-group-sub">${esc(sub)}</div>
+    ${sub ? `<div class="find-group-sub">${esc(sub)}</div>` : ""}
   `;
   items.forEach((row) => group.appendChild(buildFindCard(row)));
   return group;
 }
 
 function buildFindCard(row) {
+  const assisted = isAssisted();
   const tone = row.status === "FAIL" ? "bad" : (row.status === "REVIEW" || row.status === "NOT_ASSESSABLE") ? "warn" : "ok";
   const chip = row.status === "FAIL" ? "Required" : row.status === "NOT_ASSESSABLE" ? "Capture needed" : row.status === "REVIEW" ? "Unclear" : "Verified";
   const f = row.field || {};
   const confPct = f.confidence == null ? null : Math.round(f.confidence * 100);
+  // Readability-style checks carry a score, not a correctable declaration.
+  const confirmOnly = row.id === "readability" || row.id === "photo-quality";
+  const checked = !!f.officer_verified;
 
   const card = document.createElement("div");
   card.className = "find-card";
+  const hasValue = f.detected && f.value != null;
+  const shortVal = !hasValue ? "Not detected" : (row.id === "mrp" ? "₹" + f.value : String(f.value));
   card.innerHTML = `
     <button class="find-row" type="button">
       <div class="find-ic ${tone}">${findIconFor(row.id)}</div>
@@ -1031,15 +1177,23 @@ function buildFindCard(row) {
           <div class="find-label">${esc(row.label)}</div>
           <span class="find-chip ${tone}">${chip}</span>
         </div>
-        <div class="find-reason">${esc(row.reason)}</div>
-        ${confPct == null ? "" : `<div class="find-conf">Confidence: ${confPct}%</div>`}
+        <div class="find-val">${esc(shortVal)}${checked ? ` <span class="verify-tag">✓ checked</span>` : ""}</div>
+        ${assisted ? "" : `<div class="find-reason">${esc(row.reason)}</div>`}
       </div>
       <svg class="find-chev" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     <div class="find-detail">
-      ${f.detected && f.value != null
+      ${confPct == null ? "" : `<div class="find-conf">Confidence: ${confPct}%${f.officer_verified ? " · officer-checked" : ""}</div>`}
+      ${assisted ? "" : (hasValue
         ? `<div>Detected value:</div><div class="detected"><b>${esc(row.id === "mrp" ? "₹" + f.value : f.value)}</b>${confPct == null ? "" : ` · ${confPct}% confidence`}</div>`
-        : `<div>No value was extracted from the provided images.</div>`}
+        : `<div>No value was extracted from the provided images.</div>`)}
+      ${assisted ? `
+      <div class="verify-block">
+        ${confirmOnly ? "" : `<input class="verify-input" value="${esc(hasValue ? String(f.value) : "")}" placeholder="Enter correct value" aria-label="Correct value for ${esc(row.label)}">`}
+        <button class="verify-btn${checked ? " done" : ""}" type="button" title="Confirm value" aria-label="Confirm value"${checked ? " disabled" : ""}>✓</button>
+      </div>
+      <div class="verify-state">${checked ? "✓ Officer-checked" : ""}</div>`
+      : ""}
     </div>
   `;
   const btn = card.querySelector(".find-row");
@@ -1048,7 +1202,60 @@ function buildFindCard(row) {
     btn.classList.toggle("open");
     detail.classList.toggle("open");
   });
+  if (assisted) {
+    // Auto-expand cards that still need officer attention.
+    if (tone !== "ok" && !checked) {
+      btn.classList.add("open");
+      detail.classList.add("open");
+    }
+    const vbtn = card.querySelector(".verify-btn");
+    if (vbtn && !checked) vbtn.addEventListener("click", () => confirmFinding(row, card));
+  }
   return card;
+}
+
+async function confirmFinding(row, card) {
+  const entry = currentEntry();
+  const runId = entry ? entry.runId : null;
+  // MRP-consistency conflicts resolve against the MRP declaration field.
+  const fieldKey = row.id === "conflict" ? "mrp" : row.id;
+  const input = card.querySelector(".verify-input");
+  const typed = input ? input.value.trim().replace(/^(₹|Rs\.?\s*)/i, "") : "";
+  const f = row.field || {};
+  const aiVal = f.value != null ? String(f.value) : "";
+  const vbtn = card.querySelector(".verify-btn");
+  const vstate = card.querySelector(".verify-state");
+  if (vbtn) { vbtn.disabled = true; vbtn.textContent = "…"; }
+  // Update the local run first so summary / report / PDF all use the
+  // officer-confirmed value and the rest of the flow is unchanged.
+  if (f.ai_value == null) f.ai_value = f.value != null ? f.value : null;
+  f.officer_verified = true;
+  f.officer_id = state.officer ? state.officer.id : null;
+  f.officer_value = typed || f.ai_value;
+  if (typed && typed !== aiVal) {
+    f.value = typed;
+    f.detected = true;
+    if (input) input.value = typed;
+  }
+  updateAssistProgress();
+  if (runId) {
+    try {
+      const res = await authFetch(`/api/inspection/${runId}/verify-field`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ field: fieldKey, value: f.officer_value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) throw new Error(data.error || "Save failed");
+    } catch (e) {
+      toast("Saved on device — server sync failed");
+    }
+  }
+  if (vbtn) { vbtn.textContent = "✓"; vbtn.classList.add("done"); }
+  const headVal = card.querySelector(".find-val");
+  if (headVal) headVal.innerHTML = `${esc(row.id === "mrp" && f.value != null ? "₹" + f.value : (f.value != null ? String(f.value) : "Not detected"))} <span class="verify-tag">✓ checked</span>`;
+  if (vstate) vstate.textContent = "✓ Officer-checked" + (typed && typed !== aiVal ? ` — corrected to “${typed}”` : "");
+  updateAssistProgress();
+  toast("Value confirmed");
 }
 
 /* ---------------- Evidence ---------------- */
@@ -1368,28 +1575,46 @@ async function renderHistory(filter = "all") {
   const emptyEl = $("#history-empty");
   // Always refresh from server before painting so officer only sees own scans
   await syncHistoryFromServer();
-  const items = [...state.history]
-    .filter((h) => filter === "all" || h.status === filter)
-    .sort((a, b) => new Date(b.date) - new Date(a.date));
+  let items;
+  if (filter === "FOLLOWUP") {
+    const seen = new Set();
+    items = [...(state.followups || []), ...state.history.filter(isFollowupOpen)]
+      .filter((h) => { if (seen.has(h.runId)) return false; seen.add(h.runId); return true; })
+      .sort((a, b) => new Date(b.date) - new Date(a.date));
+  } else {
+    items = [...state.history]
+      .filter((h) => filter === "all" || h.status === filter)
+      .sort((a, b) => new Date(b.date) - new Date(a.date));
+  }
 
   listEl.innerHTML = "";
   emptyEl.classList.toggle("hidden", items.length > 0);
-  emptyEl.textContent = filter === "all" ? "No scans yet — your inspections will appear here." : "No scans match this filter.";
+  emptyEl.textContent = filter === "all" ? "No scans yet — your inspections will appear here."
+    : filter === "FOLLOWUP" ? "No follow-ups assigned — you're all clear."
+    : "No scans match this filter.";
 
   items.forEach((h) => {
+    const fu = h.followUp || {};
+    const fuOpen = isFollowupOpen(h);
     const row = document.createElement("div");
     row.className = "hist-item";
     row.innerHTML = `
-      <div class="hist-thumb">${ICONS.image}</div>
+      <div class="hist-thumb">${fuOpen ? ICONS.warn : ICONS.image}</div>
       <div class="hist-info">
         <div class="hn">${esc(h.product || "Unnamed product")}</div>
-        <div class="hd">${h.netQuantity ? esc(h.netQuantity) + " · " : ""}${esc(fmtDate(h.date))}</div>
+        <div class="hd">${h.netQuantity ? esc(h.netQuantity) + " · " : ""}${esc(fmtDate(h.date))}${fuOpen ? ` · <b>Follow-up: ${esc((fu.status || "OPEN"))}${fu.priority ? " (" + esc(fu.priority) + ")" : ""}</b>` : ""}</div>
       </div>
       <div class="hist-right">
         <span class="status-chip ${h.status}"><span class="status-dot"></span>${statusLabel(h.status)}</span>
+        ${fuOpen ? `<button class="mini-btn" data-revisit="${esc(h.runId)}">Re-visit</button>` : ""}
       </div>
     `;
-    row.addEventListener("click", () => openHistoryEntry(h.id, "history"));
+    row.addEventListener("click", (e) => {
+      if (e.target.closest("[data-revisit]")) return;
+      openHistoryEntry(h.id, "history");
+    });
+    const rv = row.querySelector("[data-revisit]");
+    if (rv) rv.addEventListener("click", (e) => { e.stopPropagation(); startRevisit(h.runId); });
     listEl.appendChild(row);
   });
 }
@@ -1454,6 +1679,20 @@ function renderProfile() {
   $("#profile-sync-time").textContent = state.settings.lastSync
     ? `Last synced ${fmtDate(state.settings.lastSync)}`
     : "Not synced yet";
+  paintAssistedSwitch();
+}
+
+function isAssisted() {
+  return state.settings.assistedAnalysis !== false;
+}
+
+function paintAssistedSwitch() {
+  const sw = $("#assisted-switch");
+  if (!sw) return;
+  const on = isAssisted();
+  sw.classList.toggle("on", on);
+  const sub = $("#profile-assisted-sub");
+  if (sub) sub.textContent = on ? "On — simplified findings + manual verification" : "Off — full OCR explanations";
 }
 
 /* ============================================================

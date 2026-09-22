@@ -32,9 +32,13 @@ async function api(path, opts = {}) {
 
 function fmtDate(iso) {
   try {
-    return new Date(iso).toLocaleString(undefined, {
-      day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit",
-    });
+    const d = new Date(iso);
+    // Single-line format (no comma) so the DATE column never wraps to 3 lines.
+    const day = String(d.getDate()).padStart(2, "0");
+    const mon = d.toLocaleString(undefined, { month: "short" });
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    return `${day} ${mon} ${hh}:${mm}`;
   } catch (e) { return iso || "—"; }
 }
 
@@ -43,21 +47,49 @@ function statusChip(status) {
   return `<span class="status-chip ${esc(status)}"><span class="status-dot"></span>${label}</span>`;
 }
 
+function followupChip(fu) {
+  fu = fu || { status: "NONE" };
+  const st = (fu.status || "NONE").toUpperCase();
+  if (st === "NONE") return `<span class="muted">—</span>`;
+  const cls = st === "RESOLVED" ? "COMPLIANT" : st === "ESCALATED" || st === "OVERDUE" ? "NON-COMPLIANT" : "REVIEW";
+  const pri = fu.priority ? ` · ${esc(fu.priority)}` : "";
+  const due = fu.due_date ? ` · due ${esc(fmtDate(fu.due_date))}` : "";
+  const who = fu.assignee_name || fu.assignee_officer_id ? ` → ${esc(fu.assignee_name || fu.assignee_officer_id)}` : "";
+  return `<span class="status-chip ${cls}" title="${esc((fu.note || "") + who + due)}"><span class="status-dot"></span>${esc(st.charAt(0) + st.slice(1).toLowerCase())}${esc(pri)}</span>`;
+}
+
+async function postFollowup(runId, body) {
+  const res = await fetch(`/api/inspection/${encodeURIComponent(runId)}/followup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeader() },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Follow-up update failed");
+  return data;
+}
+
 /* ================= state ================= */
 const state = {
   sup: null, // set from the landing-page session on boot
   view: "dashboard",
-  scanFilter: "all",
   scanQuery: "",
   selectedRun: null,
+  navSeq: 0,          // drops stale overlapping renders
+  lastScanTotal: -1,  // for the "new scans" pill
+  mapPinsSig: "",     // skip Leaflet rebuild when pins unchanged
+  rep: { status: "all", fu: "all", pri: "all" }, // detailed report filters
+  repFiltersOpen: false,
 };
 
 const TITLES = {
   dashboard: ["Dashboard", "Key statistics and trends"],
   reports: ["Reports", "View all scans per official with status"],
   details: ["Report Details", "Highlighted issues and past history alerts"],
+  report: ["Inspection Report", "Printable record — Print / Save as PDF"],
   products: ["Products", "Identify frequently flagged brands/products"],
   analytics: ["Analytics", "Trends, brands and officer performance"],
+  rules: ["Rules", "PCR 2011 reference — what OCR verifies and what it cannot"],
   map: ["Map View", "Heatmap of violations by region"],
   team: ["Team Management", "Manage officers and groups"],
   settings: ["Settings", "Prototype configuration"],
@@ -133,6 +165,12 @@ let _leafletMap = null;
 function renderRealMap(containerId, pins) {
   const el = document.getElementById(containerId);
   if (!el) return;
+  const sig = (pins || []).map((p) => `${p.run_id}:${p.lat.toFixed(4)},${p.lng.toFixed(4)}:${p.status}`).join("|");
+  if (sig && sig === state.mapPinsSig && _leafletMap) {
+    setTimeout(() => _leafletMap.invalidateSize(), 100);
+    return;
+  }
+  state.mapPinsSig = sig;
   if (typeof L === "undefined") {
     el.innerHTML = `<div class="empty">Map library failed to load — check your connection. Showing ${pins.length} GPS scans below.</div>
       <div style="margin-top:10px;">${pins.map((p) => `<div class="det-kv"><span class="k">${esc(p.city)}</span><span class="v">${esc(p.product)} · ${p.lat.toFixed(3)}, ${p.lng.toFixed(3)} · ${esc(p.status)}</span></div>`).join("")}</div>`;
@@ -169,29 +207,66 @@ function renderRealMap(containerId, pins) {
 window._openDetails = (runId) => navigate("details", runId);
 
 /* ================= views ================= */
-async function navigate(view, param) {
+async function navigate(view, param, opts = {}) {
+  const seq = ++state.navSeq;
+  const soft = !!opts.soft; // background refresh: keep scroll + focus
   state.view = view;
   $$("#side-nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   const [title, sub] = TITLES[view] || [view, ""];
   $("#page-title").textContent = title;
   $("#page-sub").textContent = sub;
+  renderRefreshPill(false);
   const el = $("#view");
-  el.innerHTML = `<div class="empty">Loading…</div>`;
+  const savedY = soft ? (window.scrollY || 0) : 0;
+  const activeTag = soft && document.activeElement ? document.activeElement.id : "";
+  if (!soft) el.innerHTML = `<div class="empty">Loading…</div>`;
   try {
     if (view === "dashboard") await vDashboard(el);
-    else if (view === "reports") await vReports(el);
+    else if (view === "reports") await vReports(el, { keepSearchFocus: soft });
     else if (view === "details") await vDetails(el, param);
+    else if (view === "report") await vReport(el, param || state.selectedRun);
     else if (view === "products") await vProducts(el);
     else if (view === "analytics") await vAnalytics(el);
+    else if (view === "rules") vRules(el);
     else if (view === "map") await vMap(el);
     else if (view === "team") await vTeam(el);
     else if (view === "settings") await vSettings(el);
   } catch (e) {
+    if (seq !== state.navSeq) return; // a newer navigation won — drop this stale render
     el.innerHTML = `<div class="card"><div class="empty">Could not load data. Is the server running?<br><span class="muted">${esc(e.message)}</span></div></div>`;
   } finally {
+    if (seq !== state.navSeq) return;
     if (state.view === "map" && _leafletMap) setTimeout(() => _leafletMap.invalidateSize(), 120);
   }
-  window.scrollTo(0, 0);
+  if (soft && savedY) window.scrollTo(0, savedY);
+  else if (!soft) window.scrollTo(0, 0);
+  if (soft && activeTag) {
+    const back = document.getElementById(activeTag);
+    if (back) back.focus({ preventScroll: true });
+  }
+}
+
+// "New scans available — Refresh" pill: shown by the lightweight poller,
+// never auto-re-renders the page behind the user.
+function renderRefreshPill(show) {
+  let pill = $("#refresh-pill");
+  if (show) {
+    if (!pill) {
+      pill = document.createElement("button");
+      pill.id = "refresh-pill";
+      pill.className = "refresh-pill";
+      pill.textContent = "New scans — Refresh";
+      pill.addEventListener("click", () => {
+        renderRefreshPill(false);
+        navigate(state.view, state.selectedRun, {});
+      });
+      const head = $(".page-head");
+      if (head) head.appendChild(pill);
+    }
+    pill.style.display = "";
+  } else if (pill) {
+    pill.style.display = "none";
+  }
 }
 
 function emptyState(el, total) {
@@ -208,6 +283,7 @@ async function vDashboard(el) {
     api("/api/dashboard/brands?limit=5"), api("/api/dashboard/locations"),
   ]);
   if (emptyState(el, ov.total_scans)) return;
+  state.lastScanTotal = ov.total_scans || 0;
   const maxBrand = Math.max(1, ...brands.brands.map((b) => b.violations));
   el.innerHTML = `
     <div class="stat-row">
@@ -216,6 +292,11 @@ async function vDashboard(el) {
       <div class="stat green"><b>${ov.compliant}</b><span>Compliant</span></div>
       <div class="stat plain"><b>${ov.officials}</b><span>Officials</span></div>
     </div>
+    ${(ov.followups_open || ov.followups_overdue) ? `
+    <div class="note-banner fu-banner">
+      <span><b>${ov.followups_open || 0} open follow-ups</b>${ov.followups_high ? ` · ${ov.followups_high} high priority` : ""}${ov.followups_overdue ? ` · ${ov.followups_overdue} overdue` : ""} — auto-opened on failures, assign from Reports.</span>
+      <button class="btn btn-outline btn-sm" id="fu-goto">View follow-ups</button>
+    </div>` : ""}
     <div class="card">
       <h2>Scans Over Time</h2>
       <p class="sub">Last 7 days · shared database</p>
@@ -234,58 +315,162 @@ async function vDashboard(el) {
         ${hbars(locs.locations.slice(0, 5).map((l) => ({ label: `${l.city} · ${l.violations} violations`, value: l.violations })), Math.max(1, ...locs.locations.map((l) => l.violations)), true)}
       </div>
     </div>`;
+  const goto = $("#fu-goto", el);
+  if (goto) goto.addEventListener("click", () => {
+    state.rep = { status: "all", fu: "open", pri: "all" };
+    navigate("reports");
+  });
 }
 
-async function vReports(el) {
-  const data = await api(`/api/dashboard/scans?status=${state.scanFilter}&q=${encodeURIComponent(state.scanQuery)}`);
+function reportsQuery() {
+  // Detailed selects are the source of truth; quick chips write into them.
+  const p = new URLSearchParams({
+    status: state.rep.status || "all",
+    q: state.scanQuery || "",
+    followup: state.rep.fu || "all",
+    priority: state.rep.pri || "all",
+  });
+  return `/api/dashboard/scans?${p.toString()}`;
+}
+
+function followupShort(fu) {
+  fu = fu || { status: "NONE" };
+  const st = (fu.status || "NONE").toUpperCase();
+  if (st === "NONE") return `<span class="muted">—</span>`;
+  const cls = st === "RESOLVED" ? "COMPLIANT" : st === "ESCALATED" || st === "OVERDUE" ? "NON-COMPLIANT" : "REVIEW";
+  const label = st.charAt(0) + st.slice(1).toLowerCase().replace("_", " ");
+  const tip = `${st}${fu.priority ? " · " + fu.priority : ""}${fu.assignee_name || fu.assignee_officer_id ? " → " + (fu.assignee_name || fu.assignee_officer_id) : ""}${fu.due_date ? " · due " + fmtDate(fu.due_date) : ""}${fu.note ? " · " + fu.note : ""}`;
+  return `<span class="status-chip sm ${cls}" title="${esc(tip)}"><span class="status-dot"></span>${esc(label)}</span>`;
+}
+
+async function vReports(el, opts = {}) {
+  const data = await api(reportsQuery());
+  const advActive = state.rep.status !== "all" || state.rep.fu !== "all" || state.rep.pri !== "all";
   el.innerHTML = `
-    <div class="card">
+    <div class="card rep-card">
       <h2>Reports</h2>
       <p class="sub">All scans per official with status · same data as the officer app</p>
       <div class="toolbar">
         <div class="chip-row" id="rep-filters">
-          ${["all", "COMPLIANT", "NON-COMPLIANT"].map((f) =>
-            `<button class="f-chip${state.scanFilter === f ? " active" : ""}" data-f="${f}">${
-              f === "all" ? "All" : f === "COMPLIANT" ? "Compliant" : "Non-Compliant"}</button>`).join("")}
+          ${[["all", "All"], ["COMPLIANT", "Compliant"], ["NON-COMPLIANT", "Non-Compliant"], ["REVIEW", "Review"]].map(([f, l]) =>
+            `<button class="f-chip${state.rep.status === f && state.rep.fu === "all" ? " active" : ""}" data-f="${f}">${l}</button>`).join("")}
+          <button class="f-chip${state.rep.fu === "open" ? " active" : ""}" data-f="__followup">Needs Follow-up</button>
         </div>
-        <input class="search" id="rep-search" placeholder="Search product, brand, official…" value="${esc(state.scanQuery)}">
+        <div class="rep-tools">
+          <input class="search" id="rep-search" placeholder="Search product, brand, official…" value="${esc(state.scanQuery)}" autocomplete="off">
+          <button class="btn btn-outline btn-sm${advActive ? " has-filters" : ""}" id="rep-filter-btn" title="Detailed filters">Filters${advActive ? " •" : ""}</button>
+          <button class="btn btn-outline btn-sm" id="rep-refresh" title="Reload reports">Refresh</button>
+        </div>
+      </div>
+      <div class="filter-panel${state.repFiltersOpen ? " open" : ""}" id="rep-filter-panel">
+        <label>Status
+          <select id="rf-status">
+            ${["all", "COMPLIANT", "NON-COMPLIANT", "REVIEW"].map((s) => `<option value="${s}"${state.rep.status === s ? " selected" : ""}>${s === "all" ? "All statuses" : s.charAt(0) + s.slice(1).toLowerCase().replace("_", " ")}</option>`).join("")}
+          </select>
+        </label>
+        <label>Follow-up
+          <select id="rf-fu">
+            ${[["all", "All follow-ups"], ["open", "Needs attention"], ["OPEN", "Open"], ["ASSIGNED", "Assigned"], ["IN_PROGRESS", "In progress"], ["OVERDUE", "Overdue"], ["ESCALATED", "Escalated"], ["RESOLVED", "Resolved"], ["NONE", "None"]].map(([v, l]) => `<option value="${v}"${state.rep.fu === v ? " selected" : ""}>${l}</option>`).join("")}
+          </select>
+        </label>
+        <label>Priority
+          <select id="rf-pri">
+            ${["all", "high", "medium", "low"].map((s) => `<option value="${s}"${state.rep.pri === s ? " selected" : ""}>${s === "all" ? "All priorities" : s}</option>`).join("")}
+          </select>
+        </label>
+        <button class="btn btn-outline btn-sm" id="rf-clear">Clear</button>
       </div>
       <div style="overflow-x:auto;">
-      <table class="data">
-        <thead><tr><th>Date</th><th>Product</th><th>Brand</th><th>Location</th><th>Official</th><th>Status</th><th>Report</th><th>Actions</th></tr></thead>
-        <tbody>
-          ${data.scans.map((s) => `<tr>
-            <td>${esc(fmtDate(s.date))}</td>
-            <td><b>${esc(s.product)}</b></td>
-            <td>${esc(s.brand)}</td>
-            <td>${esc(s.city)}</td>
-            <td>${esc(s.officer_name)}</td>
-            <td>${statusChip(s.status)}</td>
-            <td>${s.submitted
-              ? `<span class="status-chip COMPLIANT"><span class="status-dot"></span>Submitted</span>`
-              : s.report_generated
-                ? `<span class="status-chip REVIEW"><span class="status-dot"></span>Generated</span>`
-                : `<span class="muted">—</span>`}</td>
-            <td><button class="link-btn" data-run="${esc(s.run_id)}">View</button></td>
-          </tr>`).join("") || `<tr><td colspan="8"><div class="empty">No scans match.</div></td></tr>`}
+      <table class="data compact">
+        <thead><tr><th>Date</th><th>Product</th><th>Brand</th><th>Location</th><th>Official</th><th>Status</th><th>Report</th><th>Follow-up</th><th></th></tr></thead>
+        <tbody id="rep-tbody">
+          ${reportsRows(data.scans)}
         </tbody>
       </table>
       </div>
     </div>`;
   $$("#rep-filters .f-chip", el).forEach((c) => c.addEventListener("click", () => {
-    state.scanFilter = c.dataset.f;
-    vReports(el);
+    if (c.dataset.f === "__followup") {
+      state.rep = { status: "all", fu: "open", pri: state.rep.pri };
+    } else {
+      state.rep = { status: c.dataset.f, fu: "all", pri: state.rep.pri };
+    }
+    navigate("reports");
   }));
+  const refreshBtn = $("#rep-refresh", el);
+  if (refreshBtn) refreshBtn.addEventListener("click", () => navigate("reports"));
+  const filterBtn = $("#rep-filter-btn", el);
+  if (filterBtn) filterBtn.addEventListener("click", () => {
+    state.repFiltersOpen = !state.repFiltersOpen;
+    $("#rep-filter-panel", el)?.classList.toggle("open", state.repFiltersOpen);
+  });
+  const applyAdv = () => {
+    state.rep.status = $("#rf-status", el)?.value || "all";
+    state.rep.fu = $("#rf-fu", el)?.value || "all";
+    state.rep.pri = $("#rf-pri", el)?.value || "all";
+    navigate("reports");
+  };
+  ["#rf-status", "#rf-fu", "#rf-pri"].forEach((sel) => {
+    const s = $(sel, el);
+    if (s) s.addEventListener("change", applyAdv);
+  });
+  const clear = $("#rf-clear", el);
+  if (clear) clear.addEventListener("click", () => {
+    state.rep = { status: "all", fu: "all", pri: "all" };
+    state.scanQuery = "";
+    navigate("reports");
+  });
   const search = $("#rep-search", el);
   let t = null;
   search.addEventListener("input", () => {
     clearTimeout(t);
-    t = setTimeout(() => { state.scanQuery = search.value; vReports(el); }, 350);
+    const val = search.value;
+    t = setTimeout(async () => {
+      state.scanQuery = val;
+      // Update rows in place — no full re-render, no focus loss while typing.
+      try {
+        const seq = state.navSeq;
+        const fresh = await api(reportsQuery());
+        if (seq !== state.navSeq) return;
+        const tb = $("#rep-tbody", el);
+        if (tb) tb.innerHTML = reportsRows(fresh.scans);
+        wireReportRows(el);
+      } catch (e) { /* keep typed text on failure */ }
+    }, 450);
   });
-  // keep focus at end after re-render
-  search.focus();
-  search.setSelectionRange(search.value.length, search.value.length);
-  $$("[data-run]", el).forEach((b) => b.addEventListener("click", () => navigate("details", b.dataset.run)));
+  wireReportRows(el);
+}
+
+function reportsRows(scans) {
+  if (!scans.length) return `<tr><td colspan="9"><div class="empty">No scans match.</div></td></tr>`;
+  return scans.map((s) => {
+    const trunc = (v, n) => {
+      const t = String(v ?? "—");
+      return `<span class="cell-trunc" title="${esc(t)}">${esc(t.length > n ? t.slice(0, n - 1) + "…" : t)}</span>`;
+    };
+    return `<tr>
+      <td class="date-cell">${esc(fmtDate(s.date))}</td>
+      <td class="cell-prod"><b>${esc(s.product)}</b></td>
+      <td class="cell-brand">${trunc(s.brand, 72)}</td>
+      <td>${esc(s.city)}</td>
+      <td>${esc(s.officer_name)}</td>
+      <td>${statusChip(s.status)}</td>
+      <td>${s.submitted
+        ? `<span class="status-chip sm COMPLIANT"><span class="status-dot"></span>Submitted</span>`
+        : s.report_generated
+          ? `<span class="status-chip sm REVIEW"><span class="status-dot"></span>Generated</span>`
+          : `<span class="muted">—</span>`}</td>
+      <td>${followupShort(s.follow_up)}</td>
+      <td class="actions-cell"><button class="link-btn" data-run="${esc(s.run_id)}">View</button></td>
+    </tr>`;
+  }).join("");
+}
+
+function wireReportRows(el) {
+  $$("[data-run]", el).forEach((b) => b.addEventListener("click", () => {
+    state.selectedRun = b.dataset.run;
+    navigate("details", b.dataset.run);
+  }));
 }
 
 async function vDetails(el, runId) {
@@ -295,7 +480,10 @@ async function vDetails(el, runId) {
     $("#go-reports").addEventListener("click", () => navigate("reports"));
     return;
   }
-  const d = await api(`/api/dashboard/scans/${runId}`);
+  const [d, officersRes] = await Promise.all([
+    api(`/api/dashboard/scans/${runId}`),
+    api("/api/dashboard/officers").catch(() => ({ officers: [] })),
+  ]);
   if (d.error) {
     el.innerHTML = `<div class="card"><div class="empty">${esc(d.error)}</div></div>`;
     return;
@@ -305,6 +493,16 @@ async function vDetails(el, runId) {
   const issues = checks.filter((c) => c.status !== "PASS");
   const conflicts = (r && r.compliance && r.compliance.conflicts) || [];
   const firstImg = r && r.images && r.images[0];
+  const fu = d.follow_up || { status: "NONE", priority: "medium", history: [] };
+  const officers = officersRes.officers || [];
+  const fuSt = (fu.status || "NONE").toUpperCase();
+  const isOpen = ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"].includes(fuSt);
+  const revisits = d.revisits || [];
+  const history = (fu.history || []).slice().reverse();
+  const compFields = (r && r.compliance && r.compliance.fields) || {};
+  const labelById = {};
+  checks.forEach((c) => { if (c.id) labelById[c.id] = c.label || c.id; });
+  const officerChecks = Object.entries(compFields).filter(([, f]) => f && f.officer_verified);
   el.innerHTML = `
     <button class="back-link" id="det-back">← Back to reports</button>
     <div class="det-layout">
@@ -312,14 +510,52 @@ async function vDetails(el, runId) {
         ${firstImg ? `<div class="det-photo"><img src="${esc(firstImg.annotated_url)}" alt="Product photo"></div>` : ""}
         <div class="det-name">${esc(d.product)}</div>
         <div class="det-brand">${esc(d.brand)}</div>
-        <div style="margin-bottom:10px;">${statusChip(d.status)}</div>
+        <div style="margin-bottom:10px; display:flex; gap:8px; flex-wrap:wrap;">${statusChip(d.status)} ${followupChip(fu)}</div>
         <div class="det-kv"><span class="k">Inspection</span><span class="v">${esc(d.inspection_id)}</span></div>
         <div class="det-kv"><span class="k">Location</span><span class="v">${esc(d.city)}${d.lat != null ? ` (${Number(d.lat).toFixed(4)}°, ${Number(d.lng).toFixed(4)}°)` : ""}</span></div>
         <div class="det-kv"><span class="k">Official</span><span class="v">${esc(d.officer_name)}</span></div>
         <div class="det-kv"><span class="k">Date</span><span class="v">${esc(fmtDate(d.date))}</span></div>
         <div class="det-kv"><span class="k">Report</span><span class="v">${d.submitted ? "Submitted to supervisor" : d.report_generated ? "Generated, not yet submitted" : "Not generated yet"}</span></div>
+        ${d.parent_run_id ? `<div class="det-kv"><span class="k">Re-visit of</span><span class="v"><a href="#" id="fu-parent">${esc(d.parent_run_id)}</a></span></div>` : ""}
+        <div class="det-actions">
+          <button class="btn btn-gradient btn-sm" id="det-report">View Report (PDF)</button>
+        </div>
       </div>
       <div>
+        <div class="card fu-panel">
+          <h2>Follow Up</h2>
+          <p class="sub">${isOpen ? "Open — assign an officer, set a due date, track re-visit" : fuSt === "RESOLVED" ? "Resolved — reopen if the issue returns" : "No follow-up yet — auto-opens on failures, or open manually"}</p>
+          <div class="fu-meta">
+            <div class="det-kv"><span class="k">Status</span><span class="v">${esc(fuSt.charAt(0) + fuSt.slice(1).toLowerCase())}</span></div>
+            <div class="det-kv"><span class="k">Priority</span><span class="v">${esc(fu.priority || "—")}${fu.due_date ? ` · due ${esc(fmtDate(fu.due_date))}` : ""}</span></div>
+            <div class="det-kv"><span class="k">Assignee</span><span class="v">${esc(fu.assignee_name || fu.assignee_officer_id || "—")}</span></div>
+            ${fu.note ? `<div class="det-kv"><span class="k">Note</span><span class="v">${esc(fu.note)}</span></div>` : ""}
+          </div>
+          <div class="inline-form fu-form">
+            <select id="fu-assignee">
+              <option value="">Assign officer…</option>
+              ${officers.map((o) => `<option value="${esc(o.id)}" ${fu.assignee_officer_id === o.id ? "selected" : ""}>${esc(o.name)} (${esc(o.id)})</option>`).join("")}
+            </select>
+            <input id="fu-due" type="date" title="Due date">
+            <select id="fu-priority">
+              <option value="low" ${fu.priority === "low" ? "selected" : ""}>low</option>
+              <option value="medium" ${!fu.priority || fu.priority === "medium" ? "selected" : ""}>medium</option>
+              <option value="high" ${fu.priority === "high" ? "selected" : ""}>high</option>
+            </select>
+            <input id="fu-note" placeholder="Note for officer (e.g. re-check MRP)">
+          </div>
+          <div class="row-actions">
+            ${fuSt === "NONE" ? `<button class="btn btn-gradient btn-sm" id="fu-open">Open Follow Up</button>` : ""}
+            <button class="btn btn-outline btn-sm" id="fu-assign">Assign</button>
+            ${isOpen ? `<button class="btn btn-outline btn-sm" id="fu-resolve">Mark Resolved</button>
+            <button class="btn btn-outline btn-sm" id="fu-escalate">Escalate</button>` : ""}
+            ${fuSt === "RESOLVED" ? `<button class="btn btn-outline btn-sm" id="fu-reopen">Reopen</button>` : ""}
+          </div>
+          <div class="muted" id="fu-msg" style="margin-top:8px;"></div>
+          ${history.length ? `<div class="fu-timeline">${history.map((h) => `<div class="fu-ev"><span class="fu-dot"></span><span><b>${esc(h.action)}</b> · ${esc(h.by || "")} · ${esc(fmtDate(h.at))}${h.note ? ` — ${esc(h.note)}` : ""}</span></div>`).join("")}</div>` : ""}
+          ${revisits.length ? `<div class="sub" style="margin:12px 0 6px;">Re-visits (${revisits.length})</div>
+            <ul class="issue-list">${revisits.map((rv) => `<li><span class="x">●</span><span><b>${esc(rv.product)}</b> · ${esc(rv.status)} · ${esc(fmtDate(rv.date))} · ${esc(rv.officer_name)} <a href="#" data-revisit="${esc(rv.run_id)}">open</a></span></li>`).join("")}</ul>` : ""}
+        </div>
         <div class="card">
           <h2>Detected Issues</h2>
           <p class="sub">${issues.length + conflicts.length ? "Declarations that failed or need review" : "No issues — all checks passed"}</p>
@@ -328,6 +564,13 @@ async function vDetails(el, runId) {
             ${conflicts.map((c) => `<li><span class="x">●</span><span><b>MRP consistency</b> — ${esc(c.message)} (${c.values.map((v) => "₹" + v).join(", ")})</span></li>`).join("")}
           </ul>
         </div>
+        ${officerChecks.length ? `<div class="card">
+          <h2>Officer Verification</h2>
+          <p class="sub">${officerChecks.length} value${officerChecks.length === 1 ? "" : "s"} confirmed or corrected on device</p>
+          <ul class="issue-list">
+            ${officerChecks.map(([k, f]) => `<li><span class="v-tick">✓</span><span><b>${esc(labelById[k] || k)}</b> — AI: “${esc(f.ai_value ?? "—")}” → Officer: “${esc(f.officer_value ?? "—")}”${f.officer_id ? ` · ${esc(f.officer_id)}` : ""}${f.verified_at ? ` · ${esc(fmtDate(f.verified_at))}` : ""}</span></li>`).join("")}
+          </ul>
+        </div>` : ""}
         <div class="card">
           <h2>Previous Reports</h2>
           <p class="sub">Similar violations on record</p>
@@ -345,6 +588,100 @@ async function vDetails(el, runId) {
       </div>
     </div>`;
   $("#det-back").addEventListener("click", () => navigate("reports"));
+  const repBtn = $("#det-report");
+  if (repBtn) repBtn.addEventListener("click", () => {
+    state.selectedRun = runId;
+    navigate("report", runId);
+  });
+  const msg = (t) => { const m = $("#fu-msg"); if (m) m.textContent = t || ""; };
+  const fuPayload = () => ({
+    assignee_id: ($("#fu-assignee") || {}).value || "",
+    due_date: ($("#fu-due") || {}).value ? new Date($("#fu-due").value + "T18:00:00").toISOString() : "",
+    priority: ($("#fu-priority") || {}).value || "",
+    note: ($("#fu-note") || {}).value || "",
+  });
+  const refresh = () => navigate("details", runId);
+  const wire = (id, body) => {
+    const b = $(id);
+    if (!b) return;
+    b.addEventListener("click", async () => {
+      msg("Saving…");
+      try { await postFollowup(runId, body()); msg("Saved."); refresh(); }
+      catch (e) { msg(e.message); }
+    });
+  };
+  wire("#fu-open", () => ({ action: "open", ...fuPayload() }));
+  wire("#fu-assign", () => ({ action: "assign", ...fuPayload() }));
+  wire("#fu-resolve", () => ({ action: "resolve", ...fuPayload() }));
+  wire("#fu-escalate", () => ({ action: "escalate", ...fuPayload() }));
+  wire("#fu-reopen", () => ({ action: "reopen", ...fuPayload() }));
+  const parent = $("#fu-parent");
+  if (parent) parent.addEventListener("click", (e) => { e.preventDefault(); navigate("details", d.parent_run_id); });
+  $$("[data-revisit]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); navigate("details", a.dataset.revisit); }));
+}
+
+async function vReport(el, runId) {
+  if (!runId) {
+    el.innerHTML = `<div class="card"><div class="empty">Select a report first.</div></div>`;
+    return;
+  }
+  const d = await api(`/api/dashboard/scans/${runId}`);
+  if (d.error) {
+    el.innerHTML = `<div class="card"><div class="empty">${esc(d.error)}</div></div>`;
+    return;
+  }
+  const r = d.result || {};
+  const comp = r.compliance || {};
+  const checks = comp.checks || [];
+  const fields = comp.fields || {};
+  const fu = d.follow_up || { status: "NONE" };
+  const verified = Object.entries(fields).filter(([, f]) => f && f.officer_verified);
+  el.innerHTML = `
+    <button class="back-link no-print" id="rep-back">← Back to details</button>
+    <div class="card print-report">
+      <div class="pr-head">
+        <div>
+          <div class="pr-title">Legal Metrology Inspection Report</div>
+          <div class="pr-id">${esc(d.inspection_id || "")} · ${esc(fmtDate(d.date))}</div>
+        </div>
+        <div>${statusChip(d.status)}</div>
+      </div>
+      <table class="data pr-meta">
+        <tbody>
+          <tr><th>Product</th><td>${esc(d.product || "—")}</td><th>Brand</th><td>${esc(d.brand || "—")}</td></tr>
+          <tr><th>Location</th><td>${esc(d.city || "—")}${d.lat != null ? ` (${Number(d.lat).toFixed(4)}°, ${Number(d.lng).toFixed(4)}°)` : ""}</td><th>Official</th><td>${esc(d.officer_name || "—")}</td></tr>
+          <tr><th>Follow-up</th><td>${esc((fu.status || "NONE").toLowerCase())}${fu.priority ? ` · ${esc(fu.priority)}` : ""}</td><th>Report</th><td>${d.submitted ? "Submitted" : d.report_generated ? "Generated" : "Not generated"}</td></tr>
+        </tbody>
+      </table>
+      <h2>Findings</h2>
+      <table class="data">
+        <thead><tr><th>Declaration</th><th>Status</th><th>AI value</th><th>Officer value</th></tr></thead>
+        <tbody>
+          ${checks.map((c) => {
+            const f = c.field || {};
+            return `<tr><td><b>${esc(c.label)}</b></td><td>${esc(c.status)}</td>
+              <td>${esc(f.ai_value ?? f.value ?? "—")}</td>
+              <td>${f.officer_verified ? esc(f.officer_value ?? "—") : `<span class="muted">—</span>`}</td></tr>`;
+          }).join("") || `<tr><td colspan="4"><div class="empty">No checks recorded.</div></td></tr>`}
+        </tbody>
+      </table>
+      ${verified.length ? `<p class="sub">Officer-confirmed values are final for enforcement review; AI values preserved for audit.</p>` : ""}
+      ${(r.disclaimer || r.legal_notice) ? `<p class="muted pr-disc">${esc(r.disclaimer || "")} ${esc(r.legal_notice || "")}</p>` : ""}
+      <div class="row-actions no-print">
+        <button class="btn btn-gradient btn-sm" id="rep-print">Print / Save as PDF</button>
+        <button class="btn btn-outline btn-sm" id="rep-json">Download JSON</button>
+      </div>
+    </div>`;
+  $("#rep-back").addEventListener("click", () => navigate("details", runId));
+  $("#rep-print").addEventListener("click", () => window.print());
+  $("#rep-json").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(d, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${d.inspection_id || runId}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
 }
 
 async function vProducts(el) {
@@ -408,6 +745,88 @@ async function vAnalytics(el) {
         ${hbars(ranked.map((o) => ({ label: `${o.name} (${o.id})`, value: o.scans })), maxS, false)}
       </div>
     </div>`;
+}
+
+/* ================= rules reference (PCR 2011) ================= */
+const ruleUI = { filter: "all", query: "" };
+const VERIFY_LABEL = { direct: "Direct OCR", assisted: "Assisted", guard: "Guard logic", none: "Not via photos" };
+
+function vRules(el) {
+  const catalog = window.PCR_RULES_CATALOG || [];
+  const counts = { direct: 0, assisted: 0, guard: 0, none: 0 };
+  catalog.forEach((c) => (c.rules || []).forEach((r) => { if (counts[r.verify] != null) counts[r.verify] += 1; }));
+  const total = counts.direct + counts.assisted + counts.guard + counts.none;
+  el.innerHTML = `
+    <div class="card">
+      <h2>Packaged Commodities Rules, 2011 — reference</h2>
+      <p class="sub">Which checks the OCR engine performs and which need physical inspection. Reference only — verify against the current official text before enforcement.</p>
+      <div class="stat-row rules-stats">
+        <div class="stat green"><b>${counts.direct}</b><span>Direct OCR</span></div>
+        <div class="stat red"><b>${counts.assisted}</b><span>Assisted</span></div>
+        <div class="stat blue"><b>${counts.guard}</b><span>Guard logic</span></div>
+        <div class="stat plain"><b>${counts.none}</b><span>Not via photos</span></div>
+      </div>
+      <div class="toolbar">
+        <div class="chip-row" id="rules-filters">
+          ${[["all", "All"], ["direct", "Direct OCR"], ["assisted", "Assisted"], ["guard", "Guard logic"], ["none", "Not via photos"]].map(([f, l]) =>
+            `<button class="f-chip${ruleUI.filter === f ? " active" : ""}" data-rf="${f}">${l}</button>`).join("")}
+        </div>
+        <input class="search" id="rules-search" placeholder="Search rules…" value="${esc(ruleUI.query)}" autocomplete="off">
+      </div>
+      <div class="muted">${total} rules across ${catalog.length} categories · engine checks: manufacturer, address, product_name, net_quantity, mrp (+MRP conflict), date, consumer_care, readability</div>
+    </div>
+    <div id="rules-cats"></div>`;
+  const paint = () => paintRulesCats($("#rules-cats"));
+  $$("#rules-filters .f-chip", el).forEach((c) => c.addEventListener("click", () => {
+    ruleUI.filter = c.dataset.rf;
+    $$("#rules-filters .f-chip", el).forEach((x) => x.classList.toggle("active", x === c));
+    paint();
+  }));
+  const search = $("#rules-search", el);
+  let t = null;
+  search.addEventListener("input", () => {
+    clearTimeout(t);
+    t = setTimeout(() => { ruleUI.query = search.value; paint(); }, 300);
+  });
+  paint();
+}
+
+function paintRulesCats(host) {
+  if (!host) return;
+  const catalog = window.PCR_RULES_CATALOG || [];
+  const q = (ruleUI.query || "").trim().toLowerCase();
+  const f = ruleUI.filter || "all";
+  host.innerHTML = catalog.map((cat, ci) => {
+    const rules = (cat.rules || []).filter((r) => {
+      if (f !== "all" && r.verify !== f) return false;
+      if (q && !`${r.ref} ${r.title} ${r.sub} ${r.desc}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (!rules.length) return "";
+    const boxes = rules.map((r) => `
+      <div class="rule-box">
+        <div class="rule-head">
+          <div>
+            <div class="rule-ref">${esc(r.ref)}</div>
+            <div class="rule-title">${esc(r.title)}</div>
+          </div>
+          <span class="v-badge ${esc(r.verify)}">${esc(VERIFY_LABEL[r.verify] || r.verify)}</span>
+        </div>
+        <div class="rule-sub">${esc(r.sub)}</div>
+        <p class="rule-desc">${esc(r.desc)}</p>
+        ${r.code ? `<div class="rule-code">Engine check: <code>${esc(r.code)}</code></div>` : `<div class="rule-code none">No engine check — officer / physical procedure</div>`}
+      </div>`).join("");
+    return `
+      <details class="rules-cat" ${ci === 0 && !q && f === "all" ? "open" : q ? "open" : ""}>
+        <summary>
+          <span class="cat-title">${esc(cat.title)}</span>
+          <span class="cat-ref">${esc(cat.ref)}</span>
+          <span class="count">${rules.length} rule${rules.length === 1 ? "" : "s"}</span>
+        </summary>
+        <p class="sub cat-intro">${esc(cat.intro)}</p>
+        <div class="rule-grid">${boxes}</div>
+      </details>`;
+  }).join("") || `<div class="card"><div class="empty">No rules match this filter.</div></div>`;
 }
 
 async function vMap(el) {
@@ -503,7 +922,7 @@ async function vSettings(el) {
       <p class="sub">Everything here is live — no demo data</p>
       <div class="det-kv"><span class="k">Officer scans</span><span class="v">/inspect → MongoDB scans collection → this dashboard (live)</span></div>
       <div class="det-kv"><span class="k">Officer roster</span><span class="v">Team Management → officers table → login checks</span></div>
-      <div class="det-kv"><span class="k">Refresh</span><span class="v">Views refetch on every navigation and whenever this tab regains focus</span></div>
+      <div class="det-kv"><span class="k">Refresh</span><span class="v">Manual Refresh buttons + a "New scans" pill — pages never reload on their own</span></div>
     </div>`;
   $("#pw-change").addEventListener("click", async () => {
     const msg = $("#pw-msg");
@@ -539,21 +958,35 @@ async function boot() {
   state.sup = { id: me.id, name: me.name };
   $("#sup-app").classList.remove("hidden");
   $("#sup-who").textContent = `${me.name} · ${me.id}`;
-  $$("#side-nav button").forEach((b) => b.addEventListener("click", () => navigate(b.dataset.view)));
+  $$("#side-nav button").forEach((b) => b.addEventListener("click", () => {
+    state.selectedRun = null;
+    navigate(b.dataset.view);
+  }));
   $("#sup-logout").addEventListener("click", async () => {
     try { await api("/api/auth/logout", { method: "POST" }); } catch (e) { /* ignore */ }
     localStorage.removeItem(SESSION_KEY);
     location.href = "/login";
   });
-  // Live board: refetch list views whenever the tab regains focus + poll every 12s.
-  window.addEventListener("focus", () => {
-    if (["dashboard", "reports", "products", "analytics", "map", "team"].includes(state.view)) {
-      navigate(state.view);
-    }
-  });
-  setInterval(() => {
-    if (["dashboard", "reports", "map"].includes(state.view)) navigate(state.view);
-  }, 12000);
+  // No auto re-render: a lightweight 45s poll checks totals and shows a
+  // "New scans — Refresh" pill instead of rebuilding the page behind the user.
+  // Skipped when the tab is hidden, when typing in search, or on details/map.
+  setInterval(async () => {
+    try {
+      if (document.hidden) return;
+      if (["details", "map", "settings", "team"].includes(state.view)) return;
+      const searchFocused = document.activeElement && document.activeElement.id === "rep-search";
+      if (searchFocused) return;
+      const ov = await api("/api/dashboard/overview");
+      if (state.lastScanTotal >= 0 && (ov.total_scans || 0) > state.lastScanTotal) {
+        renderRefreshPill(true);
+      }
+      state.lastScanTotal = ov.total_scans || 0;
+    } catch (e) { /* poll is best-effort; manual Refresh always works */ }
+  }, 45000);
+  try {
+    const ov0 = await api("/api/dashboard/overview");
+    state.lastScanTotal = ov0.total_scans || 0;
+  } catch (e) { /* ignore */ }
   navigate("dashboard");
 }
 

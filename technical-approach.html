@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CompliScan — Technical Approach</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --lav:#e9e8fb;
+    --lav-border:#a5a3d9;
+    --lav-dark:#4a4791;
+    --ink:#14142b;
+    --muted:#5b5b7a;
+    --blue-bg:#eaf3ff;
+    --accent:#3b5bff;
+    --green:#0f9d58;
+    --amber:#e37400;
+    --red:#d93025;
+  }
+  body{
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background:#f6f7fb;
+    color:var(--ink);
+    padding:28px 18px 40px;
+  }
+  .sheet{
+    max-width:1380px;margin:0 auto;background:#fff;border-radius:22px;
+    box-shadow:0 20px 60px rgba(20,20,60,.12);
+    overflow:hidden;border:1px solid #e6e6f0;
+  }
+  header{
+    padding:28px 36px 18px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;
+    border-bottom:1px solid #eeeef6;
+  }
+  .team-pill{
+    border:2.5px solid var(--lav-dark);color:var(--lav-dark);
+    border-radius:50%;padding:12px 20px;font-weight:800;text-align:center;line-height:1.1;
+    font-size:18px;min-width:110px;
+  }
+  .title-wrap{text-align:center;flex:1}
+  .title-wrap h1{
+    font-family: Georgia, "Times New Roman", serif;
+    font-size:52px;letter-spacing:.06em;font-weight:900;
+  }
+  .title-wrap p{margin-top:8px;color:var(--muted);font-size:15.5px}
+  .title-wrap .badges{margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .mini-badge{
+    font-size:12.5px;font-weight:700;background:#111;color:#fff;
+    padding:6px 12px;border-radius:999px;letter-spacing:.02em;
+  }
+  .mini-badge.light{background:#eef0ff;color:#2e2c7a;border:1px solid #c9c7f0}
+  .sih{
+    text-align:right;font-weight:900;line-height:1;color:#2b2b2b;
+  }
+  .sih span{display:block;font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.14em}
+  .sih strong{font-size:26px}
+  main{
+    display:grid;grid-template-columns:1.08fr .92fr;gap:26px;
+    padding:26px 28px 10px;
+  }
+  @media(max-width:1020px){main{grid-template-columns:1fr} .title-wrap h1{font-size:36px}}
+  /* FLOW */
+  .flow-title,.side-title{
+    font-size:13px;font-weight:800;letter-spacing:.18em;color:var(--muted);margin-bottom:12px;
+  }
+  .canvas{
+    background:linear-gradient(180deg,#fbfbff 0%, #f6f6fd 100%);
+    border:1px solid #e7e7f3;border-radius:16px;padding:18px 16px 20px;
+  }
+  .node{
+    background:var(--lav);border:1.6px solid var(--lav-border);
+    border-radius:10px;padding:10px 12px;text-align:center;
+    box-shadow:0 4px 14px rgba(74,71,145,.12);
+  }
+  .node b{display:block;font-size:14px;line-height:1.25}
+  .node small{display:block;margin-top:4px;font-size:11.8px;color:#4d4b7a;line-height:1.4}
+  .node.top{background:#2e2c7a;border-color:#2e2c7a;color:#fff}
+  .node.top small{color:#d3d1ff}
+  .node.green{background:#e6f4ea;border-color:#7fc89a}
+  .node.amber{background:#fef3e2;border-color:#eab869}
+  .node.dark{background:#111;color:#fff;border-color:#111}
+  .node.dark small{color:#cfcfdd}
+  .arrow{text-align:center;color:#6a6899;font-size:13px;font-weight:700;padding:5px 0;line-height:1.3}
+  .arrow span{display:inline-block;background:#fff;border:1px solid #ddddee;border-radius:999px;padding:2px 10px;font-size:11px;color:#4d4b7a}
+  .split2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .split3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .fork-label,.join-label{text-align:center;font-size:11px;font-weight:800;color:#6a6899;letter-spacing:.04em}
+  .edge-row{display:flex;gap:8px;justify-content:center;margin:2px 0}
+  .edge{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;border:1px dashed #a5a3d9;background:#fff;color:#4a4791}
+  .edge.bad{border-color:#eab869;color:#8a5300;background:#fef3e2;border-style:solid}
+  .edge.good{border-color:#7fc89a;color:#0b6b3a;background:#e6f4ea;border-style:solid}
+  /* SIDE */
+  .panel{
+    background:var(--blue-bg);border:7px solid #0f0f0f;border-radius:6px;
+    padding:20px 22px 18px;box-shadow:8px 8px 0 rgba(0,0,0,.08);
+  }
+  .panel h2{font-size:15px;letter-spacing:.22em;margin:10px 0 8px}
+  .panel h2:first-child{margin-top:0}
+  .panel ul{list-style:none;display:flex;flex-direction:column;gap:9px;margin-bottom:6px}
+  .panel li{font-size:13.8px;line-height:1.5;padding-left:22px;position:relative}
+  .panel li::before{content:"○";position:absolute;left:0;top:0;font-weight:900}
+  .panel li b{font-weight:800}
+  .principle{
+    margin-top:14px;background:#111;color:#fff;border-radius:12px;padding:12px 14px;
+    font-size:13.5px;line-height:1.5;
+  }
+  .principle b{color:#aef0c6}
+  /* STACK */
+  .stack{padding:14px 28px 26px}
+  .stack-head{display:flex;align-items:center;gap:14px;margin:8px 0 14px}
+  .stack-head h3{font-size:18px;letter-spacing:.08em}
+  .stack-head .line{flex:1;height:2px;background:#111;position:relative}
+  .stack-head .line::after{content:"▶";position:absolute;right:-2px;top:50%;transform:translateY(-58%)}
+  .chips{display:grid;grid-template-columns:repeat(8,1fr);gap:12px}
+  @media(max-width:1020px){.chips{grid-template-columns:repeat(4,1fr)}}
+  @media(max-width:600px){.chips{grid-template-columns:repeat(2,1fr)}}
+  .chip{
+    background:#fff;border:1px solid #e4e4ef;border-radius:14px;padding:12px 8px;text-align:center;
+    box-shadow:0 6px 18px rgba(0,0,0,.06);
+  }
+  .icon{
+    width:44px;height:44px;margin:0 auto 8px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+    font-size:24px;font-weight:900;color:#fff;
+  }
+  .chip b{display:block;font-size:13px}
+  .chip small{display:block;font-size:11px;color:var(--muted);margin-top:3px;line-height:1.35}
+  .c1{background:#009688}.c2{background:#e67e22}.c3{background:#5b5bd6}.c4{background:#ff6d00}
+  .c5{background:#0f9d58}.c6{background:#ff8f00}.c7{background:#3b5bff}.c8{background:#9c27b0}
+  footer{padding:0 28px 24px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;color:var(--muted);font-size:12.5px}
+  .btns{display:flex;gap:10px}
+  button{
+    border:1px solid #d6d6e8;background:#fff;padding:10px 16px;border-radius:999px;font-weight:800;cursor:pointer;
+  }
+  button.primary{background:#111;color:#fff;border-color:#111}
+  @media print{
+    body{background:#fff;padding:0}
+    .sheet{box-shadow:none;border:none;border-radius:0}
+    .btns{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header>
+    <div class="team-pill">Compli<br/>Scan</div>
+    <div class="title-wrap">
+      <h1>TECHNICAL APPROACH</h1>
+      <p>Legal Metrology Packaged-Commodity Inspection — image → OCR → declarations → compliance → evidence</p>
+      <div class="badges">
+        <span class="mini-badge">Officer App : /inspect</span>
+        <span class="mini-badge">Supervisor : /supervise</span>
+        <span class="mini-badge light">Single Login : /login → role routed</span>
+        <span class="mini-badge light">Rule set : PCR-DEMO-SCAFFOLD</span>
+      </div>
+    </div>
+    <div class="sih"><span>SMART INDIA</span><strong>HACKATHON</strong><span>2026 • PROTOTYPE</span></div>
+  </header>
+
+  <main>
+    <!-- LEFT : FLOW -->
+    <section>
+      <div class="flow-title">WORKFLOW SCHEMA — LEFT PANEL</div>
+      <div class="canvas">
+        <div class="node top"><b>Web Application (FastAPI)</b><small>Mobile Web UI • Auth: Officer ID + name / Supervisor ID + password • Bearer session</small></div>
+        <div class="arrow">↓<br/><span>User query / multi-image upload : front / back / side</span></div>
+
+        <div class="split2">
+          <div class="node"><b>Multi-Image Upload</b><small>JPG / PNG / WEBP / HEIC • 10 MB limit</small></div>
+          <div class="node amber"><b>Rule Config v1</b><small>demo_rules.json • 8 checks • versioned</small></div>
+        </div>
+
+        <div class="arrow">↓<br/><span>EXIF orientation + HEIC decode + size validation</span></div>
+        <div class="node green"><b>Decode + Image Quality Gate</b><small>Sharpness / Contrast / Glare / Text-visibility → <b>GOOD_TO_ANALYZE ≥ 42</b> else <b>RETAKE_REQUIRED</b></small></div>
+        <div class="edge-row"><span class="edge good">GOOD → preprocess</span><span class="edge bad">BLUR / GLARE → retake guidance</span></div>
+
+        <div class="arrow">↓</div>
+        <div class="node"><b>Preprocessing — 5 Variants @ 1600px</b><small>enhanced (CLAHE denoise) • original • gray-CLAHE • sharpened • adaptive binary</small></div>
+
+        <div class="arrow">↓</div>
+        <div class="fork-label">DUAL OCR — PARALLEL PASSES</div>
+        <div class="split2">
+          <div class="node"><b>PaddleOCR Engine</b><small>Primary • all 5 variants • tuned thresholds 0.3 / 0.4</small></div>
+          <div class="node"><b>RapidOCR Pass</b><small>Deliberate • enhanced variant only • :rapid provenance</small></div>
+        </div>
+
+        <div class="arrow">↓<br/><span>bbox remap to original pixels</span></div>
+        <div class="node"><b>Box Merger + Rotation Recovery</b><small>IoU 0.45 + text-overlap merge • keeps longest reading • sideways-label unrotate</small></div>
+
+        <div class="arrow">↓<br/><span>OCR text + bboxes + confidence</span></div>
+        <div class="node"><b>Declaration Extractor</b><small>multi-line window joins (MRP + next line) • OCR-error normalization • optional Gemini text-only for short labels</small></div>
+        <div class="edge-row"><span class="edge">manufacturer • address • product • net qty • MRP • date • consumer-care • origin</span></div>
+
+        <div class="arrow">↓<br/><span>9 fields + confidence + coverage</span></div>
+        <div class="node dark"><b>Compliance Engine</b><small>PASS / REVIEW / FAIL / NOT_ASSESSABLE • readability score • photo-quality gate • never LLM-decided</small></div>
+
+        <div class="arrow">↓</div>
+        <div class="split2">
+          <div class="node"><b>MRP Conflict Detector</b><small>cross-image _mrp_values compare • HIGH severity</small></div>
+          <div class="node"><b>Evidence Annotator</b><small>boxes drawn on image • original + annotated saved</small></div>
+        </div>
+
+        <div class="arrow">↓</div>
+        <div class="node green"><b>Shared Store — One Database</b><small>MongoDB Atlas + Cloudinary images + local result.json • officer scans = supervisor data</small></div>
+
+        <div class="arrow">↓</div>
+        <div class="split2">
+          <div class="node"><b>Officer Verify Loop</b><small>preserve AI value • officer_value + verified flag • report + submit</small></div>
+          <div class="node"><b>Supervisor Dashboard</b><small>overview • trends • map pins • brands • officers</small></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT : SIDE CONTENT -->
+    <aside>
+      <div class="side-title">ARCHITECTURE & COMPONENTS — RIGHT PANEL</div>
+      <div class="panel">
+        <h2>• ARCHITECTURE</h2>
+        <ul>
+          <li><b>Role-based FastAPI service:</b> officer scanning app and supervisor dashboard share one MongoDB store — no sync step.</li>
+          <li><b>Robust image intake:</b> PIL-first decode with EXIF transpose, HEIC support, RGBA flattening, dimension checks.</li>
+          <li><b>5-variant OpenCV preprocessing</b> at 1600px → PaddleOCR primary + deliberate RapidOCR pass, deterministically merged with provenance.</li>
+          <li><b>Ontology + spatial extractor</b> joins split declarations across lines and normalizes OCR errors.</li>
+          <li><b>Deterministic versioned rule engine</b> outputs PASS / REVIEW / FAIL / NOT_ASSESSABLE with readability and MRP-conflict gates.</li>
+          <li><b>Human-in-the-loop:</b> Gemini only assists ambiguous short-label text; compliance is never LLM-decided. Officer verifies before action.</li>
+        </ul>
+        <h2>• COMPONENTS :</h2>
+        <ul>
+          <li><b>Scan Engine:</b> automates capture → quality check → dual-OCR → field extraction.</li>
+          <li><b>Database:</b> stores scans, officers, sessions, results; Cloudinary hosts evidence for all devices.</li>
+          <li><b>Rule Module:</b> versioned checklist mapped to Legal Metrology declarations; thresholds explicit.</li>
+          <li><b>Evidence Module:</b> annotated images, per-box confidence, readability signals (blurry / tiny-text).</li>
+          <li><b>Supervision Module:</b> monitors officers, reviews all scans, brand / region analytics, heatmap.</li>
+          <li><b>Auditing Tool:</b> officer correction trail, report-generated / submitted flags, similar non-compliant lookup.</li>
+        </ul>
+        <div class="principle"><b>Principle:</b> AI / OCR extracts. Deterministic rules decide. Human verifies ambiguous findings.</div>
+      </div>
+    </aside>
+  </main>
+
+  <section class="stack">
+    <div class="stack-head"><h3>TECHNOLOGY<br/>STACK</h3><div class="line"></div></div>
+    <div class="chips">
+      <div class="chip"><div class="icon c1">≋</div><b>FastAPI</b><small>API + auth<br/>/api/scan</small></div>
+      <div class="chip"><div class="icon c2">◉</div><b>OpenCV</b><small>5 variants<br/>quality score</small></div>
+      <div class="chip"><div class="icon c3">P</div><b>PaddleOCR</b><small>primary OCR<br/>tuned detect</small></div>
+      <div class="chip"><div class="icon c4">R</div><b>RapidOCR</b><small>2nd pass<br/>:rapid tag</small></div>
+      <div class="chip"><div class="icon c5">◈</div><b>MongoDB Atlas</b><small>scans • officers<br/>sessions</small></div>
+      <div class="chip"><div class="icon c6">☁</div><b>Cloudinary</b><small>evidence images<br/>result.json</small></div>
+      <div class="chip"><div class="icon c7">✦</div><b>Gemini API</b><small>optional<br/>text-only assist</small></div>
+      <div class="chip"><div class="icon c8">▣</div><b>JS + Jinja2</b><small>mobile UI<br/>dashboard</small></div>
+    </div>
+  </section>
+
+  <footer>
+    <div>CompliScan v0.2.0 • image(s) → preprocessing → OCR → extraction → compliance → visual evidence • Demo scaffold — map checks to official rule text before enforcement use.</div>
+    <div class="btns">
+      <button onclick="window.print()">Print / Save PDF</button>
+      <button class="primary" onclick="navigator.clipboard&&navigator.clipboard.writeText(document.documentElement.outerHTML)">Copy HTML</button>
+    </div>
+  </footer>
+</div>
+</body>
+</html>
