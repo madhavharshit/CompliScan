@@ -323,11 +323,32 @@ table.data tbody tr:hover { background: #f6f9fd; }
 .rule-code.none { color: var(--muted-2); }
 
 /* ============ compliance dashboard ============ */
-.dash-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.dash-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; align-items: flex-start; }
 .dash-filters select {
   padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);
   background: var(--card); font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: pointer;
+  max-width: 100%;
 }
+.brand-drop { position: relative; flex: 0 1 auto; min-width: 0; }
+.brand-drop-btn {
+  padding: 8px 12px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--card); font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: pointer;
+  max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.brand-drop-btn:hover { border-color: var(--blue-500); }
+.brand-panel {
+  display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 50;
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-md);
+  box-shadow: 0 16px 40px rgba(10, 37, 64, 0.18); padding: 8px; min-width: 230px; max-height: 300px; overflow-y: auto;
+}
+.brand-panel.open { display: block; }
+.brand-panel label {
+  display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--ink-2);
+  padding: 7px 9px; border-radius: 8px; cursor: pointer;
+}
+.brand-panel label:hover { background: var(--surface); }
+.brand-panel input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--blue-600); flex: 0 0 auto; }
+.brand-panel .brand-all { font-weight: 800; border-bottom: 1px solid var(--border-soft); border-radius: 0; margin-bottom: 4px; padding-bottom: 9px; }
 .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
 @media (max-width: 1100px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
 .kpi-card {
@@ -362,6 +383,7 @@ table.data tbody tr:hover { background: #f6f9fd; }
 @media (max-width: 1100px) { .dash-grid-2 { grid-template-columns: 1fr; } }
 .chart-box { width: 100%; height: 260px; }
 .chart-box.sm { height: 210px; }
+.chart-box.wide { height: 320px; }
 .donut-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 4px 0; }
 .donut-row .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
 .donut-brand { flex: 1 1 auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

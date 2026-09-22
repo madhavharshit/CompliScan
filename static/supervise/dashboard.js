@@ -80,7 +80,8 @@ const state = {
   mapPinsSig: "",     // skip Leaflet rebuild when pins unchanged
   rep: { status: "all", fu: "all", pri: "all" }, // detailed report filters
   repFiltersOpen: false,
-  dash: { days: 30, city: "all", category: "all", brand: "all" },
+  dash: { days: 30, city: "all", category: "all", brands: [] },
+  dashBrandsOpen: false,
   prodPage: 1, prodSearch: "", prodSort: "violations", prodViol: "all",
   prodBrand: "all", prodCat: "all",
 };
@@ -90,7 +91,7 @@ const TITLES = {
   reports: ["Reports", "View all scans per official with status"],
   details: ["Report Details", "Highlighted issues and past history alerts"],
   report: ["Inspection Report", "Printable record — Print / Save as PDF"],
-  products: ["Products", "Identify frequently flagged brands/products"],
+  products: ["Products", "Flagged products — search, filter and audit"],
   analytics: ["Analytics", "Trends, brands and officer performance"],
   rules: ["Rules", "PCR 2011 reference — what OCR verifies and what it cannot"],
   map: ["Map View", "Heatmap of violations by region"],
@@ -325,10 +326,19 @@ function dashFilteredScans(scans) {
   return (scans || []).filter((s) => {
     if (new Date(s.date).getTime() < cutoff) return false;
     if (f.city !== "all" && s.city !== f.city) return false;
-    if (f.brand !== "all" && s.brand !== f.brand) return false;
+    if (f.brands.length && !f.brands.includes(s.brand)) return false;
     if (f.category !== "all" && productCategory(s.product) !== f.category) return false;
     return true;
   });
+}
+function dashKpisUrl() {
+  const f = state.dash;
+  const p = new URLSearchParams({
+    days: String(f.days), city: f.city,
+    brands: f.brands.length ? f.brands.join(",") : "all",
+    category: f.category,
+  });
+  return `/api/dashboard/kpis?${p.toString()}`;
 }
 function scanViolCats(s) {
   const out = [];
@@ -358,7 +368,7 @@ function deltaHtml(val, invert) {
 async function vDashboard(el) {
   const f = state.dash;
   const [kpis, all, locs] = await Promise.all([
-    api(`/api/dashboard/kpis?days=${f.days}&city=${encodeURIComponent(f.city)}&brand=${encodeURIComponent(f.brand)}&category=${encodeURIComponent(f.category)}`),
+    api(dashKpisUrl()),
     api("/api/dashboard/scans?limit=500"),
     api("/api/dashboard/locations"),
   ]);
@@ -369,6 +379,7 @@ async function vDashboard(el) {
   const brandsAll = [...new Set(all.scans.map((s) => s.brand))].sort();
   const catsAll = [...new Set(all.scans.map((s) => productCategory(s.product)))].sort();
   const c = kpis.current, dlt = kpis.delta;
+  const brandLabel = f.brands.length ? `${f.brands.length} selected` : "All Brands";
 
   el.innerHTML = `
     <div class="dash-filters">
@@ -383,10 +394,13 @@ async function vDashboard(el) {
         <option value="all">All Categories</option>
         ${catsAll.map((t) => `<option${f.category === t ? " selected" : ""}>${esc(t)}</option>`).join("")}
       </select>
-      <select id="d-brand" title="Brand">
-        <option value="all">All Brands</option>
-        ${brandsAll.map((t) => `<option${f.brand === t ? " selected" : ""}>${esc(t)}</option>`).join("")}
-      </select>
+      <div class="brand-drop" id="brand-drop">
+        <button class="brand-drop-btn" id="d-brands" title="Filter brands">Brands · ${esc(brandLabel)} ▾</button>
+        <div class="brand-panel${state.dashBrandsOpen ? " open" : ""}" id="brand-panel">
+          <label class="brand-all"><input type="checkbox" id="brand-all"${f.brands.length ? "" : " checked"}> All brands</label>
+          ${brandsAll.map((t) => `<label><input type="checkbox" data-brand="${esc(t)}"${f.brands.includes(t) ? " checked" : ""}> ${esc(t)}</label>`).join("")}
+        </div>
+      </div>
     </div>
     <div class="kpi-row">
       <div class="kpi-card">
@@ -410,13 +424,13 @@ async function vDashboard(el) {
         ${deltaHtml(dlt.brands, false)}
       </div>
     </div>
+    <div class="card">
+      <h2>Violations vs Scan Volume by Brand</h2>
+      <p class="sub">Total scans and violations for each brand (last ${f.days} days) · scroll horizontally, click a brand to drill down</p>
+      <div class="legend"><span><i style="background:#2f8bf0"></i>Scans</span><span><i style="background:#e35555"></i>Violations</span></div>
+      <div class="chart-box wide" id="ch-brand"></div>
+    </div>
     <div class="dash-grid-3">
-      <div class="card">
-        <h2>Violations vs Scan Volume by Brand</h2>
-        <p class="sub">Total scans and violations for each brand (last ${f.days} days) · click a brand to drill down</p>
-        <div class="legend"><span><i style="background:#2f8bf0"></i>Scans</span><span><i style="background:#e35555"></i>Violations</span></div>
-        <div class="chart-box" id="ch-brand"></div>
-      </div>
       <div class="card">
         <h2>Violation Ratio by Brand</h2>
         <p class="sub">% of scanned products with violations</p>
@@ -429,42 +443,26 @@ async function vDashboard(el) {
         <p class="sub">Share of total violations</p>
         <div id="viol-cats"></div>
       </div>
+      <div class="card">
+        <div class="split-head"><div><h2>💡 Key Insights</h2></div><button class="link-btn" id="ins-report">View report →</button></div>
+        <ul class="insight-list" id="insights-list"></ul>
+      </div>
     </div>
     <div class="dash-grid-2">
+      <div class="card attention-card">
+        <div class="split-head"><div><h2>⚠ Immediate Attention</h2></div><span class="count-badge" id="attention-count"></span></div>
+        <div id="attention-list"></div>
+      </div>
       <div class="card">
-        <div class="split-head"><div><h2>Top Flagged Products</h2><p class="sub">Products with the most violations in the selected period</p></div><button class="link-btn" id="prod-all">View all products →</button></div>
-        <div class="toolbar prod-tools">
-          <input class="search" id="prod-search" placeholder="Search product, brand, SKU…" value="${esc(state.prodSearch)}" autocomplete="off">
-          <select id="pf-brand"><option value="all">All Brands</option>${brandsAll.map((t) => `<option value="${esc(t)}"${state.prodBrand === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
-          <select id="pf-cat"><option value="all">All Categories</option>${catsAll.map((t) => `<option value="${esc(t)}"${state.prodCat === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
-          <select id="pf-viol"><option value="all">Violation Type</option>${["Labeling / Claims", "Net Quantity", "Packaging Integrity"].map((t) => `<option${state.prodViol === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
-          <select id="prod-sort" title="Sort by">
-            <option value="violations"${state.prodSort === "violations" ? " selected" : ""}>Highest violations</option>
-            <option value="rate"${state.prodSort === "rate" ? " selected" : ""}>Highest rate</option>
-            <option value="scans"${state.prodSort === "scans" ? " selected" : ""}>Most scans</option>
-            <option value="recent"${state.prodSort === "recent" ? " selected" : ""}>Recently scanned</option>
-          </select>
-        </div>
-        <div style="overflow-x:auto;"><table class="data prod-table">
-          <thead><tr><th>Product</th><th>Brand</th><th>Category</th><th>Scans</th><th>Violations</th><th>Violation Rate</th><th>Last Scanned</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody id="prod-tbody"></tbody>
-        </table></div>
-        <div class="pager" id="prod-pages"></div>
+        <div class="split-head"><div><h2>📋 Recommended Actions</h2></div></div>
+        <div id="actions-list"></div>
       </div>
-      <div>
-        <div class="card">
-          <div class="split-head"><div><h2>💡 Key Insights</h2></div><button class="link-btn" id="ins-report">View report →</button></div>
-          <ul class="insight-list" id="insights-list"></ul>
-        </div>
-        <div class="card attention-card">
-          <div class="split-head"><div><h2>⚠ Immediate Attention</h2></div><span class="count-badge" id="attention-count"></span></div>
-          <div id="attention-list"></div>
-        </div>
-        <div class="card">
-          <div class="split-head"><div><h2>📋 Recommended Actions</h2></div></div>
-          <div id="actions-list"></div>
-        </div>
-      </div>
+    </div>
+    <div class="card">
+      <h2>Compliance History Tracker</h2>
+      <p class="sub">Scans, compliant and non-compliant outcomes over time · drag the slider to zoom</p>
+      <div class="legend"><span><i style="background:#2f8bf0"></i>Scans</span><span><i style="background:#1c9a4f"></i>Compliant</span><span><i style="background:#e35555"></i>Non-compliant</span></div>
+      <div class="chart-box wide" id="ch-history"></div>
     </div>`;
 
   // filters
@@ -472,7 +470,26 @@ async function vDashboard(el) {
   $("#d-days", el).addEventListener("change", (e) => { state.dash.days = +e.target.value; refetch(); });
   $("#d-city", el).addEventListener("change", (e) => { state.dash.city = e.target.value; refetch(); });
   $("#d-cat", el).addEventListener("change", (e) => { state.dash.category = e.target.value; refetch(); });
-  $("#d-brand", el).addEventListener("change", (e) => { state.dash.brand = e.target.value; refetch(); });
+  $("#d-brands", el).addEventListener("click", (e) => {
+    e.stopPropagation();
+    state.dashBrandsOpen = !state.dashBrandsOpen;
+    $("#brand-panel", el)?.classList.toggle("open", state.dashBrandsOpen);
+  });
+  document.addEventListener("click", function closeBrands(e) {
+    if (!e.target.closest || !e.target.closest("#brand-drop")) {
+      state.dashBrandsOpen = false;
+      $("#brand-panel", el)?.classList.remove("open");
+    }
+  }, { once: true });
+  $("#brand-all", el)?.addEventListener("change", (e) => {
+    state.dash.brands = [];
+    refetch();
+  });
+  $$("#brand-panel [data-brand]", el).forEach((cb) => cb.addEventListener("change", () => {
+    const checked = $$("#brand-panel [data-brand]:checked", el).map((x) => x.dataset.brand);
+    state.dash.brands = checked;
+    refetch();
+  }));
 
   // sparklines (client-side daily buckets, filter-consistent)
   const daily = dailyBuckets(scans, f.days);
@@ -484,10 +501,9 @@ async function vDashboard(el) {
   paintBrandChart(el, scans);
   paintDonut(el, scans);
   paintViolCats(el, scans);
-  paintProducts(el, scans);
   paintInsights(el, scans, kpis);
+  paintHistory(el, scans, f.days);
 
-  $("#prod-all", el).addEventListener("click", () => navigate("products"));
   $("#ins-report", el).addEventListener("click", () => {
     state.rep = { status: "NON-COMPLIANT", fu: "all", pri: "all" };
     navigate("reports");
@@ -495,18 +511,46 @@ async function vDashboard(el) {
 }
 
 function dailyBuckets(scans, days) {
-  const out = { scans: [], viol: [], rate: [], brands: [] };
+  const out = { scans: [], viol: [], comp: [], rate: [], brands: [], labels: [] };
   const today = new Date(); today.setHours(0, 0, 0, 0);
+  const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   for (let i = days - 1; i >= 0; i--) {
     const d0 = new Date(today.getTime() - i * 864e5), d1 = new Date(d0.getTime() + 864e5);
     const day = (scans || []).filter((s) => { const t = new Date(s.date).getTime(); return t >= d0.getTime() && t < d1.getTime(); });
     const comp = day.filter((s) => s.status === "COMPLIANT").length;
+    const viol = day.filter((s) => s.status === "NON-COMPLIANT").length;
     out.scans.push(day.length);
-    out.viol.push(day.filter((s) => s.status === "NON-COMPLIANT").length);
+    out.viol.push(viol);
+    out.comp.push(comp);
     out.rate.push(day.length ? Math.round(100 * comp / day.length) : 0);
     out.brands.push(new Set(day.map((s) => s.brand)).size);
+    out.labels.push(`${d0.getDate()} ${mon[d0.getMonth()]}`);
   }
   return out;
+}
+
+function paintHistory(el, scans, days) {
+  const host = $("#ch-history", el);
+  if (!host) return;
+  const daily = dailyBuckets(scans, days);
+  if (!daily.scans.some((v) => v > 0)) { host.innerHTML = `<div class="empty">No scans in this filter.</div>`; return; }
+  mountChart("ch-history", {
+    grid: { left: 44, right: 16, top: 32, bottom: 62 },
+    tooltip: { trigger: "axis" },
+    legend: { top: 0, textStyle: { fontSize: 11 } },
+    xAxis: { type: "category", data: daily.labels, axisLabel: { fontSize: 10 } },
+    yAxis: { type: "value", splitLine: { lineStyle: { color: "#eef1f5" } } },
+    dataZoom: [{ type: "slider", bottom: 8, height: 22 }, { type: "inside" }],
+    series: [
+      { name: "Scans", type: "line", data: daily.scans, smooth: true, symbol: "none",
+        lineStyle: { width: 2.5, color: "#2f8bf0" }, areaStyle: { color: "#2f8bf0", opacity: 0.08 } },
+      { name: "Compliant", type: "line", data: daily.comp, smooth: true, symbol: "none",
+        lineStyle: { width: 2, color: "#1c9a4f" } },
+      { name: "Non-compliant", type: "line", data: daily.viol, smooth: true, symbol: "none",
+        lineStyle: { width: 2, color: "#e35555" } },
+    ],
+    animation: false,
+  });
 }
 
 function paintBrandChart(el, scans) {
@@ -516,29 +560,30 @@ function paintBrandChart(el, scans) {
     byBrand[s.brand].scans += 1;
     if (s.status === "NON-COMPLIANT") byBrand[s.brand].viol += 1;
   });
-  const top = Object.values(byBrand).sort((a, b) => b.scans - a.scans).slice(0, 5);
+  const rows = Object.values(byBrand).sort((a, b) => b.scans - a.scans);
   const host = $("#ch-brand", el);
-  if (!top.length) { host.innerHTML = `<div class="empty">No scans in this filter.</div>`; return; }
-  const names = top.map((b) => b.brand.length > 14 ? b.brand.slice(0, 13) + "…" : b.brand);
+  if (!rows.length) { host.innerHTML = `<div class="empty">No scans in this filter.</div>`; return; }
+  const names = rows.map((b) => b.brand);
   const chart = mountChart("ch-brand", {
-    grid: { left: 44, right: 44, top: 12, bottom: 30 },
+    grid: { left: 44, right: 44, top: 12, bottom: 62 },
     tooltip: { trigger: "axis" },
-    xAxis: { type: "category", data: names, axisLabel: { fontSize: 10, interval: 0 } },
+    xAxis: { type: "category", data: names, axisLabel: { fontSize: 10, interval: 0, rotate: rows.length > 8 ? 24 : 0 } },
     yAxis: [
-      { type: "value", name: "", splitLine: { lineStyle: { color: "#eef1f5" } } },
+      { type: "value", splitLine: { lineStyle: { color: "#eef1f5" } } },
       { type: "value", splitLine: { show: false } },
     ],
+    dataZoom: [{ type: "slider", bottom: 8, height: 22, minValueSpan: 4 }, { type: "inside" }],
     series: [
-      { name: "Scans", type: "bar", data: top.map((b) => b.scans),
-        itemStyle: { color: "#2f8bf0", borderRadius: [6, 6, 0, 0] }, barWidth: "42%" },
-      { name: "Violations", type: "line", yAxisIndex: 1, data: top.map((b) => b.viol),
+      { name: "Scans", type: "bar", data: rows.map((b) => b.scans),
+        itemStyle: { color: "#2f8bf0", borderRadius: [6, 6, 0, 0] }, barWidth: "46%" },
+      { name: "Violations", type: "line", yAxisIndex: 1, data: rows.map((b) => b.viol),
         lineStyle: { width: 2.5, color: "#e35555" }, symbolSize: 7,
         itemStyle: { color: "#e35555", borderColor: "#fff", borderWidth: 2 } },
     ],
     animation: false,
   });
   if (chart) chart.on("click", (p) => {
-    const b = top[p.dataIndex];
+    const b = rows[p.dataIndex];
     if (!b) return;
     state.scanQuery = b.brand;
     state.rep = { status: "all", fu: "all", pri: "all" };
@@ -646,9 +691,11 @@ function paintProducts(el, scans) {
   rows.sort(sorters[state.prodSort] || sorters.violations);
   const per = 5, pages = Math.max(1, Math.ceil(rows.length / per));
   state.prodPage = Math.min(state.prodPage, pages);
-  const slice = rows.slice((state.prodPage - 1) * per, state.prodPage * per);
-  $("#prod-tbody", el).innerHTML = slice.map((r) => `<tr>
-      <td><div class="prod-cell"><div class="prod-thumb">▦</div><div><b>${esc(r.product.length > 26 ? r.product.slice(0, 25) + "…" : r.product)}</b><div class="muted small">${esc(r.sku)}</div></div></div></td>
+  const start = (state.prodPage - 1) * per;
+  const slice = rows.slice(start, start + per);
+  $("#prod-tbody", el).innerHTML = slice.map((r, i) => `<tr>
+      <td class="muted">${start + i + 1}</td>
+      <td><div class="prod-cell"><div><b>${esc(r.product.length > 26 ? r.product.slice(0, 25) + "…" : r.product)}</b><div class="muted small">${esc(r.sku)}</div></div></div></td>
       <td>${esc(r.brand.length > 18 ? r.brand.slice(0, 17) + "…" : r.brand)}</td>
       <td>${esc(r.category)}</td>
       <td><b>${r.scans}</b></td><td><b>${r.viol}</b></td>
@@ -657,7 +704,7 @@ function paintProducts(el, scans) {
       <td>${prodStatusChip(r.status)}</td>
       <td class="actions-cell"><button class="link-btn" data-prod="${esc(r.lastRun)}">View</button>
         <button class="kebab" data-prod-q="${esc(r.product)}" title="All scans of this product">⋮</button></td>
-    </tr>`).join("") || `<tr><td colspan="9"><div class="empty">No products match.</div></td></tr>`;
+    </tr>`).join("") || `<tr><td colspan="10"><div class="empty">No products match.</div></td></tr>`;
   $("#prod-pages", el).innerHTML =
     `<button data-pg="prev"${state.prodPage <= 1 ? " disabled" : ""}>‹</button>` +
     Array.from({ length: pages }, (_, i) =>
@@ -1113,38 +1160,32 @@ async function vReport(el, runId) {
 }
 
 async function vProducts(el) {
-  const brands = await api("/api/dashboard/brands?limit=20");
-  const scans = await api("/api/dashboard/scans?limit=500");
-  const byProduct = {};
-  scans.scans.forEach((s) => {
-    const k = `${s.product} — ${s.brand}`;
-    byProduct[k] = byProduct[k] || { product: s.product, brand: s.brand, total: 0, violations: 0 };
-    byProduct[k].total += 1;
-    if (s.status === "NON-COMPLIANT") byProduct[k].violations += 1;
-  });
-  const products = Object.values(byProduct).sort((a, b) => b.violations - a.violations || b.total - a.total).slice(0, 15);
-  const maxV = Math.max(1, ...brands.brands.map((b) => b.violations));
+  const data = await api("/api/dashboard/scans?limit=500");
+  const scans = data.scans || [];
+  const brandsAll = [...new Set(scans.map((s) => s.brand))].sort();
+  const catsAll = [...new Set(scans.map((s) => productCategory(s.product)))].sort();
   el.innerHTML = `
-    <div class="grid-2 grid-2-wrap">
-      <div class="card">
-        <h2>Violations by Brand</h2>
-        <p class="sub">Identify frequently flagged brands</p>
-        ${hbars(brands.brands.map((b) => ({ label: b.brand, value: b.violations })), maxV, true)}
-      </div>
-      <div class="card">
-        <h2>Scan Volume by Brand</h2>
-        <p class="sub">Total inspections per brand</p>
-        ${hbars(brands.brands.map((b) => ({ label: b.brand, value: b.total })), Math.max(1, ...brands.brands.map((b) => b.total)), false)}
-      </div>
-    </div>
     <div class="card">
-      <h2>Top Flagged Products</h2>
-      <p class="sub">Products with the most violations on record</p>
-      <table class="data">
-        <thead><tr><th>Product</th><th>Brand</th><th>Scans</th><th>Violations</th></tr></thead>
-        <tbody>${products.map((p) => `<tr><td><b>${esc(p.product)}</b></td><td>${esc(p.brand)}</td><td>${p.total}</td><td>${statusChip(p.violations ? "NON-COMPLIANT" : "COMPLIANT").replace(/Non-Compliant|Compliant/, p.violations)}</td></tr>`).join("")}</tbody>
-      </table>
+      <div class="split-head"><div><h2>Flagged Products</h2><p class="sub">Every product on record — search, filter, sort and audit</p></div></div>
+      <div class="toolbar prod-tools">
+        <input class="search" id="prod-search" placeholder="Search product, brand, SKU…" value="${esc(state.prodSearch)}" autocomplete="off">
+        <select id="pf-brand"><option value="all">All Brands</option>${brandsAll.map((t) => `<option value="${esc(t)}"${state.prodBrand === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
+        <select id="pf-cat"><option value="all">All Categories</option>${catsAll.map((t) => `<option value="${esc(t)}"${state.prodCat === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
+        <select id="pf-viol"><option value="all">Violation Type</option>${["Labeling / Claims", "Net Quantity", "Packaging Integrity"].map((t) => `<option${state.prodViol === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
+        <select id="prod-sort" title="Sort by">
+          <option value="violations"${state.prodSort === "violations" ? " selected" : ""}>Highest violations</option>
+          <option value="rate"${state.prodSort === "rate" ? " selected" : ""}>Highest rate</option>
+          <option value="scans"${state.prodSort === "scans" ? " selected" : ""}>Most scans</option>
+          <option value="recent"${state.prodSort === "recent" ? " selected" : ""}>Recently scanned</option>
+        </select>
+      </div>
+      <div style="overflow-x:auto;"><table class="data prod-table">
+        <thead><tr><th>S.No</th><th>Product</th><th>Brand</th><th>Category</th><th>Scans</th><th>Violations</th><th>Violation Rate</th><th>Last Scanned</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody id="prod-tbody"></tbody>
+      </table></div>
+      <div class="pager" id="prod-pages"></div>
     </div>`;
+  paintProducts(el, scans);
 }
 
 async function vAnalytics(el) {

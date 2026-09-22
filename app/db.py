@@ -607,7 +607,7 @@ def _product_category(name: str) -> str:
     return "Other"
 
 
-def get_dashboard_kpis(days: int = 30, city: str = "all", brand: str = "all", category: str = "all") -> dict:
+def get_dashboard_kpis(days: int = 30, city: str = "all", brands: str = "all", category: str = "all") -> dict:
     """KPI pack for the compliance dashboard: current vs previous period totals,
     deltas, daily series for sparklines, and distinct brand count."""
     from datetime import timedelta
@@ -620,8 +620,9 @@ def get_dashboard_kpis(days: int = 30, city: str = "all", brand: str = "all", ca
         q = dict(extra or {})
         if (city or "all").lower() != "all":
             q["city"] = city
-        if (brand or "all").lower() != "all":
-            q["brand"] = brand
+        brand_list = [b.strip() for b in str(brands or "all").split(",") if b.strip() and b.strip().lower() != "all"]
+        if brand_list:
+            q["brand"] = {"$in": brand_list}
         return q
 
     def in_category(doc: dict) -> bool:
