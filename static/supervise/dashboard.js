@@ -2083,6 +2083,7 @@ async function vTeam(el) {
   const data = await api("/api/dashboard/officers");
   state._teamCache = (data.officers || []).map(normalizeOfficer);
   if (!state.team) state.team = { q: "", cities: [], role: "all", status: "all", page: 1, per: 12, expanded: [], collapsed: [], filtersOpen: true, drawer: false, editing: null };
+  const t = state.team;
   if (!Array.isArray(t.cities)) t.cities = [];
   if (!Array.isArray(t.expanded)) t.expanded = [];
   if (!Array.isArray(t.collapsed)) t.collapsed = [];
@@ -2381,7 +2382,7 @@ function wireDrawer(el) {
   if (cityHost && cityHost.dataset.value === "__new__") {
     setCityInput(true);
     const inp = $("#to-city", el);
-    if (inp && editing) inp.value = editing.city || "";
+    if (inp && editing && editing.city && editing.city !== "Unknown") inp.value = editing.city;
   }
 
   mountSingleDrop($("#to-role", el), {
