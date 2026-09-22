@@ -80,10 +80,11 @@ const state = {
   mapPinsSig: "",     // skip Leaflet rebuild when pins unchanged
   rep: { status: "all", fu: "all", pri: "all" }, // detailed report filters
   repFiltersOpen: false,
+  repPage: 1, repPer: 9, _repScans: [],
   dash: { days: 30, cities: [], categories: [], brands: [] },
   dashBrandsOpen: false,
   prodPage: 1, prodSearch: "", prodSort: "violations", prodViol: "all",
-  prodBrand: "all", prodCat: "all",
+  prodBrand: "all", prodCat: "all", prodPer: 9,
 };
 
 const TITLES = {
@@ -767,10 +768,10 @@ function paintProducts(el, scans) {
     recent: (a, b) => (b.last > a.last ? 1 : -1),
   };
   rows.sort(sorters[state.prodSort] || sorters.violations);
-  // Fit rows to the visible container instead of a fixed page size.
-  const per = rowsPerPage(el);
+  // Rows per page fills the viewport — computed once per view from table position.
+  const per = state.prodPer || 9;
   const pages = Math.max(1, Math.ceil(rows.length / per));
-  state.prodPage = Math.min(state.prodPage, pages);
+  state.prodPage = Math.min(Math.max(1, state.prodPage), pages);
   const start = (state.prodPage - 1) * per;
   const slice = rows.slice(start, start + per);
   $("#prod-tbody", el).innerHTML = slice.map((r, i) => `<tr>
@@ -782,27 +783,16 @@ function paintProducts(el, scans) {
       <td>${rateBadge(r.rate)}</td>
       <td class="date-cell">${esc(fmtDate(r.last))}</td>
       <td>${prodStatusChip(r.status)}</td>
-      <td class="actions-cell"><button class="link-btn" data-prod="${esc(r.lastRun)}">View</button>
-        <button class="kebab" data-prod-q="${esc(r.product)}" title="All scans of this product">⋮</button></td>
+      <td class="actions-cell"><button class="link-btn" data-prod="${esc(r.lastRun)}">View</button></td>
     </tr>`).join("") || `<tr><td colspan="10"><div class="empty">No products match.</div></td></tr>`;
-  $("#prod-pages", el).innerHTML =
-    `<button data-pg="prev"${state.prodPage <= 1 ? " disabled" : ""}>‹</button>` +
-    Array.from({ length: pages }, (_, i) =>
-      `<button data-pg="${i + 1}"${state.prodPage === i + 1 ? " class='on'" : ""}>${i + 1}</button>`).join("") +
-    `<button data-pg="next"${state.prodPage >= pages ? " disabled" : ""}>›</button>`;
-  $$("#prod-pages [data-pg]", el).forEach((b) => b.addEventListener("click", () => {
-    const v = b.dataset.pg;
+  $("#prod-pages", el).innerHTML = pagerHTML(state.prodPage, pages);
+  wirePager($("#prod-pages", el), (v) => {
     state.prodPage = v === "prev" ? state.prodPage - 1 : v === "next" ? state.prodPage + 1 : +v;
     paintProducts(el, scans);
-  }));
+  });
   $$("[data-prod]", el).forEach((b) => b.addEventListener("click", () => {
     state.selectedRun = b.dataset.prod;
     navigate("details", b.dataset.prod);
-  }));
-  $$("[data-prod-q]", el).forEach((b) => b.addEventListener("click", () => {
-    state.scanQuery = b.dataset.prodQ;
-    state.rep = { status: "all", fu: "all", pri: "all" };
-    navigate("reports");
   }));
   const re = () => { state.prodPage = 1; paintProducts(el, scans); };
   let t = null;
@@ -837,15 +827,6 @@ function paintProducts(el, scans) {
     ],
     onPick: (v) => { state.prodSort = v; re(); },
   });
-}
-
-// Rows per page grows to fill the visible card instead of a fixed 5.
-function rowsPerPage(el) {
-  try {
-    const card = el.querySelector ? el : document.getElementById("view");
-    const avail = window.innerHeight - card.getBoundingClientRect().top - 260;
-    return Math.max(5, Math.min(30, Math.floor(avail / 64)));
-  } catch (e) { return 8; }
 }
 
 function paintInsights(el, scans, kpis) {
@@ -932,9 +913,11 @@ function followupShort(fu) {
 
 async function vReports(el, opts = {}) {
   const data = await api(reportsQuery());
+  state._repScans = data.scans || [];
+  state.repPage = 1;
   const advActive = state.rep.status !== "all" || state.rep.fu !== "all" || state.rep.pri !== "all";
   el.innerHTML = `
-    <div class="card rep-card">
+    <div class="card rep-card page-fill">
       <h2>Reports</h2>
       <p class="sub">All scans per official with status · same data as the officer app</p>
       <div class="toolbar">
@@ -955,15 +938,17 @@ async function vReports(el, opts = {}) {
         <div class="cs-field"><span>Priority</span><div class="cdrop" id="rf-pri"></div></div>
         <button class="btn btn-outline btn-sm" id="rf-clear">Clear</button>
       </div>
-      <div style="overflow-x:auto;">
+      <div class="grow" style="overflow-x:auto;">
       <table class="data compact">
         <thead><tr><th>Date</th><th>Product</th><th>Brand</th><th>Location</th><th>Official</th><th>Status</th><th>Report</th><th>Follow-up</th><th></th></tr></thead>
-        <tbody id="rep-tbody">
-          ${reportsRows(data.scans)}
-        </tbody>
+        <tbody id="rep-tbody"></tbody>
       </table>
       </div>
+      <div class="pager" id="rep-pages"></div>
     </div>`;
+  // Rows per page fills the viewport — no page scroll, pager handles the rest.
+  state.repPer = fitPer(el.querySelector("table.data"), 78, 170);
+  paintRepPage(el);
   $$("#rep-filters .f-chip", el).forEach((c) => c.addEventListener("click", () => {
     if (c.dataset.f === "__followup") {
       state.rep = { status: "all", fu: "open", pri: state.rep.pri };
@@ -1013,13 +998,55 @@ async function vReports(el, opts = {}) {
         const seq = state.navSeq;
         const fresh = await api(reportsQuery());
         if (seq !== state.navSeq) return;
-        const tb = $("#rep-tbody", el);
-        if (tb) tb.innerHTML = reportsRows(fresh.scans);
-        wireReportRows(el);
+        state._repScans = fresh.scans || [];
+        state.repPage = 1;
+        paintRepPage(el);
       } catch (e) { /* keep typed text on failure */ }
     }, 450);
   });
   wireReportRows(el);
+}
+
+// Rows per page fills the viewport: table top → bottom chrome leaves room
+// for exactly N rows, pager handles the rest. No page-level scrolling.
+function fitPer(tableEl, rowH, chrome) {
+  try {
+    const top = tableEl.getBoundingClientRect().top;
+    return Math.max(5, Math.min(40, Math.floor((window.innerHeight - top - chrome) / rowH)));
+  } catch (e) { return 9; }
+}
+
+function paintRepPage(el) {
+  const scans = state._repScans || [];
+  const per = state.repPer || 9;
+  const pages = Math.max(1, Math.ceil(scans.length / per));
+  state.repPage = Math.min(Math.max(1, state.repPage), pages);
+  const start = (state.repPage - 1) * per;
+  const tb = $("#rep-tbody", el);
+  if (tb) {
+    tb.innerHTML = reportsRows(scans.slice(start, start + per));
+    wireReportRows(el);
+  }
+  const pg = $("#rep-pages", el);
+  if (pg) {
+    pg.innerHTML = pagerHTML(state.repPage, pages);
+    wirePager(pg, (v) => {
+      state.repPage = v === "prev" ? state.repPage - 1 : v === "next" ? state.repPage + 1 : +v;
+      paintRepPage(el);
+    });
+  }
+}
+
+function pagerHTML(page, pages) {
+  if (pages <= 1) return "";
+  return `<button data-pg="prev"${page <= 1 ? " disabled" : ""}>‹</button>` +
+    Array.from({ length: pages }, (_, i) =>
+      `<button data-pg="${i + 1}"${page === i + 1 ? " class='on'" : ""}>${i + 1}</button>`).join("") +
+    `<button data-pg="next"${page >= pages ? " disabled" : ""}>›</button>`;
+}
+
+function wirePager(host, go) {
+  $$("[data-pg]", host).forEach((b) => b.addEventListener("click", () => go(b.dataset.pg)));
 }
 
 function reportsRows(scans) {
@@ -1286,8 +1313,8 @@ async function vProducts(el) {
   const brandsAll = [...new Set(scans.map((s) => s.brand))].sort();
   const catsAll = [...new Set(scans.map((s) => productCategory(s.product)))].sort();
   el.innerHTML = `
-    <div class="card">
-      <div class="split-head"><div><h2></h2><p class="sub"></p></div></div>
+    <div class="card page-fill">
+      <div class="split-head"><div><h2>Flagged Products</h2><p class="sub">Every product on record — search, filter, sort and audit</p></div></div>
       <div class="toolbar prod-tools">
         <input class="search" id="prod-search" placeholder="Search product, brand, SKU…" value="${esc(state.prodSearch)}" autocomplete="off">
         <div class="cdrop" id="pf-brand"></div>
@@ -1295,12 +1322,13 @@ async function vProducts(el) {
         <div class="cdrop" id="pf-viol"></div>
         <div class="cdrop" id="prod-sort"></div>
       </div>
-      <div style="overflow-x:auto;"><table class="data prod-table">
+      <div class="grow" style="overflow-x:auto;"><table class="data prod-table">
         <thead><tr><th>S.No</th><th>Product</th><th>Brand</th><th>Category</th><th>Scans</th><th>Violations</th><th>Violation Rate</th><th>Last Scanned</th><th>Status</th><th>Actions</th></tr></thead>
         <tbody id="prod-tbody"></tbody>
       </table></div>
       <div class="pager" id="prod-pages"></div>
     </div>`;
+  state.prodPer = fitPer(el.querySelector("table.prod-table"), 62, 170);
   paintProducts(el, scans);
 }
 

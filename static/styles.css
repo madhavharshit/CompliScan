@@ -382,7 +382,7 @@ a { color: inherit; }
    Status chip / badge
    ============================================================ */
 .status-chip {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
   padding: 5px 11px; border-radius: 999px;
   font-size: 12px; font-weight: 700;
 }
