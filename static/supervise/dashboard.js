@@ -947,7 +947,7 @@ async function vReports(el, opts = {}) {
       <div class="pager" id="rep-pages"></div>
     </div>`;
   // Rows per page fills the viewport — no page scroll, pager handles the rest.
-  state.repPer = fitPer(el.querySelector("table.data"), 78, 170);
+  state.repPer = fitPer(el.querySelector("table.data"), 62, 170);
   paintRepPage(el);
   $$("#rep-filters .f-chip", el).forEach((c) => c.addEventListener("click", () => {
     if (c.dataset.f === "__followup") {

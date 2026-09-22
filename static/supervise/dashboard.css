@@ -218,8 +218,9 @@ table.data td.date-cell { white-space: nowrap; font-variant-numeric: tabular-num
 table.data th:first-child { white-space: nowrap; }
 /* Compact reports table — fits narrow screens without overflow */
 table.data.compact { font-size: 12.5px; table-layout: fixed; }
-table.data.compact th { padding: 10px 10px; font-size: 10.5px; }
-table.data.compact td { padding: 12px 10px; vertical-align: top; overflow: hidden; }
+table.data.compact th { padding: 8px 10px; font-size: 10.5px; }
+table.data.compact td { padding: 8px 10px; vertical-align: top; overflow: hidden; }
+table.data.compact tbody tr { height: 62px; }
 table.data.compact tbody tr + tr td { border-top: 1px solid var(--border-soft); }
 table.data.compact th:nth-child(1), table.data.compact td:nth-child(1) { width: 62px; }
 table.data.compact th:nth-child(3), table.data.compact td:nth-child(3) { width: 150px; }
@@ -232,9 +233,9 @@ table.data.compact th:nth-child(9), table.data.compact td:nth-child(9) { width: 
 /* page-filling list cards: header + pager pinned, rows fill the viewport */
 .page-fill { min-height: calc(100vh - 170px); display: flex; flex-direction: column; }
 .page-fill .grow { flex: 1 1 auto; }
-.rep-date { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.35; }
-.rep-date b { font-size: 14px; font-weight: 800; }
-.rep-date span { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.rep-date { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.2; }
+.rep-date b { font-size: 13px; font-weight: 800; }
+.rep-date span { font-size: 10.5px; color: var(--muted); font-weight: 600; }
 .rep-date .t { color: var(--muted-2); font-variant-numeric: tabular-nums; }
 .rep-date-cell { vertical-align: top !important; }
 .cell-prod b {
