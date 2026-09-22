@@ -442,6 +442,11 @@ def api_trends(days: int = 7, _sup: dict = Depends(require_roles("supervisor")))
     return db.get_dashboard_trends(days)
 
 
+@app.get("/api/dashboard/kpis")
+def api_kpis(days: int = 30, city: str = "all", brand: str = "all", category: str = "all", _sup: dict = Depends(require_roles("supervisor"))):
+    return db.get_dashboard_kpis(days, city, brand, category)
+
+
 @app.get("/api/dashboard/scans")
 def api_scans(status: str = "all", q: str = "", limit: int = 200, followup: str = "", priority: str = "all", _sup: dict = Depends(require_roles("supervisor"))):
     return {"scans": db.get_scans(status, q, limit, followup, priority)}

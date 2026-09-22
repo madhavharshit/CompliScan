@@ -582,6 +582,87 @@ def get_dashboard_overview() -> dict:
             "followups_open": fu.get("open", 0), "followups_high": fu.get("high_priority", 0),
             "followups_overdue": fu.get("overdue", 0)}
 
+
+def _product_category(name: str) -> str:
+    """Keyword category mirror of the dashboard's productCategory() — keeps
+    server KPI filters consistent with client-side charts."""
+    import re
+    s = (name or "").lower()
+    if re.search(r"oil|vanaspati", s):
+        return "Edible Oils"
+    if re.search(r"milk|curd|butter|cheese|dairy|ghee|paneer", s):
+        return "Dairy"
+    if re.search(r"soap|detergent|shampoo|face wash|cosmetic|lotion|cream", s):
+        return "Personal Care"
+    if re.search(r"biscuit|chips|noodle|snack|namkeen|mixture", s):
+        return "Snacks"
+    if re.search(r"tea|coffee|drink|beverage|water|juice|cola", s):
+        return "Beverages"
+    if re.search(r"atta|flour|rice|sugar|salt|dal|pulses|poha|sooji|rava|cereal|wheat|soya", s):
+        return "Staples"
+    if re.search(r"paint|cement", s):
+        return "Hardware"
+    if re.search(r"garment|apparel|clothing|saree|shirt|reliance clothing", s):
+        return "Apparel"
+    return "Other"
+
+
+def get_dashboard_kpis(days: int = 30, city: str = "all", brand: str = "all", category: str = "all") -> dict:
+    """KPI pack for the compliance dashboard: current vs previous period totals,
+    deltas, daily series for sparklines, and distinct brand count."""
+    from datetime import timedelta
+    days = max(7, min(90, days))
+    today = datetime.now(timezone.utc).date()
+    cur_start = today - timedelta(days=days - 1)
+    prev_start = cur_start - timedelta(days=days)
+
+    def base(extra: dict | None = None) -> dict:
+        q = dict(extra or {})
+        if (city or "all").lower() != "all":
+            q["city"] = city
+        if (brand or "all").lower() != "all":
+            q["brand"] = brand
+        return q
+
+    def in_category(doc: dict) -> bool:
+        return (category or "all").lower() in ("all", "") or \
+            _product_category(doc.get("product")) == category
+
+    def period(s, e):
+        q = base({"date": {"$gte": s, "$lt": e}})
+        rows = list(_scans().find(q, {"status": 1, "brand": 1, "product": 1}))
+        rows = [r for r in rows if in_category(r)]
+        total = len(rows)
+        viol = sum(1 for r in rows if r.get("status") == "NON-COMPLIANT")
+        comp = sum(1 for r in rows if r.get("status") == "COMPLIANT")
+        brands = len({r.get("brand") for r in rows}) if total else 0
+        return {"total": total, "violations": viol, "compliant": comp, "brands": brands,
+                "rate": round(100.0 * comp / total, 1) if total else 0.0}
+
+    cur = period(cur_start.isoformat(), (today + timedelta(days=1)).isoformat())
+    prev = period(prev_start.isoformat(), cur_start.isoformat())
+
+    def pct(a, b):
+        # No baseline (fresh database) → null so the UI shows "—" instead of junk %.
+        if not b:
+            return None
+        return round(100.0 * (a - b) / b, 1)
+
+    labels, scans, viols = [], [], []
+    for i in range(days):
+        day = cur_start + timedelta(days=i)
+        nxt = day + timedelta(days=1)
+        q = base({"date": {"$gte": day.isoformat(), "$lt": nxt.isoformat()}})
+        labels.append(day.strftime("%d %b"))
+        scans.append(_scans().count_documents(q))
+        viols.append(_scans().count_documents({**q, "status": "NON-COMPLIANT"}))
+    return {"days": days, "current": cur, "previous": prev,
+            "delta": {"total": pct(cur["total"], prev["total"]),
+                      "violations": pct(cur["violations"], prev["violations"]),
+                      "rate": round(cur["rate"] - prev["rate"], 1) if prev["total"] else None,
+                      "brands": pct(cur["brands"], prev["brands"])},
+            "series": {"labels": labels, "scans": scans, "violations": viols}}
+
 def get_dashboard_trends(days: int = 7) -> dict:
     from datetime import timedelta
     days = max(1, min(30, days))

@@ -80,10 +80,13 @@ const state = {
   mapPinsSig: "",     // skip Leaflet rebuild when pins unchanged
   rep: { status: "all", fu: "all", pri: "all" }, // detailed report filters
   repFiltersOpen: false,
+  dash: { days: 30, city: "all", category: "all", brand: "all" },
+  prodPage: 1, prodSearch: "", prodSort: "violations", prodViol: "all",
+  prodBrand: "all", prodCat: "all",
 };
 
 const TITLES = {
-  dashboard: ["Dashboard", "Key statistics and trends"],
+  dashboard: ["Compliance Dashboard", "Monitor product compliance, scan activity and violation trends"],
   reports: ["Reports", "View all scans per official with status"],
   details: ["Report Details", "Highlighted issues and past history alerts"],
   report: ["Inspection Report", "Printable record — Print / Save as PDF"],
@@ -207,10 +210,26 @@ function renderRealMap(containerId, pins) {
 window._openDetails = (runId) => navigate("details", runId);
 
 /* ================= views ================= */
+let _charts = [];
+function mountChart(id, option) {
+  const el = document.getElementById(id);
+  if (!el || typeof echarts === "undefined") return null;
+  try {
+    const c = echarts.init(el);
+    c.setOption(option);
+    _charts.push(c);
+    return c;
+  } catch (e) { return null; }
+}
+function disposeCharts() {
+  _charts.forEach((c) => { try { c.dispose(); } catch (e) { /* ignore */ } });
+  _charts = [];
+}
 async function navigate(view, param, opts = {}) {
   const seq = ++state.navSeq;
   const soft = !!opts.soft; // background refresh: keep scroll + focus
   state.view = view;
+  disposeCharts();
   $$("#side-nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   const [title, sub] = TITLES[view] || [view, ""];
   $("#page-title").textContent = title;
@@ -277,49 +296,458 @@ function emptyState(el, total) {
   return true;
 }
 
+/* ================= compliance dashboard data helpers ================= */
+function productCategory(name) {
+  const s = String(name || "").toLowerCase();
+  if (/oil|vanaspati/.test(s)) return "Edible Oils";
+  if (/milk|curd|butter|cheese|dairy|ghee|paneer/.test(s)) return "Dairy";
+  if (/soap|detergent|shampoo|face wash|cosmetic|lotion|cream/.test(s)) return "Personal Care";
+  if (/biscuit|chips|noodle|snack|namkeen|mixture/.test(s)) return "Snacks";
+  if (/tea|coffee|drink|beverage|water|juice|cola/.test(s)) return "Beverages";
+  if (/atta|flour|rice|sugar|salt|dal|pulses|poha|sooji|rava|cereal|wheat|soya/.test(s)) return "Staples";
+  if (/paint|cement/.test(s)) return "Hardware";
+  if (/garment|apparel|clothing|saree|shirt|reliance clothing/.test(s)) return "Apparel";
+  return "Other";
+}
+const VIOL_CAT_OF = { net_quantity: "Net Quantity", readability: "Packaging Integrity", "photo-quality": "Packaging Integrity" };
+const VIOL_COLORS = { "Labeling / Claims": "#e35555", "Net Quantity": "#2f8bf0", "Packaging Integrity": "#34a463" };
+function violCatOf(checkId) { return VIOL_CAT_OF[checkId] || "Labeling / Claims"; }
+function skuFor(product, brand) {
+  const init = String(product || "").split(/[\s,&]+/).filter(Boolean).slice(0, 3).map((w) => w[0]).join("").toUpperCase() || "PRD";
+  let h = 0;
+  const s = `${brand}|${product}`;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 900;
+  return `SKU: ${init}-${String(h + 100)}`;
+}
+function dashFilteredScans(scans) {
+  const f = state.dash;
+  const cutoff = Date.now() - f.days * 864e5;
+  return (scans || []).filter((s) => {
+    if (new Date(s.date).getTime() < cutoff) return false;
+    if (f.city !== "all" && s.city !== f.city) return false;
+    if (f.brand !== "all" && s.brand !== f.brand) return false;
+    if (f.category !== "all" && productCategory(s.product) !== f.category) return false;
+    return true;
+  });
+}
+function scanViolCats(s) {
+  const out = [];
+  const comp = (s.result || {}).compliance || {};
+  (comp.checks || []).forEach((c) => { if (c.status === "FAIL") out.push(violCatOf(c.id)); });
+  (comp.conflicts || []).forEach(() => out.push("Labeling / Claims"));
+  return out;
+}
+function sparkChart(id, data, color) {
+  mountChart(id, {
+    grid: { left: 0, right: 0, top: 4, bottom: 0 },
+    xAxis: { type: "category", show: false, data: data.map((_, i) => i) },
+    yAxis: { type: "value", show: false },
+    series: [{ type: "line", data, smooth: true, symbol: "none",
+      lineStyle: { width: 2, color }, areaStyle: { color, opacity: 0.12 } }],
+    animation: false,
+  });
+}
+function deltaHtml(val, invert) {
+  if (val == null) return `<div class="kpi-delta na">—<span>vs previous ${state.dash.days} days</span></div>`;
+  const up = val >= 0;
+  const good = invert ? !up : up;
+  const arrow = up ? "↑" : "↓";
+  return `<div class="kpi-delta ${good ? "up" : "down"}">${arrow} ${up ? "+" : ""}${val}%<span> vs previous ${state.dash.days} days</span></div>`;
+}
+
 async function vDashboard(el) {
-  const [ov, tr, brands, locs] = await Promise.all([
-    api("/api/dashboard/overview"), api("/api/dashboard/trends?days=7"),
-    api("/api/dashboard/brands?limit=5"), api("/api/dashboard/locations"),
+  const f = state.dash;
+  const [kpis, all, locs] = await Promise.all([
+    api(`/api/dashboard/kpis?days=${f.days}&city=${encodeURIComponent(f.city)}&brand=${encodeURIComponent(f.brand)}&category=${encodeURIComponent(f.category)}`),
+    api("/api/dashboard/scans?limit=500"),
+    api("/api/dashboard/locations"),
   ]);
-  if (emptyState(el, ov.total_scans)) return;
-  state.lastScanTotal = ov.total_scans || 0;
-  const maxBrand = Math.max(1, ...brands.brands.map((b) => b.violations));
+  if (emptyState(el, kpis.current.total)) return;
+  state.lastScanTotal = kpis.current.total;
+  const scans = dashFilteredScans(all.scans);
+  const cities = (locs.locations || []).map((l) => l.city).sort();
+  const brandsAll = [...new Set(all.scans.map((s) => s.brand))].sort();
+  const catsAll = [...new Set(all.scans.map((s) => productCategory(s.product)))].sort();
+  const c = kpis.current, dlt = kpis.delta;
+
   el.innerHTML = `
-    <div class="stat-row">
-      <div class="stat blue"><b>${ov.total_scans}</b><span>Total Scans</span></div>
-      <div class="stat red"><b>${ov.violations}</b><span>Violations</span></div>
-      <div class="stat green"><b>${ov.compliant}</b><span>Compliant</span></div>
-      <div class="stat plain"><b>${ov.officials}</b><span>Officials</span></div>
+    <div class="dash-filters">
+      <select id="d-days" title="Period">
+        ${[7, 14, 30, 60].map((n) => `<option value="${n}"${f.days === n ? " selected" : ""}>Last ${n} days</option>`).join("")}
+      </select>
+      <select id="d-city" title="Facility / city">
+        <option value="all">All Facilities</option>
+        ${cities.map((t) => `<option${f.city === t ? " selected" : ""}>${esc(t)}</option>`).join("")}
+      </select>
+      <select id="d-cat" title="Category">
+        <option value="all">All Categories</option>
+        ${catsAll.map((t) => `<option${f.category === t ? " selected" : ""}>${esc(t)}</option>`).join("")}
+      </select>
+      <select id="d-brand" title="Brand">
+        <option value="all">All Brands</option>
+        ${brandsAll.map((t) => `<option${f.brand === t ? " selected" : ""}>${esc(t)}</option>`).join("")}
+      </select>
     </div>
-    ${(ov.followups_open || ov.followups_overdue) ? `
-    <div class="note-banner fu-banner">
-      <span><b>${ov.followups_open || 0} open follow-ups</b>${ov.followups_high ? ` · ${ov.followups_high} high priority` : ""}${ov.followups_overdue ? ` · ${ov.followups_overdue} overdue` : ""} — auto-opened on failures, assign from Reports.</span>
-      <button class="btn btn-outline btn-sm" id="fu-goto">View follow-ups</button>
-    </div>` : ""}
-    <div class="card">
-      <h2>Scans Over Time</h2>
-      <p class="sub">Last 7 days · shared database</p>
-      <div class="legend"><span><i style="background:#1c9a4f"></i>Compliant</span><span><i style="background:#e35555"></i>Non-Compliant</span></div>
-      <div class="chart-wrap">${lineChart(tr.labels, tr.compliant, tr.non_compliant)}</div>
+    <div class="kpi-row">
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-ic blue">▦</span><span class="kpi-label">Total Scans</span></div>
+        <div class="kpi-main"><b>${c.total.toLocaleString()}</b><div class="kpi-spark" id="sp-scans"></div></div>
+        ${deltaHtml(dlt.total, false)}
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-ic red">⚠</span><span class="kpi-label">Violations</span></div>
+        <div class="kpi-main"><b>${c.violations.toLocaleString()}</b><div class="kpi-spark" id="sp-viol"></div></div>
+        ${deltaHtml(dlt.violations, true)}
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-ic green">🛡</span><span class="kpi-label">Compliance Rate</span></div>
+        <div class="kpi-main"><b>${c.rate}%</b><div class="kpi-spark" id="sp-rate"></div></div>
+        ${deltaHtml(dlt.rate, false)}
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span class="kpi-ic violet">▣</span><span class="kpi-label">Brands Monitored</span></div>
+        <div class="kpi-main"><b>${c.brands}</b><div class="kpi-spark" id="sp-brands"></div></div>
+        ${deltaHtml(dlt.brands, false)}
+      </div>
     </div>
-    <div class="grid-2 grid-2-wrap">
+    <div class="dash-grid-3">
       <div class="card">
-        <h2>Product/Brand-wise Analysis</h2>
-        <p class="sub">Violations by brand</p>
-        ${hbars(brands.brands.map((b) => ({ label: b.brand, value: b.violations })), maxBrand, true)}
+        <h2>Violations vs Scan Volume by Brand</h2>
+        <p class="sub">Total scans and violations for each brand (last ${f.days} days) · click a brand to drill down</p>
+        <div class="legend"><span><i style="background:#2f8bf0"></i>Scans</span><span><i style="background:#e35555"></i>Violations</span></div>
+        <div class="chart-box" id="ch-brand"></div>
       </div>
       <div class="card">
-        <h2>Geographical Heatmap</h2>
-        <p class="sub">Violations by region</p>
-        ${hbars(locs.locations.slice(0, 5).map((l) => ({ label: `${l.city} · ${l.violations} violations`, value: l.violations })), Math.max(1, ...locs.locations.map((l) => l.violations)), true)}
+        <h2>Violation Ratio by Brand</h2>
+        <p class="sub">% of scanned products with violations</p>
+        <div class="chart-box sm" id="ch-donut"></div>
+        <div id="donut-legend"></div>
+        <div id="donut-insight"></div>
+      </div>
+      <div class="card">
+        <h2>Top Violation Categories</h2>
+        <p class="sub">Share of total violations</p>
+        <div id="viol-cats"></div>
+      </div>
+    </div>
+    <div class="dash-grid-2">
+      <div class="card">
+        <div class="split-head"><div><h2>Top Flagged Products</h2><p class="sub">Products with the most violations in the selected period</p></div><button class="link-btn" id="prod-all">View all products →</button></div>
+        <div class="toolbar prod-tools">
+          <input class="search" id="prod-search" placeholder="Search product, brand, SKU…" value="${esc(state.prodSearch)}" autocomplete="off">
+          <select id="pf-brand"><option value="all">All Brands</option>${brandsAll.map((t) => `<option value="${esc(t)}"${state.prodBrand === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
+          <select id="pf-cat"><option value="all">All Categories</option>${catsAll.map((t) => `<option value="${esc(t)}"${state.prodCat === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
+          <select id="pf-viol"><option value="all">Violation Type</option>${["Labeling / Claims", "Net Quantity", "Packaging Integrity"].map((t) => `<option${state.prodViol === t ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
+          <select id="prod-sort" title="Sort by">
+            <option value="violations"${state.prodSort === "violations" ? " selected" : ""}>Highest violations</option>
+            <option value="rate"${state.prodSort === "rate" ? " selected" : ""}>Highest rate</option>
+            <option value="scans"${state.prodSort === "scans" ? " selected" : ""}>Most scans</option>
+            <option value="recent"${state.prodSort === "recent" ? " selected" : ""}>Recently scanned</option>
+          </select>
+        </div>
+        <div style="overflow-x:auto;"><table class="data prod-table">
+          <thead><tr><th>Product</th><th>Brand</th><th>Category</th><th>Scans</th><th>Violations</th><th>Violation Rate</th><th>Last Scanned</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody id="prod-tbody"></tbody>
+        </table></div>
+        <div class="pager" id="prod-pages"></div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="split-head"><div><h2>💡 Key Insights</h2></div><button class="link-btn" id="ins-report">View report →</button></div>
+          <ul class="insight-list" id="insights-list"></ul>
+        </div>
+        <div class="card attention-card">
+          <div class="split-head"><div><h2>⚠ Immediate Attention</h2></div><span class="count-badge" id="attention-count"></span></div>
+          <div id="attention-list"></div>
+        </div>
+        <div class="card">
+          <div class="split-head"><div><h2>📋 Recommended Actions</h2></div></div>
+          <div id="actions-list"></div>
+        </div>
       </div>
     </div>`;
-  const goto = $("#fu-goto", el);
-  if (goto) goto.addEventListener("click", () => {
-    state.rep = { status: "all", fu: "open", pri: "all" };
+
+  // filters
+  const refetch = () => { state.prodPage = 1; navigate("dashboard"); };
+  $("#d-days", el).addEventListener("change", (e) => { state.dash.days = +e.target.value; refetch(); });
+  $("#d-city", el).addEventListener("change", (e) => { state.dash.city = e.target.value; refetch(); });
+  $("#d-cat", el).addEventListener("change", (e) => { state.dash.category = e.target.value; refetch(); });
+  $("#d-brand", el).addEventListener("change", (e) => { state.dash.brand = e.target.value; refetch(); });
+
+  // sparklines (client-side daily buckets, filter-consistent)
+  const daily = dailyBuckets(scans, f.days);
+  sparkChart("sp-scans", daily.scans, "#2f8bf0");
+  sparkChart("sp-viol", daily.viol, "#e35555");
+  sparkChart("sp-rate", daily.rate, "#1c9a4f");
+  sparkChart("sp-brands", daily.brands, "#7c5cff");
+
+  paintBrandChart(el, scans);
+  paintDonut(el, scans);
+  paintViolCats(el, scans);
+  paintProducts(el, scans);
+  paintInsights(el, scans, kpis);
+
+  $("#prod-all", el).addEventListener("click", () => navigate("products"));
+  $("#ins-report", el).addEventListener("click", () => {
+    state.rep = { status: "NON-COMPLIANT", fu: "all", pri: "all" };
     navigate("reports");
   });
+}
+
+function dailyBuckets(scans, days) {
+  const out = { scans: [], viol: [], rate: [], brands: [] };
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  for (let i = days - 1; i >= 0; i--) {
+    const d0 = new Date(today.getTime() - i * 864e5), d1 = new Date(d0.getTime() + 864e5);
+    const day = (scans || []).filter((s) => { const t = new Date(s.date).getTime(); return t >= d0.getTime() && t < d1.getTime(); });
+    const comp = day.filter((s) => s.status === "COMPLIANT").length;
+    out.scans.push(day.length);
+    out.viol.push(day.filter((s) => s.status === "NON-COMPLIANT").length);
+    out.rate.push(day.length ? Math.round(100 * comp / day.length) : 0);
+    out.brands.push(new Set(day.map((s) => s.brand)).size);
+  }
+  return out;
+}
+
+function paintBrandChart(el, scans) {
+  const byBrand = {};
+  scans.forEach((s) => {
+    byBrand[s.brand] = byBrand[s.brand] || { brand: s.brand, scans: 0, viol: 0 };
+    byBrand[s.brand].scans += 1;
+    if (s.status === "NON-COMPLIANT") byBrand[s.brand].viol += 1;
+  });
+  const top = Object.values(byBrand).sort((a, b) => b.scans - a.scans).slice(0, 5);
+  const host = $("#ch-brand", el);
+  if (!top.length) { host.innerHTML = `<div class="empty">No scans in this filter.</div>`; return; }
+  const names = top.map((b) => b.brand.length > 14 ? b.brand.slice(0, 13) + "…" : b.brand);
+  const chart = mountChart("ch-brand", {
+    grid: { left: 44, right: 44, top: 12, bottom: 30 },
+    tooltip: { trigger: "axis" },
+    xAxis: { type: "category", data: names, axisLabel: { fontSize: 10, interval: 0 } },
+    yAxis: [
+      { type: "value", name: "", splitLine: { lineStyle: { color: "#eef1f5" } } },
+      { type: "value", splitLine: { show: false } },
+    ],
+    series: [
+      { name: "Scans", type: "bar", data: top.map((b) => b.scans),
+        itemStyle: { color: "#2f8bf0", borderRadius: [6, 6, 0, 0] }, barWidth: "42%" },
+      { name: "Violations", type: "line", yAxisIndex: 1, data: top.map((b) => b.viol),
+        lineStyle: { width: 2.5, color: "#e35555" }, symbolSize: 7,
+        itemStyle: { color: "#e35555", borderColor: "#fff", borderWidth: 2 } },
+    ],
+    animation: false,
+  });
+  if (chart) chart.on("click", (p) => {
+    const b = top[p.dataIndex];
+    if (!b) return;
+    state.scanQuery = b.brand;
+    state.rep = { status: "all", fu: "all", pri: "all" };
+    navigate("reports");
+  });
+}
+
+function paintDonut(el, scans) {
+  const byBrand = {};
+  scans.forEach((s) => {
+    if (s.status !== "NON-COMPLIANT") return;
+    byBrand[s.brand] = (byBrand[s.brand] || 0) + 1;
+  });
+  const totalV = Object.values(byBrand).reduce((a, b) => a + b, 0);
+  const overall = scans.length ? (100 * totalV / scans.length) : 0;
+  const host = $("#ch-donut", el);
+  const leg = $("#donut-legend", el);
+  const ins = $("#donut-insight", el);
+  if (!totalV) {
+    host.innerHTML = `<div class="empty">No violations in this filter.</div>`;
+    leg.innerHTML = ""; ins.innerHTML = "";
+    return;
+  }
+  const palette = ["#e35555", "#f59e0b", "#eab308", "#34a463", "#2f8bf0"];
+  const entries = Object.entries(byBrand).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  mountChart("ch-donut", {
+    tooltip: { trigger: "item", formatter: "{b}: {c} ({d}%)" },
+    series: [{ type: "pie", radius: ["62%", "82%"],
+      label: { show: true, position: "center", formatter: `${overall.toFixed(1)}%\nOverall Violation\nRate`,
+        fontSize: 13, fontWeight: 800, color: "#15212f", lineHeight: 18 },
+      data: entries.map(([b, v], i) => ({ name: b, value: v, itemStyle: { color: palette[i % palette.length] } })),
+    }],
+    animation: false,
+  });
+  leg.innerHTML = entries.map(([b, v], i) =>
+    `<div class="donut-row"><span class="dot" style="background:${palette[i % palette.length]}"></span>
+     <span class="donut-brand">${esc(b.length > 16 ? b.slice(0, 15) + "…" : b)}</span>
+     <span class="donut-pct">${(100 * v / scans.length).toFixed(1)}%</span></div>`).join("");
+  const scanCount = scans.filter((s) => s.brand === entries[0][0]).length;
+  ins.innerHTML = `<div class="callout">ⓘ <b>${esc(entries[0][0])}</b> has the highest violation rate (${(100 * entries[0][1] / scans.length).toFixed(1)}%) with ${scanCount} scans, indicating higher risk compared to other brands.</div>`;
+}
+
+function paintViolCats(el, scans) {
+  const counts = {};
+  scans.forEach((s) => scanViolCats(s).forEach((c) => { counts[c] = (counts[c] || 0) + 1; }));
+  const total = Object.values(counts).reduce((a, b) => a + b, 0);
+  const host = $("#viol-cats", el);
+  if (!total) { host.innerHTML = `<div class="empty">No violations in this filter.</div>`; return; }
+  host.innerHTML = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([cat, n]) => {
+    const pct = (100 * n / total).toFixed(1);
+    const color = VIOL_COLORS[cat] || "#7c5cff";
+    return `<div class="vcat-row">
+      <span class="vcat-ic" style="background:${color}18;color:${color}">${cat === "Net Quantity" ? "⚖" : cat === "Packaging Integrity" ? "▣" : "🏷"}</span>
+      <div class="vcat-main"><div class="vcat-top"><span>${esc(cat)}</span><b>${n}</b><span class="vcat-pct">${pct}%</span></div>
+      <div class="vcat-track"><div class="vcat-fill" style="width:${pct}%;background:${color}"></div></div></div>
+    </div>`;
+  }).join("");
+}
+
+function productRows(scans) {
+  const map = {};
+  scans.forEach((s) => {
+    const k = `${s.product}|||${s.brand}`;
+    map[k] = map[k] || { product: s.product, brand: s.brand, scans: 0, viol: 0, last: "", lastRun: "", cats: new Set() };
+    const r = map[k];
+    r.scans += 1;
+    if (s.status === "NON-COMPLIANT") r.viol += 1;
+    if (!r.last || s.date > r.last) {
+      r.last = s.date; r.lastRun = s.run_id;
+      r.status = s.status;
+    }
+    scanViolCats(s).forEach((c) => r.cats.add(c));
+  });
+  return Object.values(map).map((r) => ({
+    ...r, category: productCategory(r.product), sku: skuFor(r.product, r.brand),
+    rate: r.scans ? 100 * r.viol / r.scans : 0, cats: [...r.cats],
+  }));
+}
+
+function rateBadge(rate) {
+  const cls = rate >= 10 ? "bad" : rate >= 4 ? "warn" : "ok";
+  return `<span class="rate-badge ${cls}">${rate.toFixed(1)}%</span>`;
+}
+function prodStatusChip(status) {
+  if (status === "NON-COMPLIANT") return `<span class="status-chip sm NON-COMPLIANT"><span class="status-dot"></span>Flagged</span>`;
+  if (status === "REVIEW") return `<span class="status-chip sm REVIEW"><span class="status-dot"></span>At Risk</span>`;
+  return `<span class="status-chip sm COMPLIANT"><span class="status-dot"></span>Compliant</span>`;
+}
+
+function paintProducts(el, scans) {
+  const q = state.prodSearch.trim().toLowerCase();
+  let rows = productRows(scans).filter((r) => {
+    if (state.prodBrand !== "all" && r.brand !== state.prodBrand) return false;
+    if (state.prodCat !== "all" && r.category !== state.prodCat) return false;
+    if (state.prodViol !== "all" && !r.cats.includes(state.prodViol)) return false;
+    if (q && !`${r.product} ${r.brand} ${r.sku}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const sorters = {
+    violations: (a, b) => b.viol - a.viol || b.scans - a.scans,
+    rate: (a, b) => b.rate - a.rate,
+    scans: (a, b) => b.scans - a.scans,
+    recent: (a, b) => (b.last > a.last ? 1 : -1),
+  };
+  rows.sort(sorters[state.prodSort] || sorters.violations);
+  const per = 5, pages = Math.max(1, Math.ceil(rows.length / per));
+  state.prodPage = Math.min(state.prodPage, pages);
+  const slice = rows.slice((state.prodPage - 1) * per, state.prodPage * per);
+  $("#prod-tbody", el).innerHTML = slice.map((r) => `<tr>
+      <td><div class="prod-cell"><div class="prod-thumb">▦</div><div><b>${esc(r.product.length > 26 ? r.product.slice(0, 25) + "…" : r.product)}</b><div class="muted small">${esc(r.sku)}</div></div></div></td>
+      <td>${esc(r.brand.length > 18 ? r.brand.slice(0, 17) + "…" : r.brand)}</td>
+      <td>${esc(r.category)}</td>
+      <td><b>${r.scans}</b></td><td><b>${r.viol}</b></td>
+      <td>${rateBadge(r.rate)}</td>
+      <td class="date-cell">${esc(fmtDate(r.last))}</td>
+      <td>${prodStatusChip(r.status)}</td>
+      <td class="actions-cell"><button class="link-btn" data-prod="${esc(r.lastRun)}">View</button>
+        <button class="kebab" data-prod-q="${esc(r.product)}" title="All scans of this product">⋮</button></td>
+    </tr>`).join("") || `<tr><td colspan="9"><div class="empty">No products match.</div></td></tr>`;
+  $("#prod-pages", el).innerHTML =
+    `<button data-pg="prev"${state.prodPage <= 1 ? " disabled" : ""}>‹</button>` +
+    Array.from({ length: pages }, (_, i) =>
+      `<button data-pg="${i + 1}"${state.prodPage === i + 1 ? " class='on'" : ""}>${i + 1}</button>`).join("") +
+    `<button data-pg="next"${state.prodPage >= pages ? " disabled" : ""}>›</button>`;
+  $$("#prod-pages [data-pg]", el).forEach((b) => b.addEventListener("click", () => {
+    const v = b.dataset.pg;
+    state.prodPage = v === "prev" ? state.prodPage - 1 : v === "next" ? state.prodPage + 1 : +v;
+    paintProducts(el, scans);
+  }));
+  $$("[data-prod]", el).forEach((b) => b.addEventListener("click", () => {
+    state.selectedRun = b.dataset.prod;
+    navigate("details", b.dataset.prod);
+  }));
+  $$("[data-prod-q]", el).forEach((b) => b.addEventListener("click", () => {
+    state.scanQuery = b.dataset.prodQ;
+    state.rep = { status: "all", fu: "all", pri: "all" };
+    navigate("reports");
+  }));
+  const re = () => { state.prodPage = 1; paintProducts(el, scans); };
+  let t = null;
+  $("#prod-search", el).addEventListener("input", (e) => {
+    clearTimeout(t);
+    t = setTimeout(() => { state.prodSearch = e.target.value; re(); }, 400);
+  });
+  $("#pf-brand", el).addEventListener("change", (e) => { state.prodBrand = e.target.value; re(); });
+  $("#pf-cat", el).addEventListener("change", (e) => { state.prodCat = e.target.value; re(); });
+  $("#pf-viol", el).addEventListener("change", (e) => { state.prodViol = e.target.value; re(); });
+  $("#prod-sort", el).addEventListener("change", (e) => { state.prodSort = e.target.value; re(); });
+}
+
+function paintInsights(el, scans, kpis) {
+  const byBrand = {};
+  scans.forEach((s) => {
+    byBrand[s.brand] = byBrand[s.brand] || { brand: s.brand, scans: 0, viol: 0, cats: {} };
+    byBrand[s.brand].scans += 1;
+    if (s.status === "NON-COMPLIANT") {
+      byBrand[s.brand].viol += 1;
+      scanViolCats(s).forEach((c) => { byBrand[s.brand].cats[c] = (byBrand[s.brand].cats[c] || 0) + 1; });
+    }
+  });
+  const ranked = Object.values(byBrand).filter((b) => b.scans >= 3)
+    .map((b) => ({ ...b, rate: 100 * b.viol / b.scans })).sort((a, b) => b.rate - a.rate);
+  const dots = ["#e35555", "#eab308", "#1c9a4f", "#2f8bf0"];
+  const ins = [];
+  if (ranked.length && ranked[0].viol) {
+    const top = ranked[0];
+    const topCat = Object.entries(top.cats).sort((a, b) => b[1] - a[1])[0];
+    ins.push(`${esc(top.brand)} has the highest violation rate (${top.rate.toFixed(1)}%)${topCat ? `, primarily due to ${esc(topCat[0].toLowerCase())} issues` : ""}.`);
+  }
+  const dv = kpis.delta.violations;
+  if (dv == null) ins.push(`Tracking ${kpis.current.violations} violation${kpis.current.violations === 1 ? "" : "s"} in the selected period.`);
+  else ins.push(`Violations are ${dv >= 0 ? "up" : "down"} ${Math.abs(dv)}% compared to the previous ${kpis.days} days.`);
+  const dr = kpis.delta.rate;
+  if (dr == null) ins.push(`Compliance rate is ${kpis.current.rate}% in the selected period.`);
+  else ins.push(`Compliance rate ${dr >= 0 ? "improved" : "changed"} by ${dr}% (from ${kpis.previous.rate}% to ${kpis.current.rate}%).`);
+  const catCounts = {};
+  scans.forEach((s) => { const c = productCategory(s.product); if (s.status === "NON-COMPLIANT") catCounts[c] = (catCounts[c] || 0) + 1; });
+  const topCat = Object.entries(catCounts).sort((a, b) => b[1] - a[1])[0];
+  const totalV = kpis.current.violations;
+  if (topCat && totalV) ins.push(`${esc(topCat[0])} category has the most violations (${Math.round(100 * topCat[1] / totalV)}% of total).`);
+  $("#insights-list", el).innerHTML = ins.map((t, i) =>
+    `<li><span class="dot" style="background:${dots[i % dots.length]}"></span><span>${t}</span></li>`).join("");
+
+  const att = productRows(scans).filter((r) => r.scans >= 2 && r.viol > 0)
+    .sort((a, b) => b.rate - a.rate).slice(0, 3);
+  $("#attention-count", el).textContent = att.length;
+  $("#attention-list", el).innerHTML = att.map((r) =>
+    `<button class="att-row" data-att="${esc(r.lastRun)}">
+       <span class="att-check"></span>
+       <span class="att-main"><b>${esc(r.product.length > 30 ? r.product.slice(0, 29) + "…" : r.product)}</b>
+       <span class="muted small">${r.rate.toFixed(1)}% violation rate · ${r.scans} scans</span></span>
+       <span class="att-go">→</span>
+     </button>`).join("") || `<div class="empty">Nothing needs attention.</div>`;
+  $$("[data-att]", el).forEach((b) => b.addEventListener("click", () => {
+    state.selectedRun = b.dataset.att;
+    navigate("details", b.dataset.att);
+  }));
+
+  const acts = [];
+  if (ranked.length && ranked[0].viol) acts.push(`Review ${ranked[0].brand} labeling process`);
+  const dairyish = ranked.find((b) => /dairy|milk/i.test(b.brand) && b.viol);
+  if (dairyish) acts.push(`Audit ${dairyish.brand} dairy line`);
+  else if (ranked[1] && ranked[1].viol) acts.push(`Audit ${ranked[1].brand} packing line`);
+  if (topCat) acts.push(`Check for recurring ${topCat[0].toLowerCase()} issues`);
+  $("#actions-list", el).innerHTML = acts.map((a) =>
+    `<button class="act-row"><span class="att-check"></span><span>${esc(a)}</span><span class="att-go">→</span></button>`).join("");
+  $$("#actions-list .act-row", el).forEach((b) => b.addEventListener("click", () => {
+    b.classList.toggle("done");
+  }));
 }
 
 function reportsQuery() {
