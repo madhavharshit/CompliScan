@@ -22,9 +22,14 @@
     <section class="screen with-tabbar" id="screen-home">
       <div class="screen-content">
         <div class="hello-block">
-          <div class="eyebrow" id="home-greeting">Hello, Officer!</div>
-          <h1>Let's keep the market fair today.</h1>
-          <div class="loc-badge" id="loc-badge">Acquiring GPS…</div>
+          <div class="hello-row">
+            <div>
+              <div class="eyebrow" id="home-greeting">Hello, Officer!</div>
+              <h1>Let's keep the market fair today.</h1>
+            </div>
+            <button class="icon-btn refresh-btn" id="home-refresh" aria-label="Refresh"></button>
+          </div>
+          <div class="loc-badge" id="loc-badge">Acquiring GPS...</div>
         </div>
 
         <div class="scan-cta" id="home-scan-cta">
@@ -45,9 +50,9 @@
             <div class="qa-sub">Past inspections</div>
           </button>
           <button class="qa-btn" id="qa-reports">
-            <div class="qa-icon violet"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14 3v5h5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 13h6M9 16.5h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></div>
-            <div class="qa-title">Reports</div>
-            <div class="qa-sub">View &amp; export</div>
+            <div class="qa-icon violet"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 0 1 15.3-6.4M21 12a9 9 0 0 1-15.3 6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18 3v4h-4M6 21v-4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="qa-title">Revisit</div>
+            <div class="qa-sub">Follow-up tracker</div>
           </button>
         </div>
 
@@ -369,6 +374,7 @@
       <div class="screen-header">
         <h1>Scan history</h1>
         <div class="header-spacer"></div>
+        <button class="icon-btn refresh-btn" id="history-refresh" aria-label="Refresh"></button>
         <button class="icon-btn" id="history-clear" aria-label="Clear history">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-8 0 .8 12a1 1 0 0 0 1 1h4.4a1 1 0 0 0 1-1L15 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
@@ -399,15 +405,24 @@
       <div class="screen-content" id="followup-body"></div>
     </section>
 
-    <!-- ============ REPORTS ============ -->
+    <!-- ============ REVISIT (follow-up tracker) ============ -->
     <section class="screen with-tabbar" id="screen-reports">
       <div class="screen-header">
-        <h1>Reports</h1>
+        <h1>Revisit</h1>
+        <div class="header-spacer"></div>
+        <button class="icon-btn refresh-btn" id="reports-refresh" aria-label="Refresh"></button>
       </div>
       <div class="screen-content">
-        <div class="capture-hint">Reports that have been generated and are ready to submit or download.</div>
+        <div class="capture-hint">Cases you need to re-visit or have already revisited — open a case to record the outcome.</div>
+        <div class="filter-row" id="revisit-filters">
+          <button class="filter-chip active" data-filter="all">All</button>
+          <button class="filter-chip" data-filter="notice">Notice</button>
+          <button class="filter-chip" data-filter="challan">Challan</button>
+          <button class="filter-chip" data-filter="verification">Under review</button>
+          <button class="filter-chip" data-filter="resolved">Resolved</button>
+        </div>
         <div class="card" id="reports-card" style="padding: 6px 12px;">
-          <div class="empty-note" id="reports-empty">No reports generated yet.</div>
+          <div class="empty-note" id="reports-empty">No re-visit cases — you're all clear.</div>
           <div id="reports-list"></div>
         </div>
       </div>
@@ -417,6 +432,8 @@
     <section class="screen with-tabbar" id="screen-profile">
       <div class="screen-header">
         <h1>Profile</h1>
+        <div class="header-spacer"></div>
+        <button class="icon-btn refresh-btn" id="profile-refresh" aria-label="Refresh"></button>
       </div>
       <div class="screen-content">
         <div class="card">
@@ -480,8 +497,8 @@
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2M20 8V6a2 2 0 0 0-2-2h-2M20 16v2a2 2 0 0 1-2 2h-2" stroke="white" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" stroke="white" stroke-width="1.8"/></svg>
     </button>
     <button class="tab-item" data-nav="reports">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M14 3v5h5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-      Reports
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 0 1 15.3-6.4M21 12a9 9 0 0 1-15.3 6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18 3v4h-4M6 21v-4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Revisit
     </button>
     <button class="tab-item" data-nav="profile">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.8"/><path d="M5 19.5c1.2-3.4 4-5 7-5s5.8 1.6 7 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -489,7 +506,7 @@
     </button>
   </nav>
 
-  <div class="toast" id="toast"><span class="t-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg></span><span id="toast-text">Saved</span></div>
+  <div class="toast" id="toast"><span class="t-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg></span><span id="toast-text">Saved</span><span class="t-bar"><i></i></span></div>
 
 </div>
 <script src="/static/app.js"></script>

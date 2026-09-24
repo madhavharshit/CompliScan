@@ -1226,6 +1226,9 @@ a { color: inherit; }
 .fu-stage-node.current { color: var(--blue-700); font-weight: 700; }
 .fu-stage-node.current .fsn-dot { border-color: var(--blue-600); box-shadow: 0 0 0 4px var(--blue-50); }
 .fu-actions { display: flex; flex-direction: column; gap: 10px; }
+#fu-actions-wrap { overflow: hidden; max-height: 640px; margin-top: 22px; transition: max-height 0.35s ease, opacity 0.35s ease, margin 0.35s ease; }
+#fu-actions-wrap .section-title { margin-top: 0; margin-bottom: 10px; }
+#fu-actions-wrap.fu-collapse { opacity: 0; margin: 0; }
 .fu-outcome-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .fu-note-card { display: flex; flex-direction: column; gap: 10px; }
 .fu-note-input { width: 100%; resize: vertical; border-radius: var(--radius-sm); }
@@ -1250,3 +1253,45 @@ a { color: inherit; }
 .verify-state svg { flex: 0 0 auto; width: 12px; height: 12px; }
 .fu-actions .btn svg { width: 17px; height: 17px; }
 .coverage-note svg { flex: 0 0 auto; }
+
+/* ============================================================
+   Revisit tracker / verify motion / per-screen refresh
+   ============================================================ */
+.find-card.verifying-out { overflow: hidden; transition: max-height 0.3s ease, opacity 0.3s ease, margin-bottom 0.3s ease; }
+@keyframes verified-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(52, 164, 99, 0.45); }
+  70% { box-shadow: 0 0 0 10px rgba(52, 164, 99, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(52, 164, 99, 0); }
+}
+.find-card.just-verified { animation: verified-pulse 0.9s ease 2; }
+.find-group.find-group-empty { display: none; }
+
+.hello-row { display: flex; align-items: flex-start; gap: 10px; }
+.hello-row h1 { flex: 1 1 auto; }
+.hello-row .icon-btn { margin-top: 2px; }
+.icon-btn.refresh-btn { border-radius: 50%; }
+.icon-btn.refresh-btn svg { transition: transform 0.2s ease; }
+.icon-btn.refresh-btn.spinning svg { animation: spin 0.7s linear infinite; }
+.fu-resolved-row .hist-thumb { background: var(--success-bg); color: var(--success-fg); }
+
+/* ============ toast progress bar + confirm sheet ============ */
+.toast { overflow: hidden; }
+.toast .t-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.16); }
+.toast .t-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--blue-500), #fff); transform-origin: left; animation: toast-drain 2.4s linear forwards; }
+@keyframes toast-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.confirm-sheet { position: absolute; inset: 0; z-index: 70; display: none; }
+.confirm-sheet.open { display: block; }
+.confirm-sheet .cs-back { position: absolute; inset: 0; background: rgba(10, 30, 52, 0.45); }
+.confirm-sheet .cs-card {
+  position: absolute; left: 12px; right: 12px; bottom: 12px;
+  background: var(--card); border-radius: 18px; padding: 8px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -10px 40px rgba(0,0,0,0.25);
+  transform: translateY(calc(100% + 24px)); transition: transform 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.confirm-sheet.open .cs-card { transform: translateY(0); }
+.cs-handle { width: 38px; height: 4px; border-radius: 999px; background: var(--border); margin: 6px auto 14px; }
+.cs-title { font-size: 16px; font-weight: 800; color: var(--ink); margin-bottom: 4px; }
+.cs-msg { font-size: 13px; color: var(--muted); line-height: 1.55; margin-bottom: 16px; }
+.confirm-sheet .btn { width: 100%; margin-bottom: 8px; }
+.confirm-sheet.danger .cs-ok { background: linear-gradient(135deg, #e35555, #a51f1f); box-shadow: 0 12px 26px rgba(197, 43, 43, 0.32); }
+.confirm-sheet .cs-ok { margin-bottom: 8px; }

@@ -78,6 +78,68 @@ async function api(path, opts = {}) {
   return res.json();
 }
 
+/* ================= toasts + confirm dialog (no native popups) ================= */
+function toastHost() {
+  let host = $("#cs-toasts");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "cs-toasts";
+    host.className = "cs-toasts";
+    document.body.appendChild(host);
+  }
+  return host;
+}
+function toast(message, kind = "info", ms = 3600) {
+  const el = document.createElement("div");
+  el.className = `cs-toast cs-toast-${kind}`;
+  el.innerHTML = `<span class="cs-t-ic">${I(kind === "error" ? "warn" : kind === "success" ? "check" : "info", 15)}</span>
+    <span class="cs-t-msg">${esc(message)}</span>
+    <button class="cs-t-x" aria-label="Dismiss">${I("x", 13)}</button>
+    <span class="cs-t-bar"><span class="cs-t-bar-fill" style="animation-duration:${ms}ms"></span></span>`;
+  const host = toastHost();
+  host.appendChild(el);
+  requestAnimationFrame(() => el.classList.add("in"));
+  let timer = setTimeout(dismiss, ms);
+  function dismiss() {
+    clearTimeout(timer);
+    el.classList.remove("in"); el.classList.add("out");
+    setTimeout(() => el.remove(), 260);
+  }
+  el.querySelector(".cs-t-x").addEventListener("click", dismiss);
+  el.addEventListener("mouseenter", () => clearTimeout(timer));
+  el.addEventListener("mouseleave", () => { timer = setTimeout(dismiss, 1200); });
+  while (host.children.length > 4) host.removeChild(host.firstChild);
+  return dismiss;
+}
+function confirmToast(message, opts = {}) {
+  const { title = "Please confirm", okLabel = "Confirm", danger = false } = opts;
+  return new Promise((resolve) => {
+    let host = $("#cs-confirm");
+    if (!host) {
+      host = document.createElement("div");
+      host.id = "cs-confirm";
+      host.className = "cs-confirm";
+      document.body.appendChild(host);
+    }
+    host.innerHTML = `
+      <div class="cs-confirm-card">
+        <div class="cs-confirm-head"><span class="cs-confirm-ic ${danger ? "danger" : ""}">${I(danger ? "warn" : "info", 18)}</span><b>${esc(title)}</b></div>
+        <p>${esc(message)}</p>
+        <div class="cs-confirm-actions">
+          <button class="btn btn-outline btn-sm" data-c="no">Cancel</button>
+          <button class="btn btn-sm ${danger ? "btn-danger-solid" : "btn-gradient"}" data-c="yes">${esc(okLabel)}</button>
+        </div>
+      </div>`;
+    host.classList.add("in");
+    const close = (v) => { host.classList.remove("in"); setTimeout(() => { host.innerHTML = ""; }, 220); resolve(v); };
+    host.querySelector('[data-c="no"]').onclick = () => close(false);
+    host.querySelector('[data-c="yes"]').onclick = () => close(true);
+    host.onclick = (e) => { if (e.target === host) close(false); };
+    const onKey = (e) => { if (e.key === "Escape") { close(false); document.removeEventListener("keydown", onKey); } };
+    document.addEventListener("keydown", onKey);
+  });
+}
+
 function fmtDate(iso) {
   try {
     const d = new Date(iso);
@@ -257,7 +319,7 @@ async function navigate(view, param, opts = {}) {
   const el = $("#view");
   const savedY = soft ? (window.scrollY || 0) : 0;
   const activeTag = soft && document.activeElement ? document.activeElement.id : "";
-  if (!soft) el.innerHTML = `<div class="loading-wrap"><div class="loading-ring"></div><div class="loading-dots"><i></i><i></i><i></i></div><div class="loading-text">Loading</div></div>`;
+  if (!soft) el.innerHTML = `<div class="loading-wrap"><div class="boot-orb"><span class="boot-orb-ring"></span><span class="boot-orb-core"></span></div><div class="boot-name">CompliScan</div><div class="boot-sub">Preparing your dashboard&hellip;</div></div>`;
   try {
     if (view === "dashboard") await vDashboard(el);
     else if (view === "reports") await vReports(el, { keepSearchFocus: soft });
@@ -329,6 +391,12 @@ function productCategory(name) {
   return "Other";
 }
 const VIOL_CAT_OF = { net_quantity: "Net Quantity", readability: "Packaging Integrity", "photo-quality": "Packaging Integrity" };
+const RULE_REFS = {
+  manufacturer: "Rule 6(1)(a)", address: "Rule 6(1)(a) · Rule 10", product_name: "Rule 6(1)(b)",
+  net_quantity: "Rule 6(1)(c) · Rules 11–13", mrp: "Rule 6(1)(e) · MRP conflict", date: "Rule 6(1)(d)",
+  consumer_care: "Rule 6(2)", readability: "Rule 7 · Rule 9", "photo-quality": "Rule 7",
+};
+function ruleRefOf(id) { return RULE_REFS[id] || ""; }
 const VIOL_COLORS = { "Labeling / Claims": "#e35555", "Net Quantity": "#2f8bf0", "Packaging Integrity": "#34a463" };
 // Per-declaration overlay colours + short labels (map heat toggle).
 const FLAG_LABELS = {
@@ -754,7 +822,7 @@ function productRows(scans) {
   const map = {};
   scans.forEach((s) => {
     const k = `${s.product}|||${s.brand}`;
-    map[k] = map[k] || { product: s.product, brand: s.brand, scans: 0, viol: 0, last: "", lastRun: "", cats: new Set() };
+    map[k] = map[k] || { product: s.product, brand: s.brand, scans: 0, viol: 0, last: "", lastRun: "", cats: new Set(), reports: [] };
     const r = map[k];
     r.scans += 1;
     if (s.status === "NON-COMPLIANT") r.viol += 1;
@@ -763,11 +831,13 @@ function productRows(scans) {
       r.status = s.status;
     }
     scanViolCats(s).forEach((c) => r.cats.add(c));
+    r.reports.push({ run_id: s.run_id, date: s.date, status: s.status, city: s.city, officer_name: s.officer_name });
   });
-  return Object.values(map).map((r) => ({
-    ...r, category: productCategory(r.product), sku: skuFor(r.product, r.brand),
-    rate: r.scans ? 100 * r.viol / r.scans : 0, cats: [...r.cats],
-  }));
+  return Object.values(map).map((rr) => {
+    rr.reports.sort((a, b) => (b.date > a.date ? 1 : -1));
+    return { ...rr, category: productCategory(rr.product), sku: skuFor(rr.product, rr.brand),
+      rate: rr.scans ? 100 * rr.viol / rr.scans : 0, cats: [...rr.cats] };
+  });
 }
 
 function rateBadge(rate) {
@@ -796,6 +866,7 @@ function paintProducts(el, scans) {
     recent: (a, b) => (b.last > a.last ? 1 : -1),
   };
   rows.sort(sorters[state.prodSort] || sorters.violations);
+  state._prodRows = rows;
   // Rows per page fills the viewport — computed once per view from table position.
   const per = state.prodPer || 9;
   const pages = Math.max(1, Math.ceil(rows.length / per));
@@ -804,21 +875,50 @@ function paintProducts(el, scans) {
   const slice = rows.slice(start, start + per);
   $("#prod-tbody", el).innerHTML = slice.map((r, i) => `<tr>
       <td class="muted">${start + i + 1}</td>
-      <td><div class="prod-cell"><div><b>${esc(r.product.length > 26 ? r.product.slice(0, 25) + "…" : r.product)}</b><div class="muted small">${esc(r.sku)}</div></div></div></td>
-      <td>${esc(r.brand.length > 18 ? r.brand.slice(0, 17) + "…" : r.brand)}</td>
+      <td><div class="prod-cell"><div><b>${esc(r.product.length > 26 ? r.product.slice(0, 25) + "..." : r.product)}</b><div class="muted small">${esc(r.sku)}</div></div></div></td>
+      <td>${esc(r.brand.length > 18 ? r.brand.slice(0, 17) + "..." : r.brand)}</td>
       <td>${esc(r.category)}</td>
       <td><b>${r.scans}</b></td><td><b>${r.viol}</b></td>
       <td>${rateBadge(r.rate)}</td>
       <td class="date-cell">${esc(fmtDate(r.last))}</td>
       <td>${prodStatusChip(r.status)}</td>
-      <td class="actions-cell"><button class="link-btn" data-prod="${esc(r.lastRun)}">View</button></td>
+      <td class="actions-cell"><div class="cdrop">
+        <button class="link-btn" data-prodhist="${start + i}">History (${r.reports.length})</button>
+        <div class="prod-hist">
+          <div class="prod-hist-head"><b>${esc(r.product)}</b><div class="muted small">${esc(r.brand)} · all ${r.reports.length} scan${r.reports.length === 1 ? "" : "s"} on record</div></div>
+          ${r.reports.slice(0, 8).map((rp) => `<button class="prod-hist-row" data-prod="${esc(rp.run_id)}">
+              <span class="ph-top">${statusChip(rp.status)}<span>${esc(fmtDate(rp.date))}</span></span>
+              <span class="ph-meta">${esc(rp.city || "—")} · ${esc(rp.officer_name || "—")} · ${esc((rp.run_id || "").slice(0, 8))}</span>
+            </button>`).join("") || `<div class="prod-hist-more">No scans recorded.</div>`}
+          ${r.reports.length > 8 ? `<div class="prod-hist-more">+${r.reports.length - 8} older — use filters above</div>` : ""}
+        </div>
+      </div></td>
     </tr>`).join("") || `<tr><td colspan="10"><div class="empty">No products match.</div></td></tr>`;
   $("#prod-pages", el).innerHTML = pagerHTML(state.prodPage, pages);
   wirePager($("#prod-pages", el), (v) => {
     state.prodPage = v === "prev" ? state.prodPage - 1 : v === "next" ? state.prodPage + 1 : +v;
     paintProducts(el, scans);
   });
-  $$("[data-prod]", el).forEach((b) => b.addEventListener("click", () => {
+  $$("[data-prodhist]", el).forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const host = b.closest(".cdrop");
+    const wasOpen = host.classList.contains("open");
+    closeAllDrops(null);
+    if (wasOpen) return;
+    const panel = host.querySelector(".prod-hist");
+    const r = b.getBoundingClientRect();
+    panel.style.position = "fixed";
+    panel.style.top = "auto";
+    panel.style.right = "auto";
+    panel.style.left = Math.max(12, Math.min(window.innerWidth - 332, r.left - 240)) + "px";
+    panel.style.bottom = "auto";
+    if (r.bottom + 340 > window.innerHeight) panel.style.top = Math.max(12, r.top - 340) + "px";
+    else panel.style.top = (r.bottom + 6) + "px";
+    host.classList.add("open");
+    host._onClose = () => { host.classList.remove("open"); };
+  }));
+  $$("[data-prod]", el).forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
     state.selectedRun = b.dataset.prod;
     navigate("details", b.dataset.prod);
   }));
@@ -977,6 +1077,10 @@ async function vReports(el, opts = {}) {
   // Rows per page fills the viewport — no page scroll, pager handles the rest.
   state.repPer = fitPer(el.querySelector("table.data"), 62, 170);
   paintRepPage(el);
+  requestAnimationFrame(() => {
+    const better = refinePer(el, 62);
+    if (better && better !== state.repPer) { state.repPer = better; paintRepPage(el); }
+  });
   $$("#rep-filters .f-chip", el).forEach((c) => c.addEventListener("click", () => {
     if (c.dataset.f === "__followup") {
       state.rep = { status: "all", fu: "open", pri: state.rep.pri };
@@ -1042,6 +1146,24 @@ function fitPer(tableEl, rowH, chrome) {
     const top = tableEl.getBoundingClientRect().top;
     return Math.max(5, Math.min(40, Math.floor((window.innerHeight - top - chrome) / rowH)));
   } catch (e) { return 9; }
+}
+
+// Measure REAL row height after first render and recompute per-page so the
+// container fills the viewport exactly (no wasted space on page 1).
+function refinePer(el, rowHFallback) {
+  try {
+    const table = el.querySelector("table.data");
+    const row = table && table.querySelector("tbody tr");
+    if (!row) return null;
+    const rowH = row.offsetHeight || rowHFallback;
+    if (rowH < 20) return null;
+    const thead = table.querySelector("thead");
+    const pager = el.querySelector(".pager");
+    const chrome = (thead ? thead.offsetHeight : 36) + (pager && pager.childElementCount ? pager.offsetHeight + 12 : 0) + 76;
+    const avail = window.innerHeight - table.getBoundingClientRect().top - chrome;
+    if (avail < rowH * 5) return null;
+    return Math.max(5, Math.min(40, Math.floor(avail / rowH)));
+  } catch (e) { return null; }
 }
 
 function paintRepPage(el) {
@@ -1247,13 +1369,12 @@ const TL_META = {
 };
 
 function nextStepCard(stage, fu) {
-  const go = (tab, label) => `<button class="link-btn" data-cgoto="${tab}">${esc(label)}</button>`;
-  if (stage === "none") return { t: "Initiate follow-up", s: "Assign officer & send notice", b: `<button class="link-btn" data-cact="initiate">Initiate</button>` };
-  if (stage === "notice" && !fu.awaiting_challan) return { t: "Awaiting re-inspection", s: "From enterprise", b: go("followup", "Record Outcome") };
-  if (stage === "notice") return { t: "If non-compliant", s: "Generate Challan", b: go("challan", "Open Challan") };
-  if (stage === "verification") return { t: "Supervisor review", s: "Verify & close the case", b: go("followup", "Review") };
-  if (stage === "challan") return { t: "If challan is not paid", s: "Generate Legal Notice", b: go("legal", "Open Legal") };
-  if (stage === "legal") return { t: "Legal proceedings", s: "Close when concluded", b: go("followup", "Review") };
+  if (stage === "none") return { t: "Initiate follow-up", s: "Use Follow-up Actions →" };
+  if (stage === "notice" && !fu.awaiting_challan) return { t: "Awaiting re-inspection", s: "Record outcome from the action panel" };
+  if (stage === "notice") return { t: "If non-compliant", s: "Raise a challan from the action panel" };
+  if (stage === "verification") return { t: "Supervisor review", s: "Verify & close from the action panel" };
+  if (stage === "challan") return { t: "If challan is not paid", s: "Escalate to legal from the action panel" };
+  if (stage === "legal") return { t: "Legal proceedings", s: "Close when concluded from the action panel" };
   return null;
 }
 
@@ -1345,11 +1466,6 @@ async function vDetails(el, runId) {
   else paintHistoryTab(host, fu);
 }
 
-function caseMsg(text) {
-  const m = $("#case-msg");
-  if (m) m.textContent = text || "";
-}
-
 function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
   const ui = state.caseUI || {};
   const assignee = fu.assignee_name || fu.assignee_officer_id || d.officer_name || "—";
@@ -1411,7 +1527,7 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
 
   let banner = "";
   if (stage === "notice" && !initiated) {
-    banner = `<div class="callout">${I("info", 15)}<span>This follow-up was auto-opened — <b>initiate</b> to assign ${esc(d.officer_name || "the inspecting officer")} and send Notice v1. <button class="btn btn-gradient btn-sm" data-cact="initiate" style="margin-left:8px;">Initiate Follow-up</button></span></div>`;
+    banner = `<div class="callout">${I("info", 15)}<span>This follow-up was auto-opened — <b>initiate</b> it from the Follow-up Actions panel to assign ${esc(d.officer_name || "the inspecting officer")} and send Notice v1.</span></div>`;
   } else if (stage === "notice" && fu.awaiting_challan) {
     banner = `<div class="callout">${I("info", 15)}<span>Re-inspection found the enterprise <b>still non-compliant</b> — ready to raise a challan.</span></div>`;
   } else if (stage === "notice" && noticeVer) {
@@ -1494,7 +1610,7 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
   const strip = cards.slice(-8).map(tlStripHTML).join("");
   const next = nextStepCard(stage, fu);
   const nextHtml = next ? `<div class="tl-card next"><span class="tl-ic">${I("clock", 14)}</span>
-    <div class="tl-time">Next event</div><b>${esc(next.t)}</b><div class="muted small">${esc(next.s)}</div>${next.b}</div>` : "";
+    <div class="tl-time">Next event</div><b>${esc(next.t)}</b><div class="muted small">${esc(next.s)}</div></div>` : "";
 
   host.innerHTML = `
     <div class="case-grid">
@@ -1510,10 +1626,6 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
             <div class="stage-grid single"><div>${metaRows}</div></div>
             ${docsLink}
             ${banner}
-            ${stage === "none" || (stage === "notice" && !initiated) ? `<div class="row-actions"><button class="btn btn-gradient btn-sm" data-cact="initiate">Initiate Follow-up</button></div>` : ""}
-            ${stage === "notice" && !fu.awaiting_challan && initiated ? `<div class="row-actions">
-              <button class="btn btn-outline btn-sm" data-cact="outcome_ok">Mark Compliant</button>
-              <button class="btn btn-outline btn-sm" data-cact="outcome_bad">Mark Non-Compliant</button></div>` : ""}
           </div>
         </div>
         <div class="card">
@@ -1522,58 +1634,51 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
           <div class="tl-strip">${strip || `<div class="empty">No events yet — initiate the follow-up to start the trail.</div>`}${nextHtml}</div>
         </div>
       </div>
-      <div>
-        <div class="card"><h2>Follow-up Actions</h2><div class="case-actions">${acts.join("")}</div>
-          <div class="muted" id="case-msg" style="margin-top:8px;"></div></div>
-        <div class="card">
+      <div class="case-side">
+        <div class="card"><h2>Follow-up Actions</h2><div class="case-actions">${acts.join("")}</div></div>
+        <div class="card notes-card">
           <div class="split-head"><div><h2>Additional Notes</h2></div>
             <button class="btn btn-outline btn-sm" data-cact="note">${ui.expand === "note" ? "Close" : "+ Add Note"}</button></div>
           ${ui.expand === "note" ? `<div class="inline-form" style="margin:10px 0;">
-            <input id="note-text" placeholder="Write a case note…"><button class="btn btn-gradient btn-sm" data-cact="note_go">Save</button></div>` : ""}
+            <input id="note-text" placeholder="Write a case note..."><button class="btn btn-gradient btn-sm" data-cact="note_go">Save</button></div>` : ""}
           <div class="notes-list">${notesHtml}</div>
-        </div>
-        <div class="card esc-card">
-          <div class="esc-head"><span class="esc-ic">${I("warn", 14)}</span><b>Escalation Path</b></div>
-          <p>If challan is not paid within the due date, create a legal notice and escalate the case.</p>
-          <button class="link-btn" data-cgoto="rules">View Policy ›</button>
         </div>
       </div>
     </div>`;
 
   const refresh = () => { state.caseUI = null; navigate("details", runId); };
-  const run = async (body) => {
-    caseMsg("Saving…");
-    try { await caseAct(runId, body); refresh(); }
-    catch (e) { caseMsg(e.message); }
+  const run = async (body, okMsg) => {
+    try { await caseAct(runId, body); if (okMsg) toast(okMsg, "success"); refresh(); }
+    catch (e) { toast(e.message, "error"); }
   };
   $$("[data-cact]", host).forEach((b) => b.addEventListener("click", () => {
     const a = b.dataset.cact;
     if (a === "cancel") { state.caseUI = null; navigate("details", runId); }
-    else if (a === "initiate") run({ action: "initiate" });
+    else if (a === "initiate") run({ action: "initiate" }, "Follow-up initiated — notice sent to the enterprise");
     else if (a === "outcome") { state.caseUI = { expand: "outcome" }; navigate("details", runId); }
-    else if (a === "outcome_ok") run({ action: "record_outcome", result: "compliant" });
-    else if (a === "outcome_bad") run({ action: "record_outcome", result: "non_compliant" });
-    else if (a === "gen_notice") run({ action: "generate_notice" });
+    else if (a === "outcome_ok") run({ action: "record_outcome", result: "compliant" }, "Marked compliant — ready for your review");
+    else if (a === "outcome_bad") run({ action: "record_outcome", result: "non_compliant" }, "Marked non-compliant — challan ready");
+    else if (a === "gen_notice") run({ action: "generate_notice" }, "Notice re-sent");
     else if (a === "challan") { state.caseUI = { expand: "challan", amount: (ui.amount || "") }; navigate("details", runId); }
     else if (a === "challan_go") {
       const v = ($("#ch-amt") || {}).value || "";
-      if (!v || +v <= 0) { caseMsg("Enter a challan amount greater than zero."); return; }
+      if (!v || +v <= 0) { toast("Enter a challan amount greater than zero.", "error"); return; }
       state.caseUI = { expand: "challan", amount: v };
-      run({ action: "generate_challan", amount: +v });
+      run({ action: "generate_challan", amount: +v }, "Challan generated");
     }
     else if (a === "legal") { state.caseUI = { expand: "legal" }; navigate("details", runId); }
-    else if (a === "legal_go") run({ action: "escalate_legal" });
+    else if (a === "legal_go") run({ action: "escalate_legal" }, "Escalated to legal — notice generated");
     else if (a === "paid") { state.caseUI = { expand: "paid" }; navigate("details", runId); }
-    else if (a === "paid_go") run({ action: "mark_challan_paid" });
+    else if (a === "paid_go") run({ action: "mark_challan_paid" }, "Challan marked paid — case closed");
     else if (a === "resolve") { state.caseUI = { expand: "resolve" }; navigate("details", runId); }
-    else if (a === "resolve_go") run({ action: "resolve_case" });
+    else if (a === "resolve_go") run({ action: "resolve_case" }, "Case resolved");
     else if (a === "reopen") { state.caseUI = { expand: "reopen" }; navigate("details", runId); }
-    else if (a === "reopen_go") run({ action: "reopen_case" });
+    else if (a === "reopen_go") run({ action: "reopen_case" }, "Case reopened");
     else if (a === "note") { state.caseUI = { expand: ui.expand === "note" ? null : "note" }; navigate("details", runId); }
     else if (a === "note_go") {
       const v = (($("#note-text") || {}).value || "").trim();
-      if (!v) { caseMsg("Write a note first."); return; }
-      run({ action: "add_note", note: v });
+      if (!v) { toast("Write a note first.", "error"); return; }
+      run({ action: "add_note", note: v }, "Note added");
     }
   }));
   $$("[data-cgoto]", host).forEach((b) => b.addEventListener("click", () => {
@@ -1676,32 +1781,29 @@ function paintChallanTab(host, runId, d, fu, stage) {
           <button class="btn btn-outline btn-sm" id="ch-view">View Challan (PDF)</button>
           ${!ch.paid_at && stage === "challan" ? `<button class="btn btn-gradient btn-sm" id="ch-paid">Mark Paid</button>
           <button class="btn btn-outline btn-sm" id="ch-legal">Escalate to Legal</button>` : ""}
-        </div>
-        <div class="muted" id="case-msg" style="margin-top:8px;"></div>`
+        </div>`
       : ready ? `
         <div class="inline-form"><input id="ch-amt2" type="number" min="1" step="1" placeholder="Amount in ₹">
-          <button class="btn btn-gradient btn-sm" id="ch-gen">Generate Challan</button></div>
-        <div class="muted" id="case-msg" style="margin-top:8px;"></div>`
+          <button class="btn btn-gradient btn-sm" id="ch-gen">Generate Challan</button></div>`
       : `<div class="empty">No challan on this case yet.</div>`}
     </div>`;
-  const msg = (t) => { const m = $("#case-msg", host); if (m) m.textContent = t || ""; };
-  const go = async (body) => {
-    msg("Saving…");
-    try { await caseAct(runId, body); state.detTab = "challan"; navigate("details", runId); }
-    catch (e) { msg(e.message); }
+  const go = async (body, okMsg) => {
+    const t = toast("Saving…", "info", 6000);
+    try { await caseAct(runId, body); if (t) t(); if (okMsg) toast(okMsg, "success"); state.detTab = "challan"; navigate("details", runId); }
+    catch (e) { if (t) t(); toast(e.message, "error"); }
   };
   const v = $("#ch-view", host);
   if (v) v.addEventListener("click", () => { state.docKind = "challan"; navigate("doc", runId); });
   const g = $("#ch-gen", host);
   if (g) g.addEventListener("click", () => {
     const amt = ($("#ch-amt2", host) || {}).value || "";
-    if (!amt || +amt <= 0) { msg("Enter a challan amount greater than zero."); return; }
-    go({ action: "generate_challan", amount: +amt });
+    if (!amt || +amt <= 0) { toast("Enter a challan amount greater than zero.", "error"); return; }
+    go({ action: "generate_challan", amount: +amt }, "Challan generated");
   });
   const p = $("#ch-paid", host);
-  if (p) p.addEventListener("click", () => go({ action: "mark_challan_paid" }));
+  if (p) p.addEventListener("click", () => go({ action: "mark_challan_paid" }, "Challan marked paid — case closed"));
   const l = $("#ch-legal", host);
-  if (l) l.addEventListener("click", () => go({ action: "escalate_legal" }));
+  if (l) l.addEventListener("click", () => go({ action: "escalate_legal" }, "Escalated to legal — notice generated"));
 }
 
 function paintLegalTab(host, runId, d, fu, stage) {
@@ -1717,27 +1819,24 @@ function paintLegalTab(host, runId, d, fu, stage) {
         <div class="row-actions">
           <button class="btn btn-outline btn-sm" id="lg-view">View Legal Notice (PDF)</button>
           ${stage === "legal" ? `<button class="btn btn-gradient btn-sm" id="lg-resolve">Mark as Resolved</button>` : ""}
-        </div>
-        <div class="muted" id="case-msg" style="margin-top:8px;"></div>`
+        </div>`
       : canEsc ? `
-        <div class="row-actions"><button class="btn btn-gradient btn-sm" id="lg-go">Generate Legal Notice & Escalate</button></div>
-        <div class="muted" id="case-msg" style="margin-top:8px;"></div>`
+        <div class="row-actions"><button class="btn btn-gradient btn-sm" id="lg-go">Generate Legal Notice & Escalate</button></div>`
       : `<div class="empty">No legal notice on this case yet.</div>`}
     </div>`;
-  const msg = (t) => { const m = $("#case-msg", host); if (m) m.textContent = t || ""; };
   const v = $("#lg-view", host);
   if (v) v.addEventListener("click", () => { state.docKind = "legal"; navigate("doc", runId); });
   const g = $("#lg-go", host);
   if (g) g.addEventListener("click", async () => {
-    msg("Saving…");
-    try { await caseAct(runId, { action: "escalate_legal" }); state.detTab = "legal"; navigate("details", runId); }
-    catch (e) { msg(e.message); }
+    const t = toast("Saving…", "info", 6000);
+    try { await caseAct(runId, { action: "escalate_legal" }); if (t) t(); toast("Escalated to legal — notice generated", "success"); state.detTab = "legal"; navigate("details", runId); }
+    catch (e) { if (t) t(); toast(e.message, "error"); }
   });
   const rs = $("#lg-resolve", host);
   if (rs) rs.addEventListener("click", async () => {
-    msg("Saving…");
-    try { await caseAct(runId, { action: "resolve_case" }); navigate("details", runId); }
-    catch (e) { msg(e.message); }
+    const t = toast("Saving…", "info", 6000);
+    try { await caseAct(runId, { action: "resolve_case" }); if (t) t(); toast("Case resolved", "success"); navigate("details", runId); }
+    catch (e) { if (t) t(); toast(e.message, "error"); }
   });
 }
 
@@ -1870,8 +1969,11 @@ async function vReport(el, runId) {
   const comp = r.compliance || {};
   const checks = comp.checks || [];
   const fields = comp.fields || {};
+  const images = r.images || [];
   const fu = d.follow_up || { status: "NONE" };
   const verified = Object.entries(fields).filter(([, f]) => f && f.officer_verified);
+  const failChecks = checks.filter((c) => c.status === "FAIL" || c.status === "REVIEW");
+  const conflicts = comp.conflicts || [];
   el.innerHTML = `
     <button class="back-link no-print" id="rep-back">${I("arrowLeft", 14)} Back to details</button>
     <div class="card print-report">
@@ -1891,16 +1993,31 @@ async function vReport(el, runId) {
       </table>
       <h2>Findings</h2>
       <table class="data">
-        <thead><tr><th>Declaration</th><th>Status</th><th>AI value</th><th>Officer value</th></tr></thead>
+        <thead><tr><th>Declaration</th><th>Rule</th><th>Status</th><th>AI value</th><th>Officer value</th></tr></thead>
         <tbody>
           ${checks.map((c) => {
             const f = c.field || {};
-            return `<tr><td><b>${esc(c.label)}</b></td><td>${esc(c.status)}</td>
+            return `<tr><td><b>${esc(c.label)}</b></td><td class="rule-ref-cell">${esc(ruleRefOf(c.id) || "—")}</td><td>${esc(c.status)}</td>
               <td>${esc(f.ai_value ?? f.value ?? "—")}</td>
               <td>${f.officer_verified ? esc(f.officer_value ?? "—") : `<span class="muted">—</span>`}</td></tr>`;
-          }).join("") || `<tr><td colspan="4"><div class="empty">No checks recorded.</div></td></tr>`}
+          }).join("") || `<tr><td colspan="5"><div class="empty">No checks recorded.</div></td></tr>`}
         </tbody>
       </table>
+      ${(failChecks.length || conflicts.length) ? `
+        <h2>Violations — Legal Basis</h2>
+        <ol class="pr-vio">
+          ${failChecks.map((c) => `<li><b>${esc(c.label)}</b> <span class="vio-rule">${esc(ruleRefOf(c.id) ? `(${ruleRefOf(c.id)})` : "")}</span> — ${esc(c.reason || "Declaration non-compliant.")}</li>`).join("")}
+          ${conflicts.map((cf) => `<li><b>MRP consistency</b> <span class="vio-rule">(Rule 6(1)(e))</span> — ${esc(cf.message || "Conflicting MRP values")} (${(cf.values || []).map((v) => "₹" + v).join(", ")})</li>`).join("")}
+        </ol>` : ""}
+      ${images.length ? `
+        <h2>Visual Evidence (OCR-annotated labels)</h2>
+        <p class="sub">Highlighted regions correspond to the declarations above.</p>
+        <div class="pr-evidence">
+          ${images.slice(0, 3).map((im, i) => `<figure class="pr-fig">
+            <img src="${esc(im.annotated_url || im.original_url || "")}" alt="Evidence image ${i + 1}">
+            <figcaption>${esc(im.filename || `Image ${i + 1}`)}${im.quality && im.quality.decision ? ` · ${esc(im.quality.decision)}` : ""}</figcaption>
+          </figure>`).join("")}
+        </div>` : ""}
       ${verified.length ? `<p class="sub">Officer-confirmed values are final for enforcement review; AI values preserved for audit.</p>` : ""}
       ${(r.disclaimer || r.legal_notice) ? `<p class="muted pr-disc">${esc(r.disclaimer || "")} ${esc(r.legal_notice || "")}</p>` : ""}
       <div class="row-actions no-print">
@@ -1936,13 +2053,17 @@ async function vProducts(el) {
         <div class="cdrop" id="prod-sort"></div>
       </div>
       <div class="grow" style="overflow-x:auto;"><table class="data prod-table">
-        <thead><tr><th>S.No</th><th>Product</th><th>Brand</th><th>Category</th><th>Scans</th><th>Violations</th><th>Violation Rate</th><th>Last Scanned</th><th>Status</th><th>Actions</th></tr></thead>
+        <thead><tr><th>S.No</th><th>Product</th><th>Brand</th><th>Category</th><th>Scans</th><th>Violations</th><th>Violation Rate</th><th>Last Scanned</th><th>Status</th><th>History</th></tr></thead>
         <tbody id="prod-tbody"></tbody>
       </table></div>
       <div class="pager" id="prod-pages"></div>
     </div>`;
   state.prodPer = fitPer(el.querySelector("table.prod-table"), 62, 170);
   paintProducts(el, scans);
+  requestAnimationFrame(() => {
+    const better = refinePer(el, 62);
+    if (better && better !== state.prodPer) { state.prodPer = better; paintProducts(el, scans); }
+  });
 }
 
 /* ================= rules reference (PCR 2011) ================= */
@@ -2435,8 +2556,10 @@ function paintTeam(el) {
     } catch (e) { /* keep list on failure */ }
   }));
   $$("[data-remove]", el).forEach((b) => b.addEventListener("click", async () => {
-    if (!confirm(`Remove ${b.dataset.remove}? Their past scans stay on record.`)) return;
+    const ok = await confirmToast(`Remove ${b.dataset.remove}? Their past scans stay on record.`, { title: "Remove officer", okLabel: "Remove", danger: true });
+    if (!ok) return;
     await api(`/api/dashboard/officers/${encodeURIComponent(b.dataset.remove)}`, { method: "DELETE" });
+    toast("Officer removed", "success");
     const fresh = await api("/api/dashboard/officers");
     state._teamCache = (fresh.officers || []).map(normalizeOfficer);
     paintTeam(el);
@@ -2621,6 +2744,8 @@ async function boot() {
   state.sup = { id: me.id, name: me.name };
   $("#sup-app").classList.remove("hidden");
   $("#sup-who").textContent = `${me.name} · ${me.id}`;
+  const ava = $("#sup-avatar");
+  if (ava) ava.textContent = (me.name || "S").trim().charAt(0).toUpperCase();
   $$("#side-nav button").forEach((b) => b.addEventListener("click", () => {
     state.selectedRun = null;
     navigate(b.dataset.view);

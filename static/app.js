@@ -120,6 +120,12 @@ const ICONS = {
 
 const SIDES = ["front", "back", "left", "right", "top", "bottom"];
 const SIDE_LABELS = { front: "Front", back: "Back", left: "Left", right: "Right", top: "Top", bottom: "Bottom" };
+const RULE_REFS = {
+  manufacturer: "Rule 6(1)(a)", address: "Rule 6(1)(a) · Rule 10", product_name: "Rule 6(1)(b)",
+  net_quantity: "Rule 6(1)(c) · Rules 11-13", mrp: "Rule 6(1)(e)", date: "Rule 6(1)(d)",
+  consumer_care: "Rule 6(2)", readability: "Rule 7 · Rule 9", "photo-quality": "Rule 7",
+};
+function ruleRefOf(id) { return RULE_REFS[id] || ""; }
 const MINI_RING_C = 2 * Math.PI * 26;
 
 const FIND_ICON_SVGS = {
@@ -173,6 +179,9 @@ function retakeFlow(side) {
    ============================================================ */
 const TABBAR_SCREENS = new Set(["home", "history", "reports", "profile"]);
 
+let _navStack = [];
+let _analyzingBusy = false;
+
 async function navigateToTab(screen) {
   if (screen === "home") await renderHome();
   if (screen === "history") await renderHistory(_historyFilter || "all");
@@ -182,7 +191,7 @@ async function navigateToTab(screen) {
   showScreen(screen);
 }
 
-function showScreen(name) {
+function showScreen(name, opts = {}) {
   $$(".screen").forEach((el) => el.classList.remove("active"));
   const el = $("#screen-" + name);
   if (el) el.classList.add("active");
@@ -198,6 +207,56 @@ function showScreen(name) {
   $("#app-body").scrollTop = 0;
   if (el) el.scrollTop = 0;
   if (name === "result") requestAnimationFrame(moveTabSlider);
+
+  if (opts.fromBack) return;
+  const top = _navStack[_navStack.length - 1];
+  if (top === name) return;
+  if (name === "analyzing") return; // transient — never an in-app back target
+  if (name === "result" && top === "capture") {
+    // capture→analyzing→result reads as one flow: back from the result skips capture
+    _navStack[_navStack.length - 1] = "result";
+    if (_navStack.length > 1 && _navStack[_navStack.length - 2] === "result") _navStack.splice(_navStack.length - 2, 1);
+    try { history.replaceState({ screen: "result" }, "", location.href); } catch (e) { /* ignore */ }
+    return;
+  }
+  _navStack.push(name);
+  try { history.pushState({ screen: name }, "", location.href); } catch (e) { /* ignore */ }
+}
+
+function goBack() {
+  if (_analyzingBusy) { toast("Analyzing — please wait for the result"); return; }
+  if (_navStack.length > 1) history.back();
+  else navigateToTab("home");
+}
+
+async function repaintOnBack(name) {
+  try {
+    if (name === "home") await renderHome();
+    if (name === "history") await renderHistory(_historyFilter || "all");
+    if (name === "reports") await renderReports();
+    if (name === "profile") renderProfile();
+    if (name === "followup" && _fuCaseRunId) renderFollowupCase();
+  } catch (e) { /* keep current view */ }
+}
+
+function wireNavigationHistory() {
+  window.addEventListener("popstate", (e) => {
+    if (!state.officer) return; // no active session — let the browser leave normally
+    if (_analyzingBusy) { history.forward(); return; } // not escapable mid-request
+    const s = e.state && e.state.screen;
+    const idx = s ? _navStack.lastIndexOf(s) : -1;
+    if (idx !== _navStack.length - 1) {
+      if (idx >= 0) _navStack.length = idx + 1;
+      else if (_navStack.length > 1) _navStack.pop();
+    }
+    const target = _navStack[_navStack.length - 1] || "home";
+    if (_navStack.length <= 1 || !s || s === "analyzing") {
+      // back pressed at a root tab (or past our entries, e.g. toward /login) — re-trap the session
+      try { history.pushState({ screen: target }, "", location.href); } catch (err) { /* ignore */ }
+    }
+    showScreen(target, { fromBack: true });
+    repaintOnBack(target);
+  });
 }
 
 let toastTimer = null;
@@ -205,9 +264,37 @@ function toast(message, position) {
   const el = $("#toast");
   $("#toast-text").textContent = message;
   el.classList.toggle("top", position === "top");
+  const bar = el.querySelector(".t-bar i");
+  if (bar) { bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = ""; }
   el.classList.add("show");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+}
+
+function confirmSheet(message, opts = {}) {
+  const { title = "Are you sure?", okLabel = "Confirm", cancelLabel = "Cancel", danger = false } = opts;
+  return new Promise((resolve) => {
+    const prev = $("#confirm-sheet");
+    if (prev) prev.remove();
+    const host = document.createElement("div");
+    host.id = "confirm-sheet";
+    host.className = "confirm-sheet" + (danger ? " danger" : "");
+    host.innerHTML = `
+      <div class="cs-back"></div>
+      <div class="cs-card">
+        <div class="cs-handle"></div>
+        <div class="cs-title">${esc(title)}</div>
+        <div class="cs-msg">${esc(message)}</div>
+        <button class="btn btn-primary cs-ok">${esc(okLabel)}</button>
+        <button class="btn btn-ghost cs-cancel">${esc(cancelLabel)}</button>
+      </div>`;
+    $("#device").appendChild(host);
+    requestAnimationFrame(() => host.classList.add("open"));
+    const close = (v) => { host.classList.remove("open"); setTimeout(() => host.remove(), 260); resolve(v); };
+    host.querySelector(".cs-ok").addEventListener("click", () => close(true));
+    host.querySelector(".cs-cancel").addEventListener("click", () => close(false));
+    host.querySelector(".cs-back").addEventListener("click", () => close(false));
+  });
 }
 
 /* ============================================================
@@ -317,17 +404,20 @@ async function enterApp() {
   renderProfile();
   await syncHistoryFromServer();
   await renderHome();
+  try { history.replaceState({ screen: "home" }, "", location.href); } catch (e) { /* ignore */ }
   showScreen("home");
   hideBootLoader();
   tryGeolocate();
   // Keep officer view live: resync when tab regains focus or visibility
   window.addEventListener("focus", async () => {
     await syncHistoryFromServer();
+    _fuSig = fuSig(state.followups);
     const active = document.querySelector(".screen.active");
     if (!active) return;
     if (active.id === "screen-home") await renderHome();
     if (active.id === "screen-history") await renderHistory(_historyFilter || "all");
     if (active.id === "screen-reports") await renderReports();
+    if (active.id === "screen-followup" && _fuCaseRunId && !_fuOutcomeAnimating) renderFollowupCase();
   });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) pollOfficerFollowups();
@@ -427,6 +517,7 @@ async function reverseGeocodeCity(lat, lng) {
    ============================================================ */
 function wireStaticEvents() {
   // Auth is handled by the landing page (/); this app boots from its session.
+  wireNavigationHistory();
 
   // Tab bar
   $$(".tab-item[data-nav]").forEach((btn) => {
@@ -445,10 +536,7 @@ function wireStaticEvents() {
   $("#qa-reports").addEventListener("click", async () => { await renderReports(); showScreen("reports"); });
 
   // Capture
-  $("#capture-back").addEventListener("click", () => {
-    if (state.resultOrigin === "followup" && _fuCaseRunId) { openFollowupCase(_fuCaseRunId, _fuCaseReturnTo); return; }
-    navigateToTab(state.resultOrigin === "history" ? "history" : "home");
-  });
+  $("#capture-back").addEventListener("click", () => goBack());
   $("#btn-upload-photos").addEventListener("click", () => $("#bulk-input").click());
   $("#btn-live-capture").addEventListener("click", () => $("#camera-input").click());
   $("#bulk-input").addEventListener("change", async (e) => {
@@ -461,12 +549,19 @@ function wireStaticEvents() {
   });
   $("#btn-proceed-analysis").addEventListener("click", onProceedToAnalysis);
 
+  // Per-screen refresh (in-place, no navigation)
+  ["#home-refresh", "#history-refresh", "#reports-refresh", "#profile-refresh"].forEach((sel) => {
+    const btn = $(sel);
+    if (!btn) return;
+    btn.innerHTML = ICONS.refresh;
+    btn.addEventListener("click", () => refreshCurrentScreen(btn));
+  });
+
   // Result
-  $("#result-back").addEventListener("click", () => navigateToTab(state.resultOrigin));
+  $("#result-back").addEventListener("click", () => goBack());
   $("#followup-back").addEventListener("click", () => {
     _fuCaseRunId = null;
-    if (_fuCaseReturnTo === "result" && state.currentRun) { showScreen("result"); return; }
-    navigateToTab(_fuCaseReturnTo === "history" ? "history" : "home");
+    goBack();
   });
   $$(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => activateResultTab(btn.dataset.tab));
@@ -508,7 +603,7 @@ function wireStaticEvents() {
   });
 
   // Report
-  $("#report-back").addEventListener("click", () => showScreen("result"));
+  $("#report-back").addEventListener("click", () => goBack());
   $("#report-share").addEventListener("click", downloadPdf);
   $("#btn-download-pdf").addEventListener("click", downloadPdf);
   $("#btn-submit-supervisor").addEventListener("click", submitToSupervisor);
@@ -521,13 +616,24 @@ function wireStaticEvents() {
       await renderHistory(chip.dataset.filter);
     });
   });
+
+  // Revisit tracker filters
+  $$("#revisit-filters .filter-chip").forEach((chip) => {
+    chip.addEventListener("click", async () => {
+      $$("#revisit-filters .filter-chip").forEach((c) => c.classList.remove("active"));
+      chip.classList.add("active");
+      await renderReports(chip.dataset.filter);
+    });
+  });
   $("#history-clear").addEventListener("click", async () => {
     if (!state.history.length) return;
-    if (confirm("Clear your scan history view on this device? (Server records remain for supervisor)")) {
+    const ok = await confirmSheet("Server records remain for your supervisor. This only clears the list on this device.", { title: "Clear history?", okLabel: "Clear", danger: true });
+    if (ok) {
       try { localStorage.removeItem(historyKey()); } catch (e) {}
       state.history = [];
       await renderHistory();
       await renderHome();
+      toast("History cleared on this device");
     }
   });
 
@@ -555,8 +661,8 @@ function wireStaticEvents() {
   $("#profile-help").addEventListener("click", () => {
     toast("For support, contact your district Legal Metrology office.");
   });
-  $("#profile-logout").addEventListener("click", () => {
-    if (confirm("Log out of CompliScan?")) logout();
+  $("#profile-logout").addEventListener("click", async () => {
+    if (await confirmSheet("You will need to sign in again to continue.", { title: "Log out?", okLabel: "Log out", danger: true })) logout();
   });
 }
 
@@ -730,10 +836,11 @@ function findFuCase(runId) {
 
 let _fuSig = "";
 let _historyFilter = "all";
+let _revisitFilter = "all";
 function fuSig(list) {
   return (list || []).map((x) => {
     const fu = x.followUp || {};
-    return `${x.runId}:${String(fu.stage || "")}:${String(fu.status || "")}:${fu.awaiting_challan ? "A" : ""}`;
+    return `${x.runId}:${String(fu.stage || "")}:${String(fu.status || "")}:${fu.awaiting_challan ? "A" : ""}:${fu.resolved_at || ""}`;
   }).sort().join("|");
 }
 
@@ -744,8 +851,26 @@ async function refreshFollowupUI() {
   try {
     if (active.id === "screen-home") await renderHome();
     if (active.id === "screen-history") await renderHistory(_historyFilter || "all");
-    if (active.id === "screen-followup" && _fuCaseRunId) renderFollowupCase();
+    if (active.id === "screen-reports") await renderReports();
+    if (active.id === "screen-followup" && _fuCaseRunId && !_fuOutcomeAnimating) renderFollowupCase();
   } catch (e) { /* keep current view */ }
+}
+
+async function refreshCurrentScreen(btn) {
+  const active = document.querySelector(".screen.active");
+  if (!active || !btn || btn.classList.contains("spinning")) return;
+  btn.classList.add("spinning");
+  try {
+    await syncHistoryFromServer();
+    _fuSig = fuSig(state.followups);
+    if (active.id === "screen-home") await renderHome();
+    if (active.id === "screen-history") await renderHistory(_historyFilter || "all");
+    if (active.id === "screen-reports") await renderReports();
+    if (active.id === "screen-profile") renderProfile();
+    toast("Refreshed");
+  } finally {
+    setTimeout(() => btn.classList.remove("spinning"), 350);
+  }
 }
 
 async function pollOfficerFollowups() {
@@ -763,11 +888,18 @@ async function pollOfficerFollowups() {
     const known = new Map((state.followups || []).map((x) => [x.runId, fuSig([x])]));
     const fresh = list.filter((x) => !known.has(x.runId));
     const moved = list.filter((x) => known.has(x.runId) && known.get(x.runId) !== fuSig([x]));
+    const wasViewed = _fuCaseRunId && known.has(_fuCaseRunId) && !list.some((x) => x.runId === _fuCaseRunId);
     state.followups = list;
     _fuSig = sig;
     await refreshFollowupUI();
     fresh.forEach((f) => toast(`New follow-up assigned: ${f.product || "case"}`));
     moved.forEach((m) => toast(`${m.product || "Case"}: ${fuStageLabel(m.followUp || m.follow_up || {}) || "updated"}`));
+    if (wasViewed) {
+      // The case the officer was viewing dropped out of the open queue — most likely supervisor resolved it.
+      await syncHistoryFromServer();
+      await refreshFollowupUI();
+      toast("Case resolved by supervisor");
+    }
   } catch (e) { /* best-effort; focus-resync is the backstop */ }
 }
 
@@ -864,10 +996,21 @@ async function addFollowupNote(runId, text) {
 let _fuCaseRunId = null;
 let _fuCaseReturnTo = "home";
 let _fuNoteSubmitted = false;
+let _fuOutcomeAnimating = false;
+
+function officerActed(fu) {
+  const me = state.officer ? String(state.officer.id) : null;
+  const evs = (fu && fu.history) || [];
+  if (me && evs.some((e) => e.action === "record_outcome" && String(e.by || "") === me)) return true;
+  if (String((fu || {}).status || "NONE").toUpperCase() === "RESOLVED") return true;
+  const stage = fuStageOf(fu);
+  return stage === "challan" || stage === "legal";
+}
 
 async function openFollowupCase(runId, origin) {
   const h = findFuCase(runId);
   if (!h) { toast("Case not found"); return; }
+  _fuOutcomeAnimating = false;
   _fuCaseRunId = runId;
   _fuCaseReturnTo = origin || "home";
   await syncHistoryFromServer();
@@ -894,6 +1037,8 @@ function renderFollowupCase() {
   const ownScan = state.history.some((x) => x.runId === h.runId);
   const events = fuTimelineEvents(fu);
   const outcomeEnabled = stage === "notice" || stage === "verification";
+  const acted = officerActed(fu);
+  const showActions = _fuOutcomeAnimating || !acted;
 
   body.innerHTML = `
     <div class="card fu-case-head">
@@ -927,19 +1072,22 @@ function renderFollowupCase() {
     </div>
     ${fu.awaiting_challan ? `<div class="coverage-note warn">${ICONS.flag}<span><b>Challan ready.</b> The re-inspection found the product still non-compliant — your supervisor can now raise the challan.</span></div>` : ""}
 
-    <div class="section-title">Actions</div>
-    <div class="card fu-actions">
-      <button class="btn btn-outline" id="fu-case-revisit">${ICONS.camera}<span>Start re-visit</span></button>
-      ${ownScan ? `<button class="btn btn-ghost" id="fu-case-report">${ICONS.arrowRight}<span>Open original report</span></button>` : ""}
-      ${open && outcomeEnabled ? `
-        <div class="fu-outcome-row">
-          <button class="btn btn-primary btn-sm" id="fu-outcome-ok">${ICONS.check}<span>Compliant</span></button>
-          <button class="btn btn-danger-outline btn-sm" id="fu-outcome-bad">${ICONS.cross}<span>Still non-compliant</span></button>
-        </div>
-        <div class="lr-sub" style="text-align:center;margin-top:2px;">Record the outcome after you have completed the re-visit scan.</div>
-      ` : ""}
-      ${open && !outcomeEnabled ? `<div class="lr-sub" style="text-align:center;">Outcome recording is available once your supervisor issues a notice.</div>` : ""}
-    </div>
+    ${showActions ? `
+    <div id="fu-actions-wrap">
+      <div class="section-title">Actions</div>
+      <div class="card fu-actions">
+        <button class="btn btn-outline" id="fu-case-revisit">${ICONS.camera}<span>Start re-visit</span></button>
+        ${ownScan ? `<button class="btn btn-ghost" id="fu-case-report">${ICONS.arrowRight}<span>Open original report</span></button>` : ""}
+        ${open && outcomeEnabled ? `
+          <div class="fu-outcome-row">
+            <button class="btn btn-primary btn-sm" id="fu-outcome-ok">${ICONS.check}<span>Compliant</span></button>
+            <button class="btn btn-danger-outline btn-sm" id="fu-outcome-bad">${ICONS.cross}<span>Still non-compliant</span></button>
+          </div>
+          <div class="lr-sub" style="text-align:center;margin-top:2px;">Record the outcome after you have completed the re-visit scan.</div>
+        ` : ""}
+        ${open && !outcomeEnabled ? `<div class="lr-sub" style="text-align:center;">Outcome recording is available once your supervisor issues a notice.</div>` : ""}
+      </div>
+    </div>` : ""}
 
     <div class="section-title">Add note</div>
     <div class="card fu-note-card">
@@ -986,12 +1134,29 @@ function renderFollowupCase() {
 
 async function confirmOutcome(h, result, btn) {
   const label = result === "compliant" ? "compliant" : "still non-compliant";
-  if (!confirm(`Mark this re-inspection as ${label}?`)) return;
+  const go = await confirmSheet(`The supervisor will be notified immediately.`, { title: `Mark as ${label}?`, okLabel: "Mark", danger: result !== "compliant" });
+  if (!go) return;
   const other = result === "compliant" ? $("#fu-outcome-bad") : $("#fu-outcome-ok");
   btn.disabled = true;
   if (other) other.disabled = true;
+  _fuOutcomeAnimating = true;
   const ok = await recordFollowupOutcome(h.runId, result);
-  if (!ok) { btn.disabled = false; if (other) other.disabled = false; }
+  if (!ok) { _fuOutcomeAnimating = false; btn.disabled = false; if (other) other.disabled = false; return; }
+  const wrap = $("#fu-actions-wrap");
+  if (wrap) {
+    wrap.style.maxHeight = wrap.scrollHeight + "px";
+    requestAnimationFrame(() => {
+      wrap.classList.add("fu-collapse");
+      wrap.style.maxHeight = "0px";
+    });
+    setTimeout(() => {
+      _fuOutcomeAnimating = false;
+      if (_fuCaseRunId === h.runId && $("#screen-followup").classList.contains("active")) renderFollowupCase();
+    }, 400);
+  } else {
+    _fuOutcomeAnimating = false;
+    if (_fuCaseRunId) renderFollowupCase();
+  }
 }
 
 /* ============================================================
@@ -1093,6 +1258,7 @@ function setRingProgress(pct) {
 
 async function runAnalysis(shots) {
   state.resultOrigin = state.resultOrigin || "home";
+  _analyzingBusy = true;
   showScreen("analyzing");
   renderAnalysisSteps();
   setRingProgress(0);
@@ -1124,6 +1290,7 @@ async function runAnalysis(shots) {
     const response = await authFetch("/api/scan", { method: "POST", body: formData });
     const data = await response.json();
     clearInterval(stepTimer);
+    _analyzingBusy = false;
     if (!response.ok || data.error) {
       const detail = (data.warnings && data.warnings[0]) || data.error || "Scan failed";
       throw new Error(detail);
@@ -1134,11 +1301,13 @@ async function runAnalysis(shots) {
       setRingProgress(Math.round(((i + 1) / ANALYSIS_STEPS.length) * 100));
       await sleep(140);
     }
+    _analyzingBusy = false;
     setRingProgress(100);
     await sleep(280);
     handleScanSuccess(data, shots);
   } catch (err) {
     clearInterval(stepTimer);
+    _analyzingBusy = false;
     toast(err.message || "Scan failed — please try again.");
     showScreen("capture");
   }
@@ -1453,7 +1622,8 @@ function renderFindings(c) {
   el.innerHTML = "";
 
   const fails = (c.checks || []).filter((r) => r.status === "FAIL");
-  const conflicts = (c.conflicts || []).map((conf) => ({
+  const mrpVerified = !!(c.fields && c.fields.mrp && c.fields.mrp.officer_verified);
+  const conflicts = mrpVerified ? [] : (c.conflicts || []).map((conf) => ({
     id: "conflict",
     label: "MRP consistency",
     status: "FAIL",
@@ -1501,6 +1671,7 @@ function updateAssistProgress() {
 function buildFindGroup(tone, title, count, sub, items) {
   const group = document.createElement("div");
   group.className = "find-group";
+  group.dataset.tone = tone;
   const icon = tone === "bad" ? ICONS.cross : tone === "warn" ? ICONS.warn : ICONS.check;
   group.innerHTML = `
     <div class="find-group-head">
@@ -1525,6 +1696,7 @@ function buildFindCard(row) {
 
   const card = document.createElement("div");
   card.className = "find-card";
+  card.dataset.findId = row.id;
   const hasValue = f.detected && f.value != null;
   const shortVal = !hasValue ? "Not detected" : (row.id === "mrp" ? "₹" + f.value : String(f.value));
   card.innerHTML = `
@@ -1567,7 +1739,13 @@ function buildFindCard(row) {
       detail.classList.add("open");
     }
     const vbtn = card.querySelector(".verify-btn");
-    if (vbtn && !checked) vbtn.addEventListener("click", () => confirmFinding(row, card));
+    const vinput = card.querySelector(".verify-input");
+    if (vbtn) {
+      vbtn.addEventListener("click", () => {
+        if (!vbtn.disabled) confirmFinding(row, card);
+      });
+      if (vinput && checked) wireReverify(card, f);
+    }
   }
   return card;
 }
@@ -1580,10 +1758,11 @@ async function confirmFinding(row, card) {
   const input = card.querySelector(".verify-input");
   const typed = input ? input.value.trim().replace(/^(₹|Rs\.?\s*)/i, "") : "";
   const f = row.field || {};
-  const aiVal = f.value != null ? String(f.value) : "";
+  const aiVal = f.ai_value != null ? String(f.ai_value) : (f.value != null ? String(f.value) : "");
   const vbtn = card.querySelector(".verify-btn");
   const vstate = card.querySelector(".verify-state");
   if (vbtn) { vbtn.disabled = true; vbtn.textContent = "…"; }
+  if (input) input._reverifyWired = false;
   // Update the local run first so summary / report / PDF all use the
   // officer-confirmed value and the rest of the flow is unchanged.
   if (f.ai_value == null) f.ai_value = f.value != null ? f.value : null;
@@ -1594,6 +1773,19 @@ async function confirmFinding(row, card) {
     f.value = typed;
     f.detected = true;
     if (input) input.value = typed;
+  }
+  const c = state.currentRun && state.currentRun.compliance;
+  if (row.id === "conflict" && c && c.fields && c.fields.mrp) {
+    const mf = c.fields.mrp;
+    if (mf.ai_value == null) mf.ai_value = mf.value != null ? mf.value : null;
+    mf.officer_verified = true;
+    mf.officer_id = f.officer_id;
+    mf.officer_value = f.officer_value;
+  }
+  // A verified check settles into the "Verified" group.
+  if (c && c.checks) {
+    const chk = c.checks.find((r) => r === row || r.id === row.id);
+    if (chk && chk.status !== "PASS") chk.status = "PASS";
   }
   updateAssistProgress();
   if (runId) {
@@ -1611,9 +1803,84 @@ async function confirmFinding(row, card) {
   if (vbtn) { vbtn.innerHTML = ICONS.check; vbtn.classList.add("done"); }
   const headVal = card.querySelector(".find-val");
   if (headVal) headVal.innerHTML = `${esc(row.id === "mrp" && f.value != null ? "₹" + f.value : (f.value != null ? String(f.value) : "Not detected"))} <span class="verify-tag">${ICONS.check} checked</span>`;
-  if (vstate) vstate.innerHTML = `${ICONS.check} Officer-checked${typed && typed !== aiVal ? ` — corrected to “${esc(typed)}”` : ""}`;
+  if (vstate) vstate.innerHTML = `${ICONS.check} Officer-checked`;
+  if (input && !input._reverifyWired) { wireReverify(card, f); input._reverifyWired = true; }
   updateAssistProgress();
+  relocateVerifiedCard(card);
   toast("Value confirmed");
+}
+
+function wireReverify(card, f) {
+  const vbtn = card.querySelector(".verify-btn");
+  const vinput = card.querySelector(".verify-input");
+  const vstate = card.querySelector(".verify-state");
+  if (!vbtn || !vinput) return;
+  vinput.addEventListener("input", () => {
+    const typed = vinput.value.trim().replace(/^(₹|Rs\.?\s*)/i, "");
+    const verified = String(f.officer_value ?? "").trim();
+    if (typed !== verified) {
+      vbtn.disabled = false;
+      vbtn.classList.remove("done");
+      if (vstate) vstate.innerHTML = "";
+    } else {
+      vbtn.disabled = true;
+      vbtn.classList.add("done");
+      if (vstate) vstate.innerHTML = `${ICONS.check} Officer-checked`;
+    }
+  });
+}
+
+function relocateVerifiedCard(card) {
+  const list = $("#findings-list");
+  if (!list) return;
+  if (!card.closest("#findings-list")) { renderFindings(state.currentRun.compliance); return; }
+  const group = card.parentElement;
+  let okGroup = $$(".find-group", list).find((g) => g.dataset.tone === "ok");
+  if (okGroup && okGroup.contains(card)) {
+    refreshFindGroup(okGroup);
+    refreshFindGroup(group);
+    return;
+  }
+  card.classList.add("verifying-out");
+  const detail = card.querySelector(".find-detail");
+  const rowBtn = card.querySelector(".find-row");
+  if (detail) detail.classList.remove("open");
+  if (rowBtn) rowBtn.classList.remove("open");
+  card.style.maxHeight = card.scrollHeight + "px";
+  requestAnimationFrame(() => {
+    card.style.maxHeight = "0px";
+    card.style.opacity = "0";
+    card.style.marginBottom = "0px";
+  });
+  setTimeout(() => {
+    card.classList.remove("verifying-out");
+    card.style.cssText = "";
+    if (!okGroup) {
+      okGroup = buildFindGroup("ok", "Verified", 0, "", []);
+      list.appendChild(okGroup);
+    }
+    okGroup.appendChild(card);
+    const ic = card.querySelector(".find-ic");
+    if (ic) { ic.classList.remove("bad", "warn"); ic.classList.add("ok"); }
+    const chip = card.querySelector(".find-chip");
+    if (chip) { chip.classList.remove("bad", "warn"); chip.classList.add("ok"); chip.textContent = "Verified"; }
+    card.classList.add("just-verified");
+    setTimeout(() => card.classList.remove("just-verified"), 1200);
+    refreshFindGroup(okGroup);
+    refreshFindGroup(group);
+  }, 320);
+}
+
+function refreshFindGroup(group) {
+  if (!group) return;
+  const n = group.querySelectorAll(".find-card").length;
+  const h3 = group.querySelector(".find-group-head h3");
+  if (h3) {
+    const title = h3.textContent.replace(/\(\d+\)\s*$/, "").trim();
+    h3.textContent = `${title} (${n})`;
+  }
+  if (group.dataset.tone !== "ok" && n === 0) group.classList.add("find-group-empty");
+  else group.classList.remove("find-group-empty");
 }
 
 /* ---------------- Evidence ---------------- */
@@ -1899,10 +2166,11 @@ async function downloadPdf() {
   doc.setFontSize(10);
   c.checks.forEach((row) => {
     if (y > 760) { doc.addPage(); y = 56; }
+    const ref = ruleRefOf(row.id);
     doc.setFont("helvetica", "bold");
     doc.text(`[${row.status}]`, margin, y);
     doc.setFont("helvetica", "normal");
-    doc.text(row.label, margin + 62, y, { maxWidth: pageWidth - margin * 2 - 62 });
+    doc.text(row.label + (ref ? ` (${ref})` : ""), margin + 62, y, { maxWidth: pageWidth - margin * 2 - 62 });
     y += 14;
     doc.setTextColor(107, 119, 135);
     doc.text(row.reason, margin + 62, y, { maxWidth: pageWidth - margin * 2 - 62 });
@@ -1915,9 +2183,45 @@ async function downloadPdf() {
     doc.setFont("helvetica", "bold");
     doc.text("[FAIL]", margin, y);
     doc.setFont("helvetica", "normal");
-    doc.text(`MRP consistency — ${conf.message}`, margin + 62, y, { maxWidth: pageWidth - margin * 2 - 62 });
+    doc.text(`MRP consistency (Rule 6(1)(e)) — ${conf.message}`, margin + 62, y, { maxWidth: pageWidth - margin * 2 - 62 });
     y += 18;
   });
+
+  const violationRows = c.checks.filter((r) => r.status === "FAIL" || r.status === "REVIEW");
+  if (violationRows.length || (c.conflicts || []).length) {
+    y += 10;
+    if (y > 700) { doc.addPage(); y = 56; }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(12);
+    doc.text("Violations — Legal Basis (PCR 2011)", margin, y);
+    y += 16;
+    doc.setFontSize(10);
+    violationRows.forEach((row) => {
+      if (y > 760) { doc.addPage(); y = 56; }
+      const ref = ruleRefOf(row.id);
+      doc.setFont("helvetica", "bold");
+      doc.text(`• ${row.label}${ref ? ` — ${ref}` : ""}`, margin, y);
+      y += 13;
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(107, 119, 135);
+      const lines = doc.splitTextToSize(row.reason || "", pageWidth - margin * 2 - 16);
+      doc.text(lines, margin + 10, y);
+      doc.setTextColor(20, 33, 47);
+      y += lines.length * 12 + 4;
+    });
+    (c.conflicts || []).forEach((conf) => {
+      if (y > 760) { doc.addPage(); y = 56; }
+      doc.setFont("helvetica", "bold");
+      doc.text(`• MRP consistency — Rule 6(1)(e)`, margin, y);
+      y += 13;
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(107, 119, 135);
+      const lines = doc.splitTextToSize(`${conf.message} (${(conf.values || []).map((v) => "Rs." + v).join(", ")})`, pageWidth - margin * 2 - 16);
+      doc.text(lines, margin + 10, y);
+      doc.setTextColor(20, 33, 47);
+      y += lines.length * 12 + 4;
+    });
+  }
 
   y += 8;
   if (y > 700) { doc.addPage(); y = 56; }
@@ -1935,21 +2239,24 @@ async function downloadPdf() {
     y += legalLines.length * 10 + 8;
   }
 
-  const firstImage = (data.images || [])[0];
-  if (firstImage && firstImage.annotated_url) {
+  const evidenceImgs = (data.images || []).filter((im) => im.annotated_url || im.original_url).slice(0, 3);
+  for (let i = 0; i < evidenceImgs.length; i++) {
+    const im = evidenceImgs[i];
     try {
-      const b64 = await urlToBase64(firstImage.annotated_url);
-      if (y > 560) { doc.addPage(); y = 56; }
-      doc.setTextColor(20, 33, 47);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(11);
-      doc.text("Visual evidence", margin, y);
-      y += 12;
-      const imgWidth = pageWidth - margin * 2;
-      doc.addImage(b64, "JPEG", margin, y, imgWidth, imgWidth * 0.62);
-    } catch (e) {
-      // If the evidence image can't be embedded, the rest of the report is still valid.
-    }
+      const b64 = await urlToBase64(im.annotated_url || im.original_url);
+      const imgW = pageWidth - margin * 2;
+      const imgH = imgW * 0.62;
+      if (y + imgH + 40 > 790) { doc.addPage(); y = 56; }
+      if (i === 0) {
+        doc.setTextColor(20, 33, 47);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(11);
+        doc.text(`Visual evidence (${evidenceImgs.length} label${evidenceImgs.length === 1 ? "" : "s"} · OCR-annotated)`, margin, y);
+        y += 10;
+      }
+      doc.addImage(b64, "JPEG", margin, y + 4, imgW, imgH);
+      y += imgH + 16;
+    } catch (e) { /* skip broken image, keep going */ }
   }
 
   doc.save(`${data.inspection_id}.pdf`);
@@ -1997,7 +2304,7 @@ async function renderHistory(filter = "all") {
       <div class="hist-thumb">${fuOpen ? ICONS.warn : ICONS.image}</div>
       <div class="hist-info">
         <div class="hn">${esc(h.product || "Unnamed product")}</div>
-        <div class="hd">${[h.brand, h.city].filter(Boolean).map((v) => esc(v)).join(" · ") || esc(fmtDate(h.date))}</div>
+        <div class="hd">${[h.brand, fmtDate(h.date)].filter(Boolean).map((v) => esc(v)).join(" · ")}</div>
         ${fuOpen ? fuMetaBits(h) : ""}
       </div>
       <div class="hist-right">
@@ -2017,48 +2324,68 @@ async function renderHistory(filter = "all") {
 }
 
 /* ============================================================
-    REPORTS
+    REVISIT — follow-up tracker (repurposed Reports tab)
     ============================================================ */
-async function renderReports() {
+async function renderReports(filter) {
+  if (filter) _revisitFilter = filter;
   const listEl = $("#reports-list");
   const emptyEl = $("#reports-empty");
+  const chip = $(`#revisit-filters .filter-chip[data-filter="${_revisitFilter}"]`);
+  if (chip) {
+    $$("#revisit-filters .filter-chip").forEach((c) => c.classList.remove("active"));
+    chip.classList.add("active");
+  }
   await syncHistoryFromServer();
-  const items = state.history
-    .filter((h) => h.reportGenerated)
-    .sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  const seen = new Set();
+  const all = [...(state.followups || []), ...state.history].filter((h) => {
+    if (!h.runId || seen.has(h.runId)) return false;
+    const fu = h.followUp || {};
+    const st = String(fu.status || "NONE").toUpperCase();
+    const hadStage = !!fu.stage && fu.stage !== "none" || !!fu.resolution;
+    if (!(isFollowupOpen(h) || (st === "RESOLVED" && hadStage))) return false;
+    seen.add(h.runId);
+    return true;
+  });
+
+  const prioRank = { high: 0, medium: 1, low: 2 };
+  const sorted = all.sort((a, b) => {
+    const fa = a.followUp || {}; const fb = b.followUp || {};
+    const da = fuDueMs(fa); const dbb = fuDueMs(fb);
+    if (da !== dbb) return da - dbb;
+    return (prioRank[String(fa.priority || "medium").toLowerCase()] ?? 1)
+      - (prioRank[String(fb.priority || "medium").toLowerCase()] ?? 1);
+  });
+
+  const items = sorted.filter((h) => {
+    const fu = h.followUp || {};
+    const stage = fuStageOf(fu);
+    if (_revisitFilter === "all") return stage !== "resolved";
+    if (_revisitFilter === "resolved") return stage === "resolved";
+    if (_revisitFilter === "challan") return stage === "challan" || stage === "legal";
+    return stage === _revisitFilter;
+  });
 
   listEl.innerHTML = "";
   emptyEl.classList.toggle("hidden", items.length > 0);
+  emptyEl.textContent = _revisitFilter === "all"
+    ? "No re-visit cases — you're all clear."
+    : _revisitFilter === "resolved" ? "No resolved cases yet." : "No cases in this stage.";
 
   items.forEach((h) => {
+    const resolved = String((h.followUp || {}).status || "").toUpperCase() === "RESOLVED";
     const row = document.createElement("div");
-    row.className = "hist-item";
+    row.className = "hist-item fu-item" + (resolved ? " fu-resolved-row" : "");
     row.innerHTML = `
-      <div class="hist-thumb">${ICONS.image}</div>
+      <div class="hist-thumb">${ICONS.camera}</div>
       <div class="hist-info">
         <div class="hn">${esc(h.product || "Unnamed product")}</div>
-        <div class="hd">${esc(h.id)} · ${esc(fmtDate(h.date))}</div>
+        <div class="hd">${[h.brand, fmtDate(h.date)].filter(Boolean).map((v) => esc(v)).join(" · ")}</div>
+        ${fuMetaBits(h)}
       </div>
-      <div class="hist-right">
-        <span class="status-chip ${h.submitted ? "COMPLIANT" : "PENDING"}"><span class="status-dot"></span>${h.submitted ? "Submitted" : "Pending"}</span>
-      </div>
+      <div class="hist-right">${ICONS.arrowRight}</div>
     `;
-    row.addEventListener("click", async () => {
-      state.currentHistoryId = h.id;
-      // Ensure raw is loaded
-      if (!h.raw && h.runId) {
-        try {
-          const d = await (await authFetch(`/api/officer/scans/${h.runId}`)).json();
-          h.raw = d.result ? { inspection_id: d.inspection_id || d.result.inspection_id || h.id, compliance: d.result.compliance, images: d.result.images, disclaimer: d.result.disclaimer, legal_notice: d.result.legal_notice, warnings: d.result.warnings || [] } : h.raw;
-        } catch (e) {}
-      }
-      state.currentRun = h.raw;
-      if (!state.currentRun) { toast("Report details unavailable"); return; }
-      state.resultOrigin = "reports";
-      renderResult(h.raw);
-      renderReport();
-      showScreen("report");
-    });
+    row.addEventListener("click", () => openFollowupCase(h.runId, "reports"));
     listEl.appendChild(row);
   });
 }
