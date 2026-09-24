@@ -411,6 +411,16 @@ def api_officer_followups(sess: dict = Depends(require_roles("officer"))):
 def api_officer_overview(sess: dict = Depends(require_roles("officer"))):
     return db.get_officer_overview(sess["user_id"])
 
+
+@app.get("/api/officer/prefs")
+def api_officer_prefs_get(sess: dict = Depends(require_roles("officer"))):
+    return {"prefs": db.get_officer_prefs(sess["user_id"])}
+
+
+@app.post("/api/officer/prefs")
+def api_officer_prefs_set(payload: dict, sess: dict = Depends(require_roles("officer"))):
+    return {"prefs": db.set_officer_prefs(sess["user_id"], payload or {})}
+
 @app.get("/api/officer/scans/{run_id}")
 def api_officer_scan_detail(run_id: str, sess: dict = Depends(require_roles("officer"))):
     row = db.get_scan(run_id)
@@ -509,6 +519,11 @@ def api_scan_detail(run_id: str, _sup: dict = Depends(require_roles("supervisor"
 @app.get("/api/dashboard/map-pins")
 def api_map_pins(_sup: dict = Depends(require_roles("supervisor"))):
     return {"pins": db.get_map_pins()}
+
+
+@app.get("/api/dashboard/map-analytics")
+def api_map_analytics(days: int = 30, _sup: dict = Depends(require_roles("supervisor"))):
+    return db.get_map_analytics(days)
 
 
 @app.get("/api/dashboard/brands")

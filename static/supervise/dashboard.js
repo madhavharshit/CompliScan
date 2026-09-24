@@ -10,6 +10,54 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({
 
 const SESSION_KEY = "compliscan.session";
 
+/* ================= SVG icon system (no emojis) ================= */
+const ICON_PATHS = {
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
+  warn: '<path d="M10.3 3.9 1.9 18a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17v.01"/>',
+  shield: '<path d="M12 2 4 5v6c0 5 3.4 8.7 8 10 4.6-1.3 8-5 8-10V5l-8-3Z"/><path d="m9 12 2 2 4-4"/>',
+  box: '<path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+  bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.3 1 2.1V16h6v-.4c0-.8.4-1.5 1-2.1A6 6 0 0 0 12 3Z"/>',
+  clipboard: '<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3"/><path d="M8 12h8M8 16h5"/>',
+  scale: '<path d="M12 3v18M7 21h10M5 7l-3 7a3.5 3.5 0 0 0 7 0L5 7Zm0 0h9"/><path d="m19 7-3 7a3.5 3.5 0 0 0 7 0l-3-7h-1Z"/>',
+  tag: '<path d="M20.6 13.4 12 22l-8-8 8.6-8.6A2 2 0 0 1 12 5l8 8a2 2 0 0 1 .6.4Z"/><circle cx="16.5" cy="7.5" r="1.3"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5M3 18l9 5 9-5"/>',
+  check: '<path d="m5 13 4 4L19 7"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  bell: '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+  rotate: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  pin: '<path d="M12 21s7-6 7-11a7 7 0 1 0-14 0c0 5 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/>',
+  user: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/>',
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/>',
+  upload: '<path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+  download: '<path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+  funnel: '<path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  refresh: '<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/>',
+  arrowLeft: '<path d="M19 12H5m0 0 6-6m-6 6 6 6"/>',
+  arrowRight: '<path d="M5 12h14m0 0-6-6m6 6-6 6"/>',
+  trendUp: '<path d="M4 16 10 10l4 4 6-6m0 0h-5m5 0v5"/>',
+  trendDown: '<path d="M4 8l6 6 4-4 6 6m0 0h-5m5 0v-5"/>',
+  x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  gavel: '<path d="m14 5 5 5M9 6l3-3 6 6-3 3M9 6 4 11l3 3 5-5M6 12l6 6M4 20h9"/>',
+  rupee: '<path d="M6 4h12M6 8h12M6 4c6 0 6 8 0 8h2l6 8"/>',
+  map: '<path d="m9 4-6 2v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
+  flag: '<path d="M5 21V4m0 0 12 2-2.5 5L17 16l-12 2"/>',
+  dot: '<circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  calendar: '<rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
+  building: '<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"/><path d="M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3"/>',
+};
+function I(name, size) {
+  const s = size || 16;
+  return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] || ""}</svg>`;
+}
+
+
 function authHeader() {
   try {
     const token = JSON.parse(localStorage.getItem(SESSION_KEY) || "null")?.token || "";
@@ -56,6 +104,7 @@ const state = {
   navSeq: 0,          // drops stale overlapping renders
   lastScanTotal: -1,  // for the "new scans" pill
   mapPinsSig: "",     // skip Leaflet rebuild when pins unchanged
+  mapDays: 30,        // map + zone analytics window
   rep: { status: "all", fu: "all", pri: "all" }, // detailed report filters
   repFiltersOpen: false,
   repPage: 1, repPer: 9, _repScans: [],
@@ -74,120 +123,106 @@ const TITLES = {
   doc: ["Document", "Printable record — Print / Save as PDF"],
   report: ["Inspection Report", "Printable record — Print / Save as PDF"],
   products: ["Products"],
-  analytics: ["Analytics", "Trends, brands and officer performance"],
   rules: ["Rules", "PCR 2011 reference — what OCR verifies and what it cannot"],
-  map: ["Map View", "Heatmap of violations by region"],
+  map: ["Map View", "Zones, heat overlays and follow-up density"],
   team: ["Team Management", "Manage officers and groups across all cities"],
   settings: ["Settings", "Prototype configuration"],
 };
 
-/* ================= charts (pure SVG, no dependencies) ================= */
-function lineChart(labels, compliant, nonCompliant) {
-  const W = 640, H = 220, P = { l: 34, r: 12, t: 14, b: 30 };
-  const max = Math.max(5, ...compliant, ...nonCompliant);
-  const X = (i) => P.l + (i / Math.max(1, labels.length - 1)) * (W - P.l - P.r);
-  const Y = (v) => P.t + (1 - v / max) * (H - P.t - P.b);
-  const line = (arr) => arr.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
-  const area = (arr) => `${line(arr)} L${X(arr.length - 1).toFixed(1)},${Y(0).toFixed(1)} L${X(0).toFixed(1)},${Y(0).toFixed(1)} Z`;
-  const grid = [0.25, 0.5, 0.75, 1].map((f) => {
-    const y = P.t + (1 - f) * (H - P.t - P.b);
-    return `<line x1="${P.l}" y1="${y}" x2="${W - P.r}" y2="${y}" stroke="#e7edf4" stroke-width="1"/>
-      <text x="${P.l - 6}" y="${y + 4}" font-size="10" fill="#93a0b0" text-anchor="end">${Math.round(max * f)}</text>`;
-  }).join("");
-  const dots = (arr, color) => arr.map((v, i) =>
-    `<circle cx="${X(i)}" cy="${Y(v)}" r="3.5" fill="${color}" stroke="#fff" stroke-width="1.5"/>`).join("");
-  const xlabels = labels.map((l, i) =>
-    `<text x="${X(i)}" y="${H - 10}" font-size="10" fill="#93a0b0" text-anchor="middle">${esc(l)}</text>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Scans over time">
-    ${grid}
-    <path d="${area(nonCompliant)}" fill="rgba(227,85,85,0.12)"/>
-    <path d="${area(compliant)}" fill="rgba(21,122,59,0.10)"/>
-    <path d="${line(nonCompliant)}" fill="none" stroke="#e35555" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="${line(compliant)}" fill="none" stroke="#1c9a4f" stroke-width="2.5" stroke-linecap="round"/>
-    ${dots(nonCompliant, "#e35555")}${dots(compliant, "#1c9a4f")}
-    ${xlabels}
-  </svg>`;
-}
-
-function hbars(rows, maxVal, red) {
-  if (!rows.length) return `<div class="empty">No data yet.</div>`;
-  return rows.map((r) => `
-    <div class="hbar-row">
-      <span class="lbl" title="${esc(r.label)}">${esc(r.label)}</span>
-      <div class="hbar-track"><div class="hbar-fill${red ? " red" : ""}" style="width:${Math.max(2, Math.round((r.value / maxVal) * 100))}%"></div></div>
-      <span class="val">${esc(r.value)}</span>
-    </div>`).join("");
-}
-
-/* Schematic India bubble map (positions approximate, prototype only) */
-const CITY_POS = {
-  Delhi: [122, 58], Jaipur: [96, 84], Lucknow: [132, 88], Ahmedabad: [62, 114],
-  Kolkata: [166, 124], Mumbai: [56, 140], Hyderabad: [116, 150], Pune: [70, 152],
-  Chennai: [136, 190], Bengaluru: [116, 176],
-};
-function indiaMap(locations) {
-  const byCity = {};
-  locations.forEach((l) => { byCity[l.city] = l.violations || 0; });
-  const max = Math.max(1, ...Object.values(byCity));
-  const dots = Object.entries(CITY_POS).map(([city, [x, y]]) => {
-    const v = byCity[city] || 0;
-    const color = v >= Math.max(3, max * 0.5) ? "#e35555" : v > 0 ? "#e0a92e" : "#34a463";
-    const r = 5 + (v / max) * 9;
-    return `<g>
-      <circle cx="${x}" cy="${y}" r="${r + 5}" fill="${color}" opacity="0.18"/>
-      <circle cx="${x}" cy="${y}" r="${r}" fill="${color}" opacity="0.9"/>
-      <text x="${x}" y="${y - r - 7}" font-size="9" font-weight="700" fill="#2c3a4b" text-anchor="middle">${esc(city)}${v ? ` · ${v}` : ""}</text>
-    </g>`;
-  }).join("");
-  return `<svg class="map-svg" viewBox="0 0 200 225" role="img" aria-label="Violation heatmap (schematic)">
-    <polygon points="85,8 105,15 125,25 150,50 158,70 150,95 145,120 135,150 125,180 112,215 105,218 100,200 90,175 75,160 55,145 40,125 32,105 45,95 55,75 65,55 75,30"
-      fill="#eef4fa" stroke="#c9d8e8" stroke-width="1.5"/>
-    ${dots}
-  </svg>`;
-}
-
 let _leafletMap = null;
+let _leafletMarkers = null;
+let _leafletHeat = null;
+let _mapPins = [];
+let _mapMode = "severity";
+
+// Heat gradient + intensity per overlay mode. "severity" heats by verdict,
+// every other key heats by a specific failing declaration (flag type).
+function _heatSpec(pins, mode) {
+  if (mode === "severity") {
+    const pts = pins.filter((p) => p.status !== "COMPLIANT")
+      .map((p) => [p.lat, p.lng, p.status === "NON-COMPLIANT" ? 1 : 0.55]);
+    return { pts, gradient: { 0.2: "#22c55e", 0.5: "#eab308", 0.75: "#f97316", 1: "#ef4444" } };
+  }
+  const color = FLAG_COLORS[mode] || "#e35555";
+  const pts = pins.filter((p) => (p.flags || []).includes(mode)).map((p) => [p.lat, p.lng, 1]);
+  return { pts, gradient: { 0.3: "#ffffff", 0.6: color, 1: "#c62b2b" } };
+}
+
+function updateMapOverlays() {
+  const map = _leafletMap;
+  if (!map || typeof L === "undefined") return;
+  const pins = _mapPins;
+  if (_leafletHeat && map.hasLayer(_leafletHeat)) map.removeLayer(_leafletHeat);
+  _leafletHeat = null;
+  if (_mapMode !== "off" && L.heatLayer) {
+    const spec = _heatSpec(pins, _mapMode);
+    if (spec.pts.length) {
+      _leafletHeat = L.heatLayer(spec.pts, {
+        radius: 34, blur: 22, maxZoom: 11, max: 1.0, minOpacity: 0.28, gradient: spec.gradient,
+      }).addTo(map);
+    }
+  }
+  // Markers recolor to match the active overlay focus.
+  if (_leafletMarkers) {
+    _leafletMarkers.eachLayer((mk) => {
+      const p = mk._csPin || {};
+      const on = _mapMode === "off" ? true
+        : _mapMode === "severity" ? true
+          : (p.flags || []).includes(_mapMode);
+      mk.setStyle({
+        fillOpacity: on ? 0.95 : 0.22,
+        opacity: on ? 1 : 0.4,
+        radius: on ? 8 : 5,
+      });
+    });
+  }
+}
 
 function renderRealMap(containerId, pins) {
   const el = document.getElementById(containerId);
   if (!el) return;
-  const sig = (pins || []).map((p) => `${p.run_id}:${p.lat.toFixed(4)},${p.lng.toFixed(4)}:${p.status}`).join("|");
-  if (sig && sig === state.mapPinsSig && _leafletMap) {
-    setTimeout(() => _leafletMap.invalidateSize(), 100);
-    return;
-  }
-  state.mapPinsSig = sig;
+  _mapPins = pins || [];
   if (typeof L === "undefined") {
     el.innerHTML = `<div class="empty">Map library failed to load — check your connection. Showing ${pins.length} GPS scans below.</div>
       <div style="margin-top:10px;">${pins.map((p) => `<div class="det-kv"><span class="k">${esc(p.city)}</span><span class="v">${esc(p.product)} · ${p.lat.toFixed(3)}, ${p.lng.toFixed(3)} · ${esc(p.status)}</span></div>`).join("")}</div>`;
     return;
   }
-  if (_leafletMap) { _leafletMap.remove(); _leafletMap = null; }
   if (!pins.length) {
     el.innerHTML = `<div class="empty">No GPS-tagged scans yet. Scans with location appear here as pins.</div>`;
     el.style.height = "";
     return;
   }
-  el.style.height = "420px";
+  el.style.height = "440px";
   const centerLat = pins.reduce((s, p) => s + p.lat, 0) / pins.length;
   const centerLng = pins.reduce((s, p) => s + p.lng, 0) / pins.length;
-  const map = L.map(containerId).setView([centerLat, centerLng], 5);
+  const map = L.map(containerId, { preferCanvas: true }).setView([centerLat, centerLng], 5);
   _leafletMap = map;
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     attribution: "&copy; OpenStreetMap contributors",
     maxZoom: 18,
   }).addTo(map);
-  const heatPoints = pins.map((p) => [p.lat, p.lng, p.status === "NON-COMPLIANT" ? 1 : 0.3]);
-  if (window.L && L.heatLayer) L.heatLayer(heatPoints, { radius: 28, blur: 18, maxZoom: 10, gradient: { 0.3: "#22c55e", 0.6: "#eab308", 1: "#ef4444" } }).addTo(map);
+  _leafletMarkers = L.layerGroup().addTo(map);
   const bounds = [];
   pins.forEach((p) => {
     const color = p.status === "NON-COMPLIANT" ? "#ef4444" : p.status === "REVIEW" ? "#eab308" : "#22c55e";
-    const m = L.circleMarker([p.lat, p.lng], { radius: 8, fillColor: color, color: "#fff", weight: 2, fillOpacity: 0.95 }).addTo(map);
+    const m = L.circleMarker([p.lat, p.lng], { radius: 8, fillColor: color, color: "#fff", weight: 2, fillOpacity: 0.95 });
+    m._csPin = p;
     m.bindPopup(`<b>${esc(p.product)}</b><br>${esc(p.brand)}<br>${esc(p.city)} · ${esc(p.status)}<br>${esc(p.officer_name)} · ${esc(fmtDate(p.date))}<br><a href="#" onclick="event.preventDefault(); window._openDetails && window._openDetails('${esc(p.run_id)}')">View details</a>`);
+    m.addTo(_leafletMarkers);
     bounds.push([p.lat, p.lng]);
   });
   if (bounds.length > 1) map.fitBounds(bounds, { padding: [24, 24] });
+  updateMapOverlays();
   setTimeout(() => map.invalidateSize(), 100);
+}
+
+function destroyMap() {
+  if (_leafletMap) { try { _leafletMap.remove(); } catch (e) { /* ignore */ } }
+  _leafletMap = null;
+  _leafletMarkers = null;
+  _leafletHeat = null;
+  _mapPins = [];
+  state.mapPinsSig = "";
 }
 
 window._openDetails = (runId) => navigate("details", runId);
@@ -213,6 +248,7 @@ async function navigate(view, param, opts = {}) {
   const soft = !!opts.soft; // background refresh: keep scroll + focus
   state.view = view;
   disposeCharts();
+  if (view !== "map") destroyMap();
   $$("#side-nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   const [title, sub] = TITLES[view] || [view, ""];
   $("#page-title").textContent = title;
@@ -229,7 +265,6 @@ async function navigate(view, param, opts = {}) {
     else if (view === "report") await vReport(el, param || state.selectedRun);
     else if (view === "doc") await vDoc(el, param || state.selectedRun, state.docKind || "notice");
     else if (view === "products") await vProducts(el);
-    else if (view === "analytics") await vAnalytics(el);
     else if (view === "rules") vRules(el);
     else if (view === "map") await vMap(el);
     else if (view === "team") await vTeam(el);
@@ -295,6 +330,17 @@ function productCategory(name) {
 }
 const VIOL_CAT_OF = { net_quantity: "Net Quantity", readability: "Packaging Integrity", "photo-quality": "Packaging Integrity" };
 const VIOL_COLORS = { "Labeling / Claims": "#e35555", "Net Quantity": "#2f8bf0", "Packaging Integrity": "#34a463" };
+// Per-declaration overlay colours + short labels (map heat toggle).
+const FLAG_LABELS = {
+  manufacturer: "Manufacturer", address: "Address", product_name: "Product Name",
+  net_quantity: "Net Quantity", mrp: "MRP", date: "Date", consumer_care: "Consumer Care",
+  readability: "Readability",
+};
+const FLAG_COLORS = {
+  manufacturer: "#7c5cff", address: "#0ea5e9", product_name: "#14b8a6",
+  net_quantity: "#2f8bf0", mrp: "#e35555", date: "#f59e0b", consumer_care: "#34a463",
+  readability: "#93670a",
+};
 function violCatOf(checkId) { return VIOL_CAT_OF[checkId] || "Labeling / Claims"; }
 function skuFor(product, brand) {
   const init = String(product || "").split(/[\s,&]+/).filter(Boolean).slice(0, 3).map((w) => w[0]).join("").toUpperCase() || "PRD";
@@ -398,7 +444,7 @@ function mountSingleDrop(host, { value, options, onPick }) {
   host.innerHTML = `
     <button type="button" class="cdrop-btn"><span>${esc(labelOf(value))}</span><span class="cdrop-chev">▾</span></button>
     <div class="cdrop-panel">
-      ${options.map((o) => `<button type="button" class="cdrop-opt${String(o.value) === String(value) ? " sel" : ""}" data-val="${esc(String(o.value))}"><span>${esc(o.label)}</span><span class="tick">✓</span></button>`).join("")}
+      ${options.map((o) => `<button type="button" class="cdrop-opt${String(o.value) === String(value) ? " sel" : ""}" data-val="${esc(String(o.value))}"><span>${esc(o.label)}</span><span class="tick">${I("check", 13)}</span></button>`).join("")}
     </div>`;
   const btn = host.querySelector(".cdrop-btn");
   btn.addEventListener("click", (e) => {
@@ -443,7 +489,7 @@ function deltaHtml(val, invert) {
   if (val == null) return `<div class="kpi-delta na">—<span>vs previous ${state.dash.days} days</span></div>`;
   const up = val >= 0;
   const good = invert ? !up : up;
-  const arrow = up ? "↑" : "↓";
+  const arrow = up ? I("trendUp", 14) : I("trendDown", 14);
   return `<div class="kpi-delta ${good ? "up" : "down"}">${arrow} ${up ? "+" : ""}${val}%<span> vs previous ${state.dash.days} days</span></div>`;
 }
 
@@ -471,22 +517,22 @@ async function vDashboard(el) {
     </div>
     <div class="kpi-row">
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-ic blue">▦</span><span class="kpi-label">Total Scans</span></div>
+        <div class="kpi-top"><span class="kpi-ic blue">${I("grid")}</span><span class="kpi-label">Total Scans</span></div>
         <div class="kpi-main"><b>${c.total.toLocaleString()}</b><div class="kpi-spark" id="sp-scans"></div></div>
         ${deltaHtml(dlt.total, false)}
       </div>
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-ic red">⚠</span><span class="kpi-label">Violations</span></div>
+        <div class="kpi-top"><span class="kpi-ic red">${I("warn")}</span><span class="kpi-label">Violations</span></div>
         <div class="kpi-main"><b>${c.violations.toLocaleString()}</b><div class="kpi-spark" id="sp-viol"></div></div>
         ${deltaHtml(dlt.violations, true)}
       </div>
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-ic green">🛡</span><span class="kpi-label">Compliance Rate</span></div>
+        <div class="kpi-top"><span class="kpi-ic green">${I("shield")}</span><span class="kpi-label">Compliance Rate</span></div>
         <div class="kpi-main"><b>${c.rate}%</b><div class="kpi-spark" id="sp-rate"></div></div>
         ${deltaHtml(dlt.rate, false)}
       </div>
       <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-ic violet">▣</span><span class="kpi-label">Brands Monitored</span></div>
+        <div class="kpi-top"><span class="kpi-ic violet">${I("layers")}</span><span class="kpi-label">Brands Monitored</span></div>
         <div class="kpi-main"><b>${c.brands}</b><div class="kpi-spark" id="sp-brands"></div></div>
         ${deltaHtml(dlt.brands, false)}
       </div>
@@ -511,17 +557,17 @@ async function vDashboard(el) {
         <div id="viol-cats"></div>
       </div>
       <div class="card">
-        <div class="split-head"><div><h2>💡 Key Insights</h2></div><button class="link-btn" id="ins-report">View report →</button></div>
+        <div class="split-head"><div><h2><span class="h-ic">${I("bulb", 16)}</span> Key Insights</h2></div><button class="link-btn" id="ins-report">View report ${I("arrowRight", 13)}</button></div>
         <ul class="insight-list" id="insights-list"></ul>
       </div>
     </div>
     <div class="dash-grid-2">
       <div class="card attention-card">
-        <div class="split-head"><div><h2>⚠ Immediate Attention</h2></div><span class="count-badge" id="attention-count"></span></div>
+        <div class="split-head"><div><h2><span class="h-ic">${I("warn", 16)}</span> Immediate Attention</h2></div><span class="count-badge" id="attention-count"></span></div>
         <div id="attention-list"></div>
       </div>
       <div class="card">
-        <div class="split-head"><div><h2>📋 Recommended Actions</h2></div></div>
+        <div class="split-head"><div><h2><span class="h-ic">${I("clipboard", 16)}</span> Recommended Actions</h2></div></div>
         <div id="actions-list"></div>
       </div>
     </div>
@@ -697,7 +743,7 @@ function paintViolCats(el, scans) {
     const pct = (100 * n / total).toFixed(1);
     const color = VIOL_COLORS[cat] || "#7c5cff";
     return `<div class="vcat-row">
-      <span class="vcat-ic" style="background:${color}18;color:${color}">${cat === "Net Quantity" ? "⚖" : cat === "Packaging Integrity" ? "▣" : "🏷"}</span>
+      <span class="vcat-ic" style="background:${color}18;color:${color}">${cat === "Net Quantity" ? I("scale") : cat === "Packaging Integrity" ? I("box") : I("tag")}</span>
       <div class="vcat-main"><div class="vcat-top"><span>${esc(cat)}</span><b>${n}</b><span class="vcat-pct">${pct}%</span></div>
       <div class="vcat-track"><div class="vcat-fill" style="width:${pct}%;background:${color}"></div></div></div>
     </div>`;
@@ -852,7 +898,7 @@ function paintInsights(el, scans, kpis) {
        <span class="att-check"></span>
        <span class="att-main"><b>${esc(r.product.length > 30 ? r.product.slice(0, 29) + "…" : r.product)}</b>
        <span class="muted small">${r.rate.toFixed(1)}% violation rate · ${r.scans} scans</span></span>
-       <span class="att-go">→</span>
+       <span class="att-go">${I("arrowRight", 14)}</span>
      </button>`).join("") || `<div class="empty">Nothing needs attention.</div>`;
   $$("[data-att]", el).forEach((b) => b.addEventListener("click", () => {
     state.selectedRun = b.dataset.att;
@@ -866,7 +912,7 @@ function paintInsights(el, scans, kpis) {
   else if (ranked[1] && ranked[1].viol) acts.push(`Audit ${ranked[1].brand} packing line`);
   if (topCat) acts.push(`Check for recurring ${topCat[0].toLowerCase()} issues`);
   $("#actions-list", el).innerHTML = acts.map((a) =>
-    `<button class="act-row"><span class="att-check"></span><span>${esc(a)}</span><span class="att-go">→</span></button>`).join("");
+    `<button class="act-row"><span class="att-check"></span><span>${esc(a)}</span><span class="att-go">${I("arrowRight", 14)}</span></button>`).join("");
   $$("#actions-list .act-row", el).forEach((b) => b.addEventListener("click", () => {
     b.classList.toggle("done");
   }));
@@ -1117,12 +1163,12 @@ function casePill(stage, fu) {
 }
 
 const CASE_STEPS = [
-  { id: "inspection", n: 1, label: "Inspection", icon: "✓" },
-  { id: "notice", n: 2, label: "Notice", icon: "▤" },
-  { id: "challan", n: 3, label: "Challan", icon: "₹" },
-  { id: "verification", n: 4, label: "Verification", icon: "◉" },
-  { id: "reinspection", n: 5, label: "Re-inspection", icon: "⌕" },
-  { id: "escalation", n: 6, label: "Escalation", icon: "🔔" },
+  { id: "inspection", n: 1, label: "Inspection", icon: "doc" },
+  { id: "notice", n: 2, label: "Notice", icon: "bell" },
+  { id: "challan", n: 3, label: "Challan", icon: "rupee" },
+  { id: "verification", n: 4, label: "Verification", icon: "target" },
+  { id: "reinspection", n: 5, label: "Re-inspection", icon: "search" },
+  { id: "escalation", n: 6, label: "Escalation", icon: "gavel" },
 ];
 
 function stepStates(stage, fu, revisits) {
@@ -1163,7 +1209,7 @@ function paintStepper(stage, fu, sla, revisits) {
     const prevDone = i > 0 && states[CASE_STEPS[i - 1].id] === "done";
     return `${i ? `<span class="wf-line${prevDone || st === "done" ? " done" : ""}"></span>` : ""}
       <div class="wf-step">
-        <span class="wf-node ${nodeCls}">${st === "done" ? "✓" : st === "current" ? s.icon : s.n}</span>
+        <span class="wf-node ${nodeCls}">${st === "done" ? I("check", 18) : st === "current" ? I(s.icon, 18) : s.n}</span>
         <div class="wf-lbl">${s.n}. ${esc(s.label)}</div>
         <div class="wf-sub ${subCls}">${esc(sub)}</div>
       </div>`;
@@ -1182,21 +1228,22 @@ async function caseAct(runId, body) {
 }
 
 const TL_META = {
-  initiate: ["▤", "Follow-up initiated"],
-  generate_notice: ["▤", "Notice generated"],
-  record_outcome: ["⌕", "Re-inspection outcome"],
-  generate_challan: ["₹", "Challan generated"],
-  mark_challan_paid: ["✓", "Challan paid"],
-  escalate_legal: ["!", "Escalated to legal"],
-  resolve_case: ["✓", "Case resolved"],
-  reopen: ["↺", "Case reopened"],
-  open: ["●", "Follow-up opened"],
-  assign: ["●", "Officer assigned"],
-  accept: ["●", "Accepted by officer"],
-  resolve: ["✓", "Marked resolved"],
-  escalate: ["!", "Escalated"],
-  revisit: ["⌕", "Re-visit recorded"],
-  note: ["✎", "Note added"],
+  initiate: ["bell", "Follow-up initiated"],
+  generate_notice: ["doc", "Notice generated"],
+  record_outcome: ["search", "Re-inspection outcome"],
+  generate_challan: ["rupee", "Challan generated"],
+  mark_challan_paid: ["check", "Challan paid"],
+  escalate_legal: ["gavel", "Escalated to legal"],
+  resolve_case: ["check", "Case resolved"],
+  reopen_case: ["rotate", "Case reopened"],
+  reopen: ["rotate", "Case reopened"],
+  open: ["flag", "Follow-up opened"],
+  assign: ["user", "Officer assigned"],
+  accept: ["user", "Accepted by officer"],
+  resolve: ["check", "Marked resolved"],
+  escalate: ["gavel", "Escalated"],
+  revisit: ["search", "Re-visit recorded"],
+  note: ["pencil", "Note added"],
 };
 
 function nextStepCard(stage, fu) {
@@ -1212,13 +1259,19 @@ function nextStepCard(stage, fu) {
 
 function tlCards(fu) {
   return (fu.history || []).map((ev) => {
-    const m = TL_META[ev.action] || ["●", String(ev.action || "Update").replace(/_/g, " ")];
+    const m = TL_META[ev.action] || ["dot", String(ev.action || "Update").replace(/_/g, " ")];
     const doc = ev.doc || null;
     const sub = doc ? `${doc.type === "legal" ? "Legal notice" : doc.type.charAt(0).toUpperCase() + doc.type.slice(1)} · Version ${doc.version}` :
       (ev.note && ev.note.length > 64 ? ev.note.slice(0, 63) + "…" : (ev.note || ""));
-    return { at: ev.at, icon: m[0], title: m[1], sub,
+  return { at: ev.at, icon: m[0], title: m[1], sub,
       link: doc ? `<button class="link-btn" data-cdoc="${esc(doc.type)}">View</button>` : "" };
   });
+}
+
+function tlStripHTML(c) {
+  return `<div class="tl-card"><span class="tl-ic">${I(c.icon || "dot", 14)}</span>
+    <div class="tl-time">${esc(fmtDate(c.at))}</div><b>${esc(c.title)}</b>
+    ${c.sub ? `<div class="muted small">${esc(c.sub)}</div>` : ""}${c.link || ""}</div>`;
 }
 
 async function vDetails(el, runId) {
@@ -1251,24 +1304,24 @@ async function vDetails(el, runId) {
     ["challan", "Challan"], ["legal", "Legal Notice"], ["docs", "Documents"], ["history", "History"]];
   el.innerHTML = `
     <div class="case-top">
-      <button class="back-link" id="det-back" style="margin:0;">← Back to reports</button>
+      <button class="back-link" id="det-back" style="margin:0;">${I("arrowLeft", 15)} Back to reports</button>
       <div class="case-top-btns">
-        <button class="btn btn-outline btn-sm" id="det-export">⭳ Export Report</button>
-        <button class="btn btn-outline btn-sm" id="det-refresh">⟳ Refresh</button>
+        <button class="btn btn-outline btn-sm" id="det-export">${I("download")} Export Report</button>
+        <button class="btn btn-outline btn-sm" id="det-refresh">${I("refresh")} Refresh</button>
       </div>
     </div>
     <div class="card case-head">
-      ${thumb ? `<img class="case-thumb" src="${esc(thumb)}" alt="Product">` : `<span class="case-thumb empty">▦</span>`}
+      ${thumb ? `<img class="case-thumb" src="${esc(thumb)}" alt="Product">` : `<span class="case-thumb empty">${I("box", 26)}</span>`}
       <div class="case-title-block">
         <div class="case-name">${esc(d.product || "—")}</div>
         <div class="case-brand">${esc(d.brand || "")}</div>
         <div class="case-chips"><span class="cat-ref">${esc(cat)}</span><span class="cat-ref">${esc(d.city || "")}</span></div>
       </div>
       <div class="case-meta">
-        <div><span>Inspection Date</span><b>▦ ${esc(fmtDate(d.date))}</b></div>
-        <div><span>Location</span><b>◉ ${esc(d.city || "—")}</b></div>
-        <div><span>Official</span><span><b>◉ ${esc(d.officer_name || "—")}</b></span></div>
-        <div><span>Report ID</span><b>▤ ${esc(d.inspection_id || runId)}</b></div>
+        <div><span>Inspection Date</span><b class="mi">${I("clock")}${esc(fmtDate(d.date))}</b></div>
+        <div><span>Location</span><b class="mi">${I("pin")}${esc(d.city || "—")}</b></div>
+        <div><span>Official</span><b class="mi">${I("user")}${esc(d.officer_name || "—")}</b></div>
+        <div><span>Report ID</span><b class="mi">${I("doc")}${esc(d.inspection_id || runId)}</b></div>
       </div>
       <div class="case-pills">${statusChip(d.status)}${casePill(stage, fu)}</div>
     </div>
@@ -1317,35 +1370,36 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
     challan: "Notice (Completed)", legal: "Challan (Issued)", resolved: "—" }[stage];
 
   let metaRows = "";
+  const prevLine = `<div class="det-kv"><span class="k">Previous Stage</span><span class="v"><span class="v-tick">${I("check", 14)}</span> ${esc(prevStage)}</span></div>`;
   if (stage === "none") {
     metaRows = `<div class="det-kv"><span class="k">Inspecting Officer</span><span class="v">${esc(d.officer_name || "—")}</span></div>
       <div class="det-kv"><span class="k">Report Status</span><span class="v">${esc(d.status || "—")}</span></div>
       <div class="det-kv"><span class="k">Previous Stage</span><span class="v">Inspection (Completed)</span></div>`;
   } else if (stage === "notice") {
-    metaRows = `<div class="det-kv"><span class="k">Assigned Officer</span><span class="v">◉ ${esc(assignee)}</span></div>
-      <div class="det-kv"><span class="k">Response Due</span><span class="v">▦ ${esc(sla ? sla.due : "—")}</span></div>
-      <div class="det-kv"><span class="k">SLA</span><span class="v">◷ ${fu.sla_days || 7} days${sla ? (sla.overdue ? ` · <b style="color:var(--danger-fg)">${-sla.days}d overdue</b>` : ` · ${sla.days}d remaining`) : ""}</span></div>
-      <div class="det-kv"><span class="k">Previous Stage</span><span class="v"><span class="v-tick">✓</span> ${esc(prevStage)}</span></div>`;
+    metaRows = `<div class="det-kv"><span class="k">Assigned Officer</span><span class="v"><span class="mi">${I("user", 14)}${esc(assignee)}</span></span></div>
+      <div class="det-kv"><span class="k">Response Due</span><span class="v"><span class="mi">${I("clock", 14)}${esc(sla ? sla.due : "—")}</span></span></div>
+      <div class="det-kv"><span class="k">SLA</span><span class="v"><span class="mi">${I("target", 14)}${fu.sla_days || 7} days${sla ? (sla.overdue ? ` · <b style="color:var(--danger-fg)">${-sla.days}d overdue</b>` : ` · ${sla.days}d remaining`) : ""}</span></span></div>
+      ${prevLine}`;
   } else if (stage === "verification") {
-    metaRows = `<div class="det-kv"><span class="k">Assigned Officer</span><span class="v">◉ ${esc(assignee)}</span></div>
+    metaRows = `<div class="det-kv"><span class="k">Assigned Officer</span><span class="v"><span class="mi">${I("user", 14)}${esc(assignee)}</span></span></div>
       <div class="det-kv"><span class="k">Re-inspection</span><span class="v"><b style="color:var(--success-fg)">Compliant</b></span></div>
-      <div class="det-kv"><span class="k">Previous Stage</span><span class="v"><span class="v-tick">✓</span> ${esc(prevStage)}</span></div>`;
+      ${prevLine}`;
   } else if (stage === "challan") {
     const ch = fu.challan || {};
     metaRows = `<div class="det-kv"><span class="k">Challan No</span><span class="v">${esc(ch.number || "—")}</span></div>
       <div class="det-kv"><span class="k">Amount</span><span class="v"><b>${esc(inr(ch.amount))}</b></span></div>
       <div class="det-kv"><span class="k">Payment</span><span class="v" style="color:var(--danger-fg)"><b>Unpaid</b></span></div>
-      <div class="det-kv"><span class="k">Previous Stage</span><span class="v"><span class="v-tick">✓</span> ${esc(prevStage)}</span></div>`;
+      ${prevLine}`;
   } else if (stage === "legal") {
     const lg = fu.legal || {}, ch = fu.challan || {};
     metaRows = `<div class="det-kv"><span class="k">Legal Ref</span><span class="v">${esc(lg.reference || "—")}</span></div>
       <div class="det-kv"><span class="k">Challan</span><span class="v">${esc(ch.number || "—")} · ${esc(inr(ch.amount))} · Unpaid</span></div>
-      <div class="det-kv"><span class="k">Previous Stage</span><span class="v"><span class="v-tick">✓</span> ${esc(prevStage)}</span></div>`;
+      ${prevLine}`;
   } else {
     const resLbl = { review_passed: "Compliant on re-inspection — supervisor review passed",
       challan_paid: "Challan paid in full", legal_closed: "Legal proceedings concluded" }[fu.resolution || ""] || "Closed";
     metaRows = `<div class="det-kv"><span class="k">Resolution</span><span class="v">${esc(resLbl)}</span></div>
-      <div class="det-kv"><span class="k">Closed On</span><span class="v">${esc(fu.resolved_at ? fmtDate(fu.resolved_at) : "—")}</span></div>
+      <div class="det-kv"><span class="k">Closed On</span><span class="v">${I("calendar", 14)} ${esc(fu.resolved_at ? fmtDate(fu.resolved_at) : "—")}</span></div>
       ${fu.challan ? `<div class="det-kv"><span class="k">Challan</span><span class="v">${esc(fu.challan.number || "—")} · ${esc(inr(fu.challan.amount))}</span></div>` : ""}
       ${fu.legal ? `<div class="det-kv"><span class="k">Legal Ref</span><span class="v">${esc(fu.legal.reference || "—")}</span></div>` : ""}`;
   }
@@ -1353,23 +1407,23 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
   const noticeVer = fu.notice ? fu.notice.version : 0;
   const initiated = !!fu.initiated_at;
   const docsCount = (fu.history || []).filter((ev) => ev.doc).length + 1; // + inspection report
-  const docsLink = `<div class="muted" style="margin-top:12px;">ⓘ Case documents auto-generate as the case moves — <button class="link-btn" data-cgoto="docs">${docsCount} document${docsCount === 1 ? "" : "s"} · View in Documents</button></div>`;
+  const docsLink = `<div class="muted" style="margin-top:12px;display:flex;align-items:center;gap:7px;">${I("info", 15)}<span>Case documents auto-generate as the case moves — <button class="link-btn" data-cgoto="docs">${docsCount} document${docsCount === 1 ? "" : "s"} · View in Documents</button></span></div>`;
 
   let banner = "";
   if (stage === "notice" && !initiated) {
-    banner = `<div class="callout">ⓘ This follow-up was auto-opened — <b>initiate</b> to assign ${esc(d.officer_name || "the inspecting officer")} and send Notice v1. <button class="btn btn-gradient btn-sm" data-cact="initiate" style="margin-left:8px;">Initiate Follow-up</button></div>`;
+    banner = `<div class="callout">${I("info", 15)}<span>This follow-up was auto-opened — <b>initiate</b> to assign ${esc(d.officer_name || "the inspecting officer")} and send Notice v1. <button class="btn btn-gradient btn-sm" data-cact="initiate" style="margin-left:8px;">Initiate Follow-up</button></span></div>`;
   } else if (stage === "notice" && fu.awaiting_challan) {
-    banner = `<div class="callout">ⓘ Re-inspection found the enterprise <b>still non-compliant</b> — ready to raise a challan.</div>`;
+    banner = `<div class="callout">${I("info", 15)}<span>Re-inspection found the enterprise <b>still non-compliant</b> — ready to raise a challan.</span></div>`;
   } else if (stage === "notice" && noticeVer) {
-    banner = `<div class="callout">ⓘ The notice has been generated. Awaiting response from the enterprise. <button class="link-btn" data-cdoc="notice" style="margin-left:8px;">◉ View Notice</button> <button class="link-btn" data-cact="gen_notice">Re-send</button></div>`;
+    banner = `<div class="callout">${I("info", 15)}<span>The notice has been generated. Awaiting response from the enterprise. <button class="link-btn" data-cdoc="notice" style="margin-left:8px;">${I("doc", 13)} View Notice</button> <button class="link-btn" data-cact="gen_notice">Re-send</button></span></div>`;
   } else if (stage === "challan") {
-    banner = `<div class="callout">ⓘ Challan <b>${esc((fu.challan || {}).number || "")}</b> is unpaid. Confirm payment when received, or escalate to legal.</div>`;
+    banner = `<div class="callout">${I("info", 15)}<span>Challan <b>${esc((fu.challan || {}).number || "")}</b> is unpaid. Confirm payment when received, or escalate to legal.</span></div>`;
   }
 
   const acts = [];
-  const doneRow = (t, s) => `<div class="case-act done"><span class="ca-ic ok">✓</span><span class="ca-main"><b>${t}</b><span class="muted small">${s}</span></span></div>`;
-  const lockRow = (t, s) => `<div class="case-act locked"><span class="ca-ic">›</span><span class="ca-main"><b>${t}</b><span class="muted small">${s}</span></span></div>`;
-  const goRow = (t, s, act, extra = "") => `<button class="case-act" data-cact="${act}"><span class="ca-ic">▤</span><span class="ca-main"><b>${t}</b><span class="muted small">${s}</span></span><span class="att-go">›</span>${extra}</button>`;
+  const doneRow = (t, s) => `<div class="case-act done"><span class="ca-ic ok">${I("check")}</span><span class="ca-main"><b>${t}</b><span class="muted small">${s}</span></span></div>`;
+  const lockRow = (t, s) => `<div class="case-act locked"><span class="ca-ic">${I("arrowRight", 14)}</span><span class="ca-main"><b>${t}</b><span class="muted small">${s}</span></span></div>`;
+  const goRow = (t, s, act, extra = "", ic = "doc") => `<button class="case-act" data-cact="${act}"><span class="ca-ic">${I(ic)}</span><span class="ca-main"><b>${t}</b><span class="muted small">${s}</span></span><span class="att-go">${I("arrowRight", 14)}</span>${extra}</button>`;
   if (stage === "none") {
     acts.push(goRow("Initiate Follow-up", "Send notice to assigned officer", "initiate"));
   } else if (!initiated) {
@@ -1432,17 +1486,14 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
 
   const notes = (fu.notes || []).slice().reverse();
   const notesHtml = notes.length ? notes.map((n) =>
-    `<div class="note-item"><span class="note-ic">◉</span><div><b>${esc(n.by_name || n.by || "")}</b>
+    `<div class="note-item"><span class="note-ic">${I("pencil", 14)}</span><div><b>${esc(n.by_name || n.by || "")}</b>
      <span class="muted small"> · ${esc(fmtDate(n.at))}</span><div>${esc(n.text)}</div></div></div>`).join("")
     : `<div class="empty">No notes yet.</div>`;
 
   const cards = tlCards(fu);
-  const strip = cards.slice(-8).map((c) =>
-    `<div class="tl-card"><span class="tl-ic">${esc(c.icon)}</span>
-      <div class="tl-time">${esc(fmtDate(c.at))}</div><b>${esc(c.title)}</b>
-      ${c.sub ? `<div class="muted small">${esc(c.sub)}</div>` : ""}${c.link || ""}</div>`).join("");
+  const strip = cards.slice(-8).map(tlStripHTML).join("");
   const next = nextStepCard(stage, fu);
-  const nextHtml = next ? `<div class="tl-card next"><span class="tl-ic">◷</span>
+  const nextHtml = next ? `<div class="tl-card next"><span class="tl-ic">${I("clock", 14)}</span>
     <div class="tl-time">Next event</div><b>${esc(next.t)}</b><div class="muted small">${esc(next.s)}</div>${next.b}</div>` : "";
 
   host.innerHTML = `
@@ -1453,7 +1504,7 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
           <p class="sub">Track the progress of every stage — documents generate automatically.</p>
           ${paintStepper(stage, fu, sla, revisits)}
           <div class="stage-card">
-            <div class="stage-head"><span class="doc-ic">▤</span>
+            <div class="stage-head"><span class="doc-ic">${I("clipboard", 16)}</span>
               <div><b>${esc(sTitle)}</b><div class="muted small">${esc(sDesc)}</div></div>
               <span class="stage-pill ${stagePill[0]}" style="margin-left:auto;">${esc(stagePill[1])}</span></div>
             <div class="stage-grid single"><div>${metaRows}</div></div>
@@ -1482,7 +1533,7 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
           <div class="notes-list">${notesHtml}</div>
         </div>
         <div class="card esc-card">
-          <div class="esc-head"><span class="esc-ic">⚠</span><b>Escalation Path</b></div>
+          <div class="esc-head"><span class="esc-ic">${I("warn", 14)}</span><b>Escalation Path</b></div>
           <p>If challan is not paid within the due date, create a legal notice and escalate the case.</p>
           <button class="link-btn" data-cgoto="rules">View Policy ›</button>
         </div>
@@ -1562,21 +1613,21 @@ function paintOverviewTab(host, runId, d, fu, r, issues, revisits) {
           <h2>Detected Issues</h2>
           <p class="sub">${issues.length + conflicts.length ? "Declarations that failed or need review" : "No issues — all checks passed"}</p>
           <ul class="issue-list">
-            ${issues.map((c) => `<li><span class="x">●</span><span><b>${esc(c.label)}</b> — ${esc(c.reason)}</span></li>`).join("")}
-            ${conflicts.map((c) => `<li><span class="x">●</span><span><b>MRP consistency</b> — ${esc(c.message)} (${c.values.map((v) => "₹" + v).join(", ")})</span></li>`).join("")}
+            ${issues.map((c) => `<li><span class="x">${I("dot", 13)}</span><span><b>${esc(c.label)}</b> — ${esc(c.reason)}</span></li>`).join("")}
+            ${conflicts.map((c) => `<li><span class="x">${I("dot", 13)}</span><span><b>MRP consistency</b> — ${esc(c.message)} (${c.values.map((v) => "₹" + v).join(", ")})</span></li>`).join("")}
           </ul>
         </div>
         ${officerChecks.length ? `<div class="card">
           <h2>Officer Verification</h2>
           <p class="sub">${officerChecks.length} value${officerChecks.length === 1 ? "" : "s"} confirmed or corrected on device</p>
           <ul class="issue-list">
-            ${officerChecks.map(([k, f]) => `<li><span class="v-tick">✓</span><span><b>${esc(labelById[k] || k)}</b> — AI: “${esc(f.ai_value ?? "—")}” → Officer: “${esc(f.officer_value ?? "—")}”</span></li>`).join("")}
+            ${officerChecks.map(([k, f]) => `<li><span class="v-tick">${I("check", 14)}</span><span><b>${esc(labelById[k] || k)}</b> — AI: “${esc(f.ai_value ?? "—")}” → Officer: “${esc(f.officer_value ?? "—")}”</span></li>`).join("")}
           </ul>
         </div>` : ""}
         <div class="card">
           <h2>Re-visits (${revisits.length})</h2>
           <p class="sub">Follow-up inspections linked to this case</p>
-          ${revisits.length ? `<ul class="issue-list">${revisits.map((rv) => `<li><span class="x">●</span><span><b>${esc(rv.product)}</b> · ${esc(rv.status)} · ${esc(fmtDate(rv.date))} · ${esc(rv.officer_name)} <a href="#" data-revisit="${esc(rv.run_id)}">open</a></span></li>`).join("")}</ul>`
+          ${revisits.length ? `<ul class="issue-list">${revisits.map((rv) => `<li><span class="x">${I("dot", 13)}</span><span><b>${esc(rv.product)}</b> · ${esc(rv.status)} · ${esc(fmtDate(rv.date))} · ${esc(rv.officer_name)} <a href="#" data-revisit="${esc(rv.run_id)}">open</a></span></li>`).join("")}</ul>`
             : `<div class="empty">No re-visits recorded yet.</div>`}
         </div>
         <div class="card">
@@ -1584,7 +1635,7 @@ function paintOverviewTab(host, runId, d, fu, r, issues, revisits) {
           <p class="sub">Similar violations on record</p>
           ${(d.similar && d.similar.length)
             ? `<ul class="issue-list">${d.similar.map((s) =>
-              `<li><span class="x">●</span><span><b>${esc(s.product)}</b> flagged in ${esc(s.city)} · ${esc(fmtDate(s.date))} · ${esc(s.officer_name)}</span></li>`).join("")}</ul>`
+              `<li><span class="x">${I("dot", 13)}</span><span><b>${esc(s.product)}</b> flagged in ${esc(s.city)} · ${esc(fmtDate(s.date))} · ${esc(s.officer_name)}</span></li>`).join("")}</ul>`
             : `<div class="empty">No similar violations found in this region.</div>`}
         </div>
       </div>
@@ -1716,7 +1767,7 @@ function paintHistoryTab(host, fu) {
   host.innerHTML = `<div class="card"><h2>Case History</h2>
     <p class="sub">Every action on this case, newest first.</p>
     ${evs.length ? `<div class="fu-timeline">${evs.map((h) => {
-      const m = TL_META[h.action] || ["●", String(h.action || "Update").replace(/_/g, " ")];
+      const m = TL_META[h.action] || ["dot", String(h.action || "Update").replace(/_/g, " ")];
       return `<div class="fu-ev"><span class="fu-dot"></span><span><b>${esc(m[1])}</b> · ${esc(h.by_name || h.by || "")} · ${esc(fmtDate(h.at))}${h.note ? ` — ${esc(h.note)}` : ""}</span></div>`;
     }).join("")}</div>` : `<div class="empty">No events yet.</div>`}</div>`;
 }
@@ -1738,7 +1789,7 @@ async function vDoc(el, runId, kind) {
   const rec = kind === "notice" ? fu.notice : kind === "challan" ? fu.challan : fu.legal;
   const back = () => navigate("details", runId);
   if (!rec || (kind === "challan" && !rec.number) || (kind === "legal" && !rec.reference)) {
-    el.innerHTML = `<button class="back-link no-print" id="doc-back">← Back to case</button>
+    el.innerHTML = `<button class="back-link no-print" id="doc-back">${I("arrowLeft", 14)} Back to case</button>
       <div class="card"><div class="empty">This ${esc(kind === "legal" ? "legal notice" : kind)} has not been generated yet for this case.</div></div>`;
     $("#doc-back").addEventListener("click", back);
     return;
@@ -1771,7 +1822,7 @@ async function vDoc(el, runId, kind) {
       <p>The enterprise is directed to respond to this notice within <b>15 days</b>, failing which prosecution will be initiated as per law.</p>`;
   }
   el.innerHTML = `
-    <button class="back-link no-print" id="doc-back">← Back to case</button>
+    <button class="back-link no-print" id="doc-back">${I("arrowLeft", 14)} Back to case</button>
     <div class="card print-report">
       <div class="pr-head">
         <div>
@@ -1822,7 +1873,7 @@ async function vReport(el, runId) {
   const fu = d.follow_up || { status: "NONE" };
   const verified = Object.entries(fields).filter(([, f]) => f && f.officer_verified);
   el.innerHTML = `
-    <button class="back-link no-print" id="rep-back">← Back to details</button>
+    <button class="back-link no-print" id="rep-back">${I("arrowLeft", 14)} Back to details</button>
     <div class="card print-report">
       <div class="pr-head">
         <div>
@@ -1853,8 +1904,8 @@ async function vReport(el, runId) {
       ${verified.length ? `<p class="sub">Officer-confirmed values are final for enforcement review; AI values preserved for audit.</p>` : ""}
       ${(r.disclaimer || r.legal_notice) ? `<p class="muted pr-disc">${esc(r.disclaimer || "")} ${esc(r.legal_notice || "")}</p>` : ""}
       <div class="row-actions no-print">
-        <button class="btn btn-gradient btn-sm" id="rep-print">Print / Save as PDF</button>
-        <button class="btn btn-outline btn-sm" id="rep-json">Download JSON</button>
+        <button class="btn btn-gradient btn-sm" id="rep-print">${I("doc", 14)} Print / Save as PDF</button>
+        <button class="btn btn-outline btn-sm" id="rep-json">${I("download", 14)} Download JSON</button>
       </div>
     </div>`;
   $("#rep-back").addEventListener("click", () => navigate("details", runId));
@@ -1894,39 +1945,11 @@ async function vProducts(el) {
   paintProducts(el, scans);
 }
 
-async function vAnalytics(el) {
-  const [tr, brands, officers] = await Promise.all([
-    api("/api/dashboard/trends?days=14"), api("/api/dashboard/brands?limit=8"), api("/api/dashboard/officers"),
-  ]);
-  const maxB = Math.max(1, ...brands.brands.map((b) => b.violations));
-  const ranked = [...officers.officers].sort((a, b) => b.scans - a.scans).slice(0, 6);
-  const maxS = Math.max(1, ...ranked.map((o) => o.scans));
-  el.innerHTML = `
-    <div class="card">
-      <h2>Scans Over Time</h2>
-      <p class="sub">Last 14 days</p>
-      <div class="legend"><span><i style="background:#1c9a4f"></i>Compliant</span><span><i style="background:#e35555"></i>Non-Compliant</span></div>
-      <div class="chart-wrap">${lineChart(tr.labels, tr.compliant, tr.non_compliant)}</div>
-    </div>
-    <div class="grid-2 grid-2-wrap">
-      <div class="card">
-        <h2>Violations by Brand</h2>
-        <p class="sub">Top flagged brands</p>
-        ${hbars(brands.brands.map((b) => ({ label: b.brand, value: b.violations })), maxB, true)}
-      </div>
-      <div class="card">
-        <h2>Officer Activity</h2>
-        <p class="sub">Scans per officer</p>
-        ${hbars(ranked.map((o) => ({ label: `${o.name} (${o.id})`, value: o.scans })), maxS, false)}
-      </div>
-    </div>`;
-}
-
 /* ================= rules reference (PCR 2011) ================= */
 const ruleUI = { filter: "all", query: "" };
 const VERIFY_LABEL = { direct: "Direct OCR", assisted: "Assisted", guard: "Guard logic", none: "Not via photos" };
 
-function vRules(el) {
+async function vRules(el) {
   const catalog = window.PCR_RULES_CATALOG || [];
   const counts = { direct: 0, assisted: 0, guard: 0, none: 0 };
   catalog.forEach((c) => (c.rules || []).forEach((r) => { if (counts[r.verify] != null) counts[r.verify] += 1; }));
@@ -2005,25 +2028,95 @@ function paintRulesCats(host) {
 }
 
 async function vMap(el) {
-  const [locs, pinsRes] = await Promise.all([api("/api/dashboard/locations"), api("/api/dashboard/map-pins")]);
+  const [pinsRes, ana] = await Promise.all([
+    api("/api/dashboard/map-pins"), api("/api/dashboard/map-analytics?days=" + state.mapDays),
+  ]);
   const pins = pinsRes.pins || [];
-  const maxV = Math.max(1, ...locs.locations.map((l) => l.violations));
+  const cities = ana.cities || [];
+  const flagKeys = Object.keys(FLAG_LABELS);
+
   el.innerHTML = `
     <div class="card">
-      <h2>Live Violation Map</h2>
-      <p class="sub">${pins.length ? `${pins.length} GPS-tagged scan${pins.length === 1 ? "" : "s"} · violations in red, heat overlay` : "No GPS-tagged scans yet — allow location on the officer device"}</p>
+      <div class="split-head">
+        <div><h2>Live Violation Map</h2>
+          <p class="sub">${pins.length ? `${pins.length} GPS-tagged scans · heat follows the selected overlay` : "No GPS-tagged scans yet — allow location on the officer device"}</p></div>
+        <div class="cdrop" id="map-days"></div>
+      </div>
+      <div class="heat-toggle" id="heat-toggle" role="group" aria-label="Heatmap overlay">
+        <button class="heat-chip" data-heat="off">${I("pin")}<span>Off</span></button>
+        <button class="heat-chip active" data-heat="severity">${I("target")}<span>Severity</span></button>
+        <span class="heat-sep"></span>
+        ${flagKeys.map((k) => `<button class="heat-chip" data-heat="${k}" style="--hc:${FLAG_COLORS[k]}">${I("flag")}<span>${esc(FLAG_LABELS[k])}</span></button>`).join("")}
+      </div>
       <div id="real-map" style="border-radius:14px; overflow:hidden; border:1px solid var(--border-soft);"></div>
-      <div class="legend" style="margin-top:10px;"><span><i style="background:#ef4444"></i>Violation</span><span><i style="background:#eab308"></i>Review</span><span><i style="background:#22c55e"></i>Compliant</span></div>
+      <div class="legend" style="margin-top:12px;"><span><i style="background:#ef4444"></i>Violation</span><span><i style="background:#eab308"></i>Review</span><span><i style="background:#22c55e"></i>Compliant</span></div>
     </div>
     <div class="grid-2 grid-2-wrap">
       <div class="card">
-        <h2>Violations by Region</h2>
-        <p class="sub">Heatmap of violations by city / region</p>
-        ${hbars(locs.locations.map((l) => ({ label: `${l.city} · ${l.violations} violations`, value: l.violations })), maxV, true)}
+        <h2>Outcome Mix by Zone</h2>
+        <p class="sub">Compliant / review / non-compliant split per city · toggle legend to isolate a verdict</p>
+        <div class="chart-box" id="ch-map-mix"></div>
+      </div>
+      <div class="card">
+        <h2>Hot &amp; Cold Zones</h2>
+        <p class="sub">Scan volume vs violation rate · bubble size = violations · zoom &amp; hover any city</p>
+        <div class="chart-box" id="ch-map-scatter"></div>
       </div>
     </div>`;
-  // Leaflet needs the container in the DOM before initialising.
+
+  _mapMode = "severity";
   setTimeout(() => renderRealMap("real-map", pins), 0);
+
+  $$("#heat-toggle .heat-chip", el).forEach((b) => b.addEventListener("click", () => {
+    _mapMode = b.dataset.heat;
+    $$("#heat-toggle .heat-chip", el).forEach((x) => x.classList.toggle("active", x === b));
+    updateMapOverlays();
+  }));
+
+  mountSingleDrop($("#map-days", el), {
+    value: String(state.mapDays),
+    options: [{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }],
+    onPick: (v) => { state.mapDays = +v; navigate("map"); },
+  });
+
+  paintMapCharts(cities);
+}
+
+function paintMapCharts(cities) {
+  if (!cities.length) return;
+  const names = cities.map((c) => c.city);
+  mountChart("ch-map-mix", {
+    grid: { left: 8, right: 16, top: 30, bottom: 8, containLabel: true },
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    legend: { top: 0, textStyle: { fontSize: 11 }, data: ["Compliant", "Review", "Non-compliant"] },
+    xAxis: { type: "value", splitLine: { lineStyle: { color: "#eef1f5" } } },
+    yAxis: { type: "category", data: names.slice(0, 12), axisLabel: { fontSize: 10 } },
+    series: [
+      { name: "Compliant", type: "bar", stack: "o", data: cities.map((c) => c.compliant),
+        itemStyle: { color: "#22c55e" }, barWidth: "62%" },
+      { name: "Review", type: "bar", stack: "o", data: cities.map((c) => c.review),
+        itemStyle: { color: "#eab308" } },
+      { name: "Non-compliant", type: "bar", stack: "o", data: cities.map((c) => c.violations),
+        itemStyle: { color: "#ef4444", borderRadius: [0, 4, 4, 0] } },
+    ],
+    animation: false,
+  });
+  // Hot/cold scatter: x = volume, y = violation rate %, size = violations.
+  mountChart("ch-map-scatter", {
+    grid: { left: 8, right: 20, top: 16, bottom: 30, containLabel: true },
+    tooltip: { trigger: "item", formatter: (p) => `${p.data[3]}<br/>${p.data[0]} scans · ${p.data[1]}% violation rate<br/>${p.data[2]} flagged` },
+    xAxis: { type: "value", name: "Scans", nameLocation: "middle", nameGap: 22, splitLine: { lineStyle: { color: "#eef1f5" } } },
+    yAxis: { type: "value", name: "Violation %", splitLine: { lineStyle: { color: "#eef1f5" } } },
+    dataZoom: [{ type: "inside" }, { type: "slider", height: 16, bottom: 6 }],
+    series: [{
+      type: "scatter",
+      symbolSize: (d) => Math.max(10, Math.min(46, 10 + d[2] * 2.4)),
+      itemStyle: { color: (p) => p.data[1] >= 30 ? "#ef4444" : p.data[1] >= 15 ? "#eab308" : "#22c55e", opacity: 0.85, borderColor: "#fff", borderWidth: 1 },
+      label: { show: true, formatter: (p) => p.data[3], position: "top", fontSize: 9, color: "#6b7787" },
+      data: cities.map((c) => [c.scans, c.rate, c.violations, c.city]),
+    }],
+    animation: false,
+  });
 }
 
 /* ================= team management (live officers) ================= */
@@ -2126,10 +2219,10 @@ function paintTeam(el) {
   el.innerHTML = `
     <div class="team-live-row"><span class="live-chip"><span class="dot"></span>Live · shared database</span></div>
     <div class="team-kpis">
-      <div class="team-kpi"><span class="team-kpi-ic blue">👤</span><div><span class="team-kpi-label">Total Officers</span><b>${total}</b><span class="team-kpi-sub">across ${cities.length} ${cities.length === 1 ? "city" : "cities"}</span></div></div>
-      <div class="team-kpi"><span class="team-kpi-ic green">📍</span><div><span class="team-kpi-label">Cities</span><b>${cities.length}</b><span class="team-kpi-sub">${cities.length ? "All cities active" : "No cities yet"}</span></div></div>
-      <div class="team-kpi"><span class="team-kpi-ic shield">🛡</span><div><span class="team-kpi-label">Active Officers</span><b>${active}</b><span class="team-kpi-sub">${activePct}% of total</span></div></div>
-      <div class="team-kpi"><span class="team-kpi-ic amber">◷</span><div><span class="team-kpi-label">Pending Invites</span><b>${pending}</b><span class="team-kpi-sub">Awaiting acceptance</span></div></div>
+      <div class="team-kpi"><span class="team-kpi-ic blue">${I("user")}</span><div><span class="team-kpi-label">Total Officers</span><b>${total}</b><span class="team-kpi-sub">across ${cities.length} ${cities.length === 1 ? "city" : "cities"}</span></div></div>
+      <div class="team-kpi"><span class="team-kpi-ic green">${I("pin")}</span><div><span class="team-kpi-label">Cities</span><b>${cities.length}</b><span class="team-kpi-sub">${cities.length ? "All cities active" : "No cities yet"}</span></div></div>
+      <div class="team-kpi"><span class="team-kpi-ic shield">${I("shield")}</span><div><span class="team-kpi-label">Active Officers</span><b>${active}</b><span class="team-kpi-sub">${activePct}% of total</span></div></div>
+      <div class="team-kpi"><span class="team-kpi-ic amber">${I("clock")}</span><div><span class="team-kpi-label">Pending Invites</span><b>${pending}</b><span class="team-kpi-sub">Awaiting acceptance</span></div></div>
     </div>
     <div class="card team-toolbar-card">
       <div class="toolbar team-toolbar">
@@ -2141,7 +2234,7 @@ function paintTeam(el) {
           <button class="link-btn ghost" id="team-clear">Clear All</button>
         </span>
         <span class="team-tools">
-          <button class="btn btn-outline btn-sm" id="team-filter-btn">⧩ Filters${filterCount ? ` · ${filterCount}` : ""}</button>
+          <button class="btn btn-outline btn-sm" id="team-filter-btn">${I("funnel", 13)} Filters${filterCount ? ` · ${filterCount}` : ""}</button>
           <button class="btn btn-outline btn-sm" id="team-refresh" title="Reload from database">Refresh</button>
           <button class="btn btn-gradient btn-sm" id="team-add">＋ Add Officer</button>
         </span>
@@ -2157,7 +2250,7 @@ function paintTeam(el) {
         return `
         <div class="card team-city">
           <button class="team-city-head" data-cityhead="${esc(g.city)}">
-            <span class="team-pin">📍</span><b>${esc(g.city)}</b>
+            <span class="team-pin">${I("pin", 15)}</span><b>${esc(g.city)}</b>
             <span class="count">${cityTotals[g.city]} officer${cityTotals[g.city] === 1 ? "" : "s"}</span>
             <span class="team-chev">${isCollapsed ? "▸" : "▾"}</span>
           </button>
@@ -2170,7 +2263,7 @@ function paintTeam(el) {
                 <td><div class="team-user"><span class="avatar">${esc(teamInitials(o.name))}</span><b>${esc(o.name)}</b></div></td>
                 <td>${teamRolePill(o.team_role)}</td>
                 <td class="muted">${esc(o.id)}</td>
-                <td>${o.phone ? `<span class="team-phone">📞 ${esc(o.phone.startsWith("+") ? o.phone : "+91 " + o.phone)}</span>` : `<span class="muted">—</span>`}</td>
+                <td>${o.phone ? `<span class="team-phone">${I("phone", 13)} ${esc(o.phone.startsWith("+") ? o.phone : "+91 " + o.phone)}</span>` : `<span class="muted">—</span>`}</td>
                 <td>${teamStatusPill(o.status)}</td>
                 <td class="actions-cell"><div class="kebab-wrap">
                   <button class="kebab" data-kebab="${esc(o.id)}" aria-label="Officer actions">•••</button>
@@ -2197,7 +2290,7 @@ function paintTeam(el) {
     <div class="team-drawer-backdrop${t.drawer ? " open" : ""}" id="team-backdrop"></div>
     <aside class="team-drawer${t.drawer ? " open" : ""}" id="team-drawer" aria-label="${t.editing ? "Edit officer" : "Add new officer"}">
       <div class="drawer-head"><div><h2>${t.editing ? "Edit Officer" : "Add New Officer"}</h2><p class="sub">${t.editing ? "Update this officer's details — changes apply immediately" : "Register an officer and assign them to a city"}</p></div>
-        <button class="kebab" id="team-drawer-x" aria-label="Close">✕</button></div>
+        <button class="kebab" id="team-drawer-x" aria-label="Close">${I("x", 14)}</button></div>
       <div class="drawer-steps"><span class="on"><i>1</i>Personal Info</span><span class="on"><i>2</i>Assignment</span><span><i>3</i>Access &amp; Review</span></div>
       <div class="drawer-sec">Personal Information</div>
       <label class="drawer-field"><span>Full Name *</span><input id="to-name" placeholder="Enter full name" autocomplete="off"></label>
@@ -2213,7 +2306,7 @@ function paintTeam(el) {
       <div class="drawer-field"><span>Reporting To (Optional)</span><div class="cdrop" id="to-rep"></div></div>
       <div class="drawer-sec">Additional Details</div>
       <div class="drawer-field"><span>Profile Photo</span>
-        <label class="photo-drop"><input type="file" id="to-photo" accept="image/*" hidden><span class="photo-ic">📤</span><b>Click to upload photo</b><span class="muted small">or drag and drop · PNG, JPG (Max 2MB)</span><span class="muted small" id="to-photo-name"></span></label></div>
+        <label class="photo-drop"><input type="file" id="to-photo" accept="image/*" hidden><span class="photo-ic">${I("upload", 18)}</span><b>Click to upload photo</b><span class="muted small">or drag and drop · PNG, JPG (Max 2MB)</span><span class="muted small" id="to-photo-name"></span></label></div>
       <div class="muted small" id="team-form-msg" style="min-height:18px;"></div>
       <div class="drawer-actions"><button class="btn btn-outline btn-sm" id="team-cancel">Cancel</button><button class="btn btn-gradient btn-sm" id="team-submit">${t.editing ? "Save Changes" : "Add Officer"}</button></div>
       <p class="muted small">The officer signs in on the inspect app with <b>Employee ID + Full Name</b> immediately after creation.</p>

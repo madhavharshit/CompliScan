@@ -504,7 +504,7 @@ def mark_parent_in_progress(parent_run_id: str, child_run_id: str, by_id: str) -
 
 
 def get_revisits(parent_run_id: str) -> list[dict]:
-    rows = list(_scans().find({"parent_run_id": parent_run_id}).sort("date", -1).limit(20))
+    rows = list(_scans().find({"parent_run_id": parent_run_id}, _NO_RESULT).sort("date", -1).limit(20))
     out = []
     for r in rows:
         doc = dict(r)
@@ -534,7 +534,7 @@ def list_followups(status: str = "open", priority: str = "all", assignee: str = 
             {"officer_name": {"$regex": q.strip(), "$options": "i"}},
             {"city": {"$regex": q.strip(), "$options": "i"}},
         ]
-    rows = list(_scans().find(query).sort("follow_up.due_date", 1).limit(max(1, min(500, limit))))
+    rows = list(_scans().find(query, _SLIM_RESULT).sort("follow_up.due_date", 1).limit(max(1, min(500, limit))))
     out = []
     for r in rows:
         doc = dict(r)
@@ -677,6 +677,23 @@ def get_scan(run_id: str) -> dict | None:
 def scan_exists(run_id: str) -> bool:
     return _scans().find_one({"_id": run_id}) is not None
 
+# Heavy nested blobs excluded from list payloads (big Atlas-latency win).
+# Full results are lazy-loaded per case from the detail endpoints instead.
+_SLIM_RESULT = {"result.images": 0, "result.compliance.fields": 0,
+                "result.compliance.checks.field": 0}
+# Officer list: nothing in the row views touches `result`, and openHistoryEntry
+# lazy-fetches detail when raw is null — so drop the blob entirely.
+_NO_RESULT = {"result": 0}
+
+
+def _flag_ids(checks: list) -> list[str]:
+    out = []
+    for c in checks or []:
+        if c.get("status") == "FAIL":
+            out.append(str(c.get("id") or "").strip())
+    return [x for x in out if x]
+
+
 def get_scans(status: str = "all", q: str = "", limit: int = 200, followup: str = "", priority: str = "all") -> list[dict]:
     query = {}
     if status.upper() in ("COMPLIANT", "NON-COMPLIANT", "REVIEW"):
@@ -695,7 +712,7 @@ def get_scans(status: str = "all", q: str = "", limit: int = 200, followup: str 
             {"city": {"$regex": q.strip(), "$options": "i"}},
             {"inspection_id": {"$regex": q.strip(), "$options": "i"}},
         ]
-    rows = list(_scans().find(query).sort("date", -1).limit(max(1, min(500, limit))))
+    rows = list(_scans().find(query, _SLIM_RESULT).sort("date", -1).limit(max(1, min(500, limit))))
     out = []
     for r in rows:
         doc = dict(r)
@@ -712,13 +729,72 @@ def get_scan_detail(run_id: str) -> dict | None:
     return with_computed_followup(doc)
 
 def get_map_pins() -> list[dict]:
-    rows = list(_scans().find({"lat": {"$ne": None}, "lng": {"$ne": None}}).sort("date", -1).limit(500))
+    rows = list(_scans().find({"lat": {"$ne": None}, "lng": {"$ne": None}}, _SLIM_RESULT)
+                .sort("date", -1).limit(500))
     out = []
     for r in rows:
         doc = dict(r)
         doc["run_id"] = doc.pop("_id")
+        checks = ((doc.get("result") or {}).get("compliance") or {}).get("checks") or []
+        doc["flags"] = _flag_ids(checks)
         out.append(doc)
     return out
+
+
+def get_map_analytics(days: int = 30) -> dict:
+    """Aggregations that power the map page: scan/flag counts by city.
+    Server-side so it is fast and DB-synced."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=max(1, min(180, days)))).isoformat()
+    base = {"date": {"$gte": cutoff}}
+    by_city = list(_scans().aggregate([
+        {"$match": base},
+        {"$group": {
+            "_id": "$city",
+            "scans": {"$sum": 1},
+            "violations": {"$sum": {"$cond": [{"$eq": ["$status", "NON-COMPLIANT"]}, 1, 0]}},
+            "review": {"$sum": {"$cond": [{"$eq": ["$status", "REVIEW"]}, 1, 0]}},
+            "compliant": {"$sum": {"$cond": [{"$eq": ["$status", "COMPLIANT"]}, 1, 0]}},
+            "escalated": {"$sum": {"$cond": [{"$eq": ["$follow_up.status", "ESCALATED"]}, 1, 0]}},
+        }},
+        {"$sort": {"violations": -1}},
+    ]))
+    # Per-city failing-check breakdown for the heat overlay.
+    flag_by_city = list(_scans().aggregate([
+        {"$match": {**base, "status": "NON-COMPLIANT"}},
+        {"$project": {
+            "city": 1,
+            "flags": {"$map": {
+                "input": {"$filter": {
+                    "input": {"$ifNull": ["$result.compliance.checks", []]},
+                    "as": "c", "cond": {"$eq": ["$$c.status", "FAIL"]}}},
+                "as": "c", "in": "$$c.id"}},
+        }},
+    ]))
+    flags_map: dict[str, dict] = {}
+    for r in flag_by_city:
+        c = r.get("city") or "Unknown"
+        bucket = flags_map.setdefault(c, {**{fid: 0 for fid in _KNOWN_FLAG_IDS}, "other": 0})
+        for fid in r.get("flags") or []:
+            if fid in bucket:
+                bucket[fid] += 1
+            else:
+                bucket["other"] += 1
+    cities = []
+    for row in by_city:
+        name = row.get("_id") or "Unknown"
+        cities.append({
+            "city": name, "scans": row["scans"], "violations": row["violations"],
+            "review": row["review"], "compliant": row["compliant"],
+            "escalated": row["escalated"],
+            "rate": round(100 * row["violations"] / row["scans"], 1) if row["scans"] else 0,
+            "flags": flags_map.get(name, {}),
+        })
+    return {"days": days, "cities": cities}
+
+
+_KNOWN_FLAG_IDS = ("manufacturer", "address", "product_name", "net_quantity",
+                   "mrp", "date", "consumer_care", "readability")
+
 
 def get_brands(limit: int = 10) -> list[dict]:
     pipeline = [
@@ -755,7 +831,7 @@ def get_officer_scans(officer_id: str, status: str = "all", q: str = "", limit: 
             base["follow_up.assignee_officer_id"] = officer_id
             base["follow_up.status"] = {"$in": ["ASSIGNED", "OPEN", "IN_PROGRESS", "OVERDUE", "ESCALATED"]}
         query = {"$and": [base, {"$or": [{"product": qr}, {"brand": qr}, {"city": qr}, {"inspection_id": qr}]}]}
-    rows = list(_scans().find(query).sort("date", -1).limit(max(1, min(500, limit))))
+    rows = list(_scans().find(query, _NO_RESULT).sort("date", -1).limit(max(1, min(500, limit))))
     out = []
     for r in rows:
         doc = dict(r)
@@ -775,16 +851,23 @@ def get_officer_overview(officer_id: str) -> dict:
             "followups_assigned": assigned}
 
 def get_officers() -> list[dict]:
-    # Lookup scan stats in Python (avoids $sum-over-array mis-counts) and
-    # always return the full team profile so the dashboard filters work live.
+    # One scan-stats aggregation + one officers read — instead of 3 count
+    # queries per officer (which cost ~4s of Atlas round-trips).
+    stats = {row["_id"]: row for row in _scans().aggregate([
+        {"$group": {
+            "_id": "$officer_id",
+            "scans": {"$sum": 1},
+            "violations": {"$sum": {"$cond": [{"$eq": ["$status", "NON-COMPLIANT"]}, 1, 0]}},
+            "compliant": {"$sum": {"$cond": [{"$eq": ["$status", "COMPLIANT"]}, 1, 0]}},
+        }},
+    ]) if row.get("_id")}
     officers = list(_officers().find({}).sort("name", 1))
     out = []
     for r in officers:
         doc = dict(r)
         oid = doc.pop("_id")
-        scans_count = _scans().count_documents({"officer_id": oid})
-        violations = _scans().count_documents({"officer_id": oid, "status": "NON-COMPLIANT"})
-        compliant = _scans().count_documents({"officer_id": oid, "status": "COMPLIANT"})
+        st = stats.get(oid) or {}
+        scans_count = int(st.get("scans") or 0)
         raw_city = (doc.get("city") or "").strip()
         raw_dept = (doc.get("dept") or "").strip()
         if raw_city:
@@ -807,8 +890,8 @@ def get_officers() -> list[dict]:
             "last_seen": doc.get("last_seen"),
             "scans": scans_count,
             "scans_count": scans_count,
-            "violations": violations,
-            "compliant": compliant,
+            "violations": int(st.get("violations") or 0),
+            "compliant": int(st.get("compliant") or 0),
         })
     out.sort(key=lambda o: (-o["scans"], o["name"].lower()))
     return out
@@ -902,6 +985,23 @@ def update_officer(officer_id: str, patch: dict) -> bool:
 def remove_officer(officer_id: str) -> None:
     _officers().delete_one({"_id": officer_id})
     _scans().update_many({"officer_id": officer_id}, {"$set": {"officer_id": None}})
+
+
+# ============================================================
+# Officer preferences — synced to the shared DB so every device
+# a officer signs in on sees the same settings (was localStorage-only).
+# ============================================================
+def get_officer_prefs(officer_id: str) -> dict:
+    row = _officers().find_one({"_id": officer_id}, {"prefs": 1})
+    return dict((row or {}).get("prefs") or {})
+
+
+def set_officer_prefs(officer_id: str, patch: dict) -> dict:
+    allowed = ("default_backend", "assisted_analysis")
+    sets = {f"prefs.{k}": patch[k] for k in allowed if k in patch}
+    if sets:
+        _officers().update_one({"_id": officer_id}, {"$set": sets})
+    return get_officer_prefs(officer_id)
 
 def get_dashboard_overview() -> dict:
     total = _scans().count_documents({})

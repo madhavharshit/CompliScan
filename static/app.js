@@ -110,6 +110,12 @@ const ICONS = {
   warn: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M12 9v4.5M12 17v.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M10.9 4.3 2.7 18a1.8 1.8 0 0 0 1.5 2.7h15.6a1.8 1.8 0 0 0 1.5-2.7L13.1 4.3a1.8 1.8 0 0 0-2.2 0Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
   camera: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2M20 8V6a2 2 0 0 0-2-2h-2M20 16v2a2 2 0 0 1-2 2h-2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.7"/></svg>',
   image: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2.4" stroke="currentColor" stroke-width="1.6"/><circle cx="8.3" cy="9.3" r="1.6" stroke="currentColor" stroke-width="1.5"/><path d="m4 17 5-5 3.2 3.2L16 10.5l4 4.5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+  refresh: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 0 1 15.3-6.4M21 12a9 9 0 0 1-15.3 6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18 3v4h-4M6 21v-4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  arrowRight: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M5 12h13m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  note: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M5 4h11l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 10h8M8 14h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  clock: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 7v5l3.2 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  flag: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M6 21V4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M6 5h10l-1.6 3L16 11H6" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
+  dot: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg>',
 };
 
 const SIDES = ["front", "back", "left", "right", "top", "bottom"];
@@ -169,9 +175,10 @@ const TABBAR_SCREENS = new Set(["home", "history", "reports", "profile"]);
 
 async function navigateToTab(screen) {
   if (screen === "home") await renderHome();
-  if (screen === "history") await renderHistory();
+  if (screen === "history") await renderHistory(_historyFilter || "all");
   if (screen === "reports") await renderReports();
   if (screen === "profile") renderProfile();
+  if (screen === "followup" && _fuCaseRunId) renderFollowupCase();
   showScreen(screen);
 }
 
@@ -306,23 +313,57 @@ async function boot() {
 }
 
 async function enterApp() {
+  await syncOfficerPrefs();
   renderProfile();
   await syncHistoryFromServer();
   await renderHome();
   showScreen("home");
+  hideBootLoader();
   tryGeolocate();
-  // Keep officer view live: resync when tab regains focus
+  // Keep officer view live: resync when tab regains focus or visibility
   window.addEventListener("focus", async () => {
     await syncHistoryFromServer();
     const active = document.querySelector(".screen.active");
     if (!active) return;
     if (active.id === "screen-home") await renderHome();
-    if (active.id === "screen-history") await renderHistory(document.querySelector("#history-filters .filter-chip.active")?.dataset.filter || "all");
+    if (active.id === "screen-history") await renderHistory(_historyFilter || "all");
     if (active.id === "screen-reports") await renderReports();
   });
-  // …and poll for newly assigned follow-ups while the app is open
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) pollOfficerFollowups();
+  });
+  // ...and poll for newly assigned follow-ups while the app is open
   _fuSig = fuSig(state.followups);
-  setInterval(pollOfficerFollowups, 45000);
+  setInterval(pollOfficerFollowups, 20000);
+}
+
+function hideBootLoader() {
+  const el = $("#boot-loader");
+  if (!el) return;
+  el.classList.add("gone");
+  setTimeout(() => el.remove(), 350);
+}
+
+async function syncOfficerPrefs() {
+  try {
+    const res = await authFetch("/api/officer/prefs");
+    const data = await res.json();
+    const prefs = data.prefs || {};
+    if (prefs.default_backend) state.settings.defaultBackend = prefs.default_backend;
+    if (typeof prefs.assisted_analysis === "boolean") state.settings.assistedAnalysis = prefs.assisted_analysis;
+    writeJSON(STORAGE_KEYS.settings, state.settings);
+  } catch (e) { /* offline — keep localStorage values */ }
+}
+
+function pushOfficerPrefs() {
+  writeJSON(STORAGE_KEYS.settings, state.settings);
+  authFetch("/api/officer/prefs", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      default_backend: state.settings.defaultBackend,
+      assisted_analysis: isAssisted(),
+    }),
+  }).catch(() => { /* retried on next change / login */ });
 }
 
 async function logout() {
@@ -392,7 +433,7 @@ function wireStaticEvents() {
     btn.addEventListener("click", async () => {
       const screen = btn.dataset.nav;
       if (screen === "home") await renderHome();
-      if (screen === "history") await renderHistory();
+      if (screen === "history") await renderHistory(_historyFilter || "all");
       if (screen === "reports") await renderReports();
       if (screen === "profile") renderProfile();
       showScreen(screen);
@@ -404,7 +445,10 @@ function wireStaticEvents() {
   $("#qa-reports").addEventListener("click", async () => { await renderReports(); showScreen("reports"); });
 
   // Capture
-  $("#capture-back").addEventListener("click", () => navigateToTab(state.resultOrigin === "history" ? "history" : "home"));
+  $("#capture-back").addEventListener("click", () => {
+    if (state.resultOrigin === "followup" && _fuCaseRunId) { openFollowupCase(_fuCaseRunId, _fuCaseReturnTo); return; }
+    navigateToTab(state.resultOrigin === "history" ? "history" : "home");
+  });
   $("#btn-upload-photos").addEventListener("click", () => $("#bulk-input").click());
   $("#btn-live-capture").addEventListener("click", () => $("#camera-input").click());
   $("#bulk-input").addEventListener("change", async (e) => {
@@ -419,6 +463,11 @@ function wireStaticEvents() {
 
   // Result
   $("#result-back").addEventListener("click", () => navigateToTab(state.resultOrigin));
+  $("#followup-back").addEventListener("click", () => {
+    _fuCaseRunId = null;
+    if (_fuCaseReturnTo === "result" && state.currentRun) { showScreen("result"); return; }
+    navigateToTab(_fuCaseReturnTo === "history" ? "history" : "home");
+  });
   $$(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => activateResultTab(btn.dataset.tab));
   });
@@ -493,12 +542,13 @@ function wireStaticEvents() {
     const order = ["paddle"];
     const next = order[(order.indexOf(state.settings.defaultBackend) + 1) % order.length];
     state.settings.defaultBackend = next;
-    writeJSON(STORAGE_KEYS.settings, state.settings);
+    pushOfficerPrefs();
+    paintSettingsRow();
     toast(`Default OCR engine set to ${next}`);
   });
   $("#profile-assisted").addEventListener("click", () => {
     state.settings.assistedAnalysis = !(state.settings.assistedAnalysis !== false);
-    writeJSON(STORAGE_KEYS.settings, state.settings);
+    pushOfficerPrefs();
     paintAssistedSwitch();
     toast(state.settings.assistedAnalysis ? "Assisted Analysis on" : "Assisted Analysis off");
   });
@@ -579,21 +629,127 @@ function statusLabel(status) {
   return status;
 }
 
+function fuStageOf(fu) {
+  // Mirrors the server's case_stage() so legacy docs (status without stage) read correctly.
+  let st = String((fu || {}).stage || "").toLowerCase();
+  const s = String((fu || {}).status || "NONE").toUpperCase();
+  const open = ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"].includes(s);
+  if (st === "resolved" && open) st = "notice";
+  if (st && st !== "none") return st;
+  if (s === "NONE") return "none";
+  if (s === "RESOLVED") return "resolved";
+  if (s === "ESCALATED") return "legal";
+  if (s === "IN_PROGRESS") return "verification";
+  return "notice";
+}
+
 function fuStageLabel(fu) {
-  const st = String((fu || {}).stage || "").toLowerCase();
-  if (st === "notice") return "Notice issued";
-  if (st === "verification") return "Under review";
+  const st = fuStageOf(fu);
+  if (st === "none") return "Not started";
+  if (st === "notice") return "Notice sent";
+  if (st === "verification") return "Under supervisor review";
   if (st === "challan") return "Challan issued";
   if (st === "legal") return "Legal escalation";
   if (st === "resolved") return "Resolved";
   return null;
 }
 
+function fuSla(fu) {
+  const due = fu && fu.due_date ? new Date(fu.due_date).getTime() : NaN;
+  if (!isFinite(due)) return null;
+  const ms = due - Date.now();
+  const abs = Math.abs(ms);
+  const d = Math.floor(abs / 86400000);
+  const h = Math.floor((abs % 86400000) / 3600000);
+  const text = d >= 1 ? `${d}d` : h >= 1 ? `${h}h` : `${Math.max(1, Math.floor(abs / 60000))}m`;
+  return {
+    overdue: ms < 0,
+    label: ms < 0 ? `${text} overdue` : `${text} left`,
+    cls: ms < 0 ? "over" : d < 2 ? "soon" : "ok",
+  };
+}
+
+function fuMetaBits(h) {
+  const fu = h.followUp || {};
+  const sla = fuSla(fu);
+  const stage = fuStageOf(fu);
+  const prio = String(fu.priority || "medium").toLowerCase();
+  return `
+    <div class="fu-badges">
+      <span class="stage-chip stage-${esc(stage)}">${esc(fuStageLabel(fu) || "Open")}</span>
+      ${sla ? `<span class="sla-chip ${sla.cls}">${ICONS.clock}${esc(sla.label)}</span>` : ""}
+      <span class="prio-chip prio-${esc(prio)}">${esc(prio)} priority</span>
+    </div>`;
+}
+
+function fuTimelineEvents(fu) {
+  const evs = [...(fu.history || [])];
+  const seen = new Set(evs.map((e) => `${e.at}|${e.action}|${e.note}`));
+  (fu.notes || []).forEach((n) => {
+    const key = `${n.at}|note|${n.text}`;
+    if (seen.has(key)) return;
+    evs.push({ at: n.at, by: n.by, by_name: n.by_name, action: "note", note: n.text });
+  });
+  return evs.sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0));
+}
+
+const FU_ACTION_LABELS = {
+  open: "Follow-up opened",
+  assign: "Officer assigned",
+  accept: "Accepted by officer",
+  note: "Note added",
+  resolve: "Marked resolved",
+  reopen: "Case reopened",
+  escalate: "Escalated",
+  initiate: "Case initiated — notice sent",
+  generate_notice: "Notice sent to enterprise",
+  record_outcome: "Re-inspection outcome recorded",
+  generate_challan: "Challan issued",
+  mark_challan_paid: "Challan paid",
+  escalate_legal: "Escalated to legal",
+  resolve_case: "Case resolved",
+  reopen_case: "Case reopened",
+  revisit: "Re-visit captured",
+};
+
+function fuDueMs(fu) {
+  const due = (fu || {}).due_date ? new Date(fu.due_date).getTime() : NaN;
+  return isFinite(due) ? due : 8.64e15;
+}
+
+function followFuCases() {
+  return (state.followups || []).filter(isFollowupOpen)
+    .sort((a, b) => fuDueMs(a.followUp) - fuDueMs(b.followUp));
+}
+
+function findFuCase(runId) {
+  return (state.followups || []).find((x) => x.runId === runId)
+    || state.history.find((x) => x.runId === runId)
+    || null;
+}
+
 let _fuSig = "";
-function fuSig(list) { return (list || []).map((x) => x.runId).sort().join("|"); }
+let _historyFilter = "all";
+function fuSig(list) {
+  return (list || []).map((x) => {
+    const fu = x.followUp || {};
+    return `${x.runId}:${String(fu.stage || "")}:${String(fu.status || "")}:${fu.awaiting_challan ? "A" : ""}`;
+  }).sort().join("|");
+}
+
+async function refreshFollowupUI() {
+  renderFollowupBanner();
+  const active = document.querySelector(".screen.active");
+  if (!active) return;
+  try {
+    if (active.id === "screen-home") await renderHome();
+    if (active.id === "screen-history") await renderHistory(_historyFilter || "all");
+    if (active.id === "screen-followup" && _fuCaseRunId) renderFollowupCase();
+  } catch (e) { /* keep current view */ }
+}
 
 async function pollOfficerFollowups() {
-  // Real-time follow-up updates: lightweight 45s poll, never interrupts photo flow.
+  // Real-time follow-up updates: lightweight 20s poll, never interrupts photo flow.
   try {
     if (document.hidden || !state.officer) return;
     const active = document.querySelector(".screen.active");
@@ -604,15 +760,14 @@ async function pollOfficerFollowups() {
     const sig = fuSig(list);
     if (!_fuSig) { _fuSig = sig; return; }
     if (sig === _fuSig) return;
-    const known = new Set((state.followups || []).map((x) => x.runId));
+    const known = new Map((state.followups || []).map((x) => [x.runId, fuSig([x])]));
     const fresh = list.filter((x) => !known.has(x.runId));
+    const moved = list.filter((x) => known.has(x.runId) && known.get(x.runId) !== fuSig([x]));
     state.followups = list;
     _fuSig = sig;
-    renderFollowupBanner();
-    if (active && active.id === "screen-home" && typeof renderHome === "function") {
-      try { await renderHome(); } catch (e) { /* keep current view */ }
-    }
+    await refreshFollowupUI();
     fresh.forEach((f) => toast(`New follow-up assigned: ${f.product || "case"}`));
+    moved.forEach((m) => toast(`${m.product || "Case"}: ${fuStageLabel(m.followUp || m.follow_up || {}) || "updated"}`));
   } catch (e) { /* best-effort; focus-resync is the backstop */ }
 }
 
@@ -627,7 +782,7 @@ function renderFollowupBanner() {
     banner.style.cssText = "padding:10px 12px;margin-top:10px;";
     anchor.parentNode.insertBefore(banner, anchor);
   }
-  const open = (state.followups || []).filter(isFollowupOpen);
+  const open = followFuCases();
   if (!open.length) {
     banner.innerHTML = "";
     banner.style.display = "none";
@@ -637,45 +792,206 @@ function renderFollowupBanner() {
   banner.innerHTML = `
     <div class="section-title" style="margin:2px 0 8px;">Follow-ups assigned (${open.length})</div>
     ${open.slice(0, 3).map((h) => {
-      const fu = h.followUp || {};
-      const stageLbl = fuStageLabel(fu);
-      return `<div class="hist-item" data-fu-row="${esc(h.runId)}">
+      return `<div class="hist-item fu-item" data-fu-row="${esc(h.runId)}">
         <div class="hist-thumb">${ICONS.warn}</div>
         <div class="hist-info">
           <div class="hn">${esc(h.product || "Unnamed product")}</div>
-          <div class="hd">${esc((fu.priority || "medium").toUpperCase())} · ${esc((fu.status || "OPEN"))}${stageLbl ? " · " + esc(stageLbl) : ""} · ${esc(fmtDate(h.date))}${fu.due_date ? " · due " + esc(fmtDate(fu.due_date)) : ""}</div>
+          <div class="hd">${[h.brand, h.city].filter(Boolean).map((v) => esc(v)).join(" · ") || esc(fmtDate(h.date))}</div>
+          ${fuMetaBits(h)}
         </div>
-        <div class="hist-right"><button class="mini-btn" data-revisit="${esc(h.runId)}">Re-visit</button></div>
+        <div class="hist-right">${ICONS.arrowRight}</div>
       </div>`;
     }).join("")}
-    ${open.length > 3 ? `<div class="empty-note">${open.length - 3} more in History → Follow-ups</div>` : ""}`;
-  banner.querySelectorAll("[data-revisit]").forEach((b) => b.addEventListener("click", (e) => {
-    e.stopPropagation();
-    startRevisit(b.dataset.revisit);
-  }));
+    ${open.length > 3 ? `<button class="fu-more" id="fu-banner-more">View all ${open.length} follow-ups in History</button>` : ""}`;
+  const more = $("#fu-banner-more");
+  if (more) {
+    more.innerHTML += ` ${ICONS.arrowRight}`;
+    more.addEventListener("click", async () => {
+      await renderHistory("FOLLOWUP");
+      showScreen("history");
+    });
+  }
   banner.querySelectorAll("[data-fu-row]").forEach((row) => row.addEventListener("click", () => {
-    const h = state.history.find((x) => x.runId === row.dataset.fuRow)
-      || state.followups.find((x) => x.runId === row.dataset.fuRow);
-    if (h) openHistoryEntry(h.id, "home");
+    openFollowupCase(row.dataset.fuRow, "home");
   }));
 }
 
-function startRevisit(runId) {
+function startRevisit(runId, origin) {
   state.pendingParentRun = runId;
-  startCaptureFlow("home");
+  startCaptureFlow(origin || "home");
   $("#capture-hint").textContent = "Re-visit: capture fresh photos of the same product for follow-up closure.";
   toast("Re-visit started — photos will link to the original case");
 }
 
-async function acceptFollowup(runId) {
+async function fuCaseAction(runId, body, okMsg) {
   try {
-    await authFetch(`/api/inspection/${runId}/followup`, {
+    const res = await authFetch(`/api/inspection/${runId}/followup`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "accept" }),
+      body: JSON.stringify(body),
     });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { toast((data && data.detail) || "Action failed"); return false; }
+    const local = findFuCase(runId);
+    if (local && data.follow_up) local.followUp = data.follow_up;
     await syncHistoryFromServer();
-    toast("Follow-up accepted");
-  } catch (e) { toast("Could not accept follow-up"); }
+    _fuSig = fuSig(state.followups);
+    await refreshFollowupUI();
+    if (okMsg) toast(okMsg);
+    return true;
+  } catch (e) {
+    toast("Could not reach the server");
+    return false;
+  }
+}
+
+async function recordFollowupOutcome(runId, result) {
+  const ok = await fuCaseAction(runId, { action: "record_outcome", result }, "");
+  if (ok) {
+    const h = findFuCase(runId);
+    const label = result === "compliant" ? "now compliant" : "still non-compliant";
+    toast(`Outcome: ${label} · ${fuStageLabel((h && h.followUp) || {}) || "updated"}`);
+  }
+  return ok;
+}
+
+async function addFollowupNote(runId, text) {
+  return fuCaseAction(runId, { action: "add_note", note: text }, "Note added");
+}
+
+/* ============================================================
+   FOLLOW-UP CASE DETAIL
+   ============================================================ */
+let _fuCaseRunId = null;
+let _fuCaseReturnTo = "home";
+let _fuNoteSubmitted = false;
+
+async function openFollowupCase(runId, origin) {
+  const h = findFuCase(runId);
+  if (!h) { toast("Case not found"); return; }
+  _fuCaseRunId = runId;
+  _fuCaseReturnTo = origin || "home";
+  await syncHistoryFromServer();
+  renderFollowupCase();
+  showScreen("followup");
+}
+
+function renderFollowupCase() {
+  const body = $("#followup-body");
+  if (!body) return;
+  const noteEl = $("#fu-note-text");
+  const draft = noteEl && !_fuNoteSubmitted ? noteEl.value : "";
+  _fuNoteSubmitted = false;
+  const h = findFuCase(_fuCaseRunId);
+  if (!h) {
+    body.innerHTML = `<div class="empty-note">This case is no longer in your follow-up queue.</div>`;
+    return;
+  }
+  const fu = h.followUp || {};
+  const stage = fuStageOf(fu);
+  const sla = fuSla(fu);
+  const prio = String(fu.priority || "medium").toLowerCase();
+  const open = isFollowupOpen(h);
+  const ownScan = state.history.some((x) => x.runId === h.runId);
+  const events = fuTimelineEvents(fu);
+  const outcomeEnabled = stage === "notice" || stage === "verification";
+
+  body.innerHTML = `
+    <div class="card fu-case-head">
+      <div class="fu-case-title">
+        <div class="hist-thumb">${ICONS.warn}</div>
+        <div class="fu-case-names">
+          <div class="hn">${esc(h.product || "Unnamed product")}</div>
+          <div class="hd">${[h.brand, h.city, fmtDate(h.date)].filter(Boolean).map((v) => esc(v)).join(" · ")}</div>
+        </div>
+      </div>
+      ${fuMetaBits(h)}
+      <div class="kv-row"><span class="k">Inspection</span><span class="v">${esc(h.id)}</span></div>
+      <div class="kv-row"><span class="k">Scan status</span><span class="v"><span class="status-chip ${esc(h.status)}"><span class="status-dot"></span>${esc(statusLabel(h.status))}</span></span></div>
+      <div class="kv-row"><span class="k">Priority</span><span class="v">${esc(prio)}</span></div>
+      <div class="kv-row"><span class="k">SLA</span><span class="v">${fu.due_date ? `${esc(fmtDate(fu.due_date))}${sla ? ` — <b class="sla-text ${sla.cls}">${esc(sla.label)}</b>` : ""}` : "Not set"}</span></div>
+    </div>
+
+    <div class="section-title">Case progress</div>
+    <div class="fu-stage-track">
+      ${[
+        { s: "notice", label: "Notice + re-visit" },
+        { s: "verification", label: "Supervisor review" },
+        { s: "challan", label: "Challan / legal" },
+        { s: "resolved", label: "Closed" },
+      ].map((node, i) => {
+        const order = { none: -1, notice: 0, verification: 1, challan: 2, legal: 2, resolved: 3 };
+        const cur = order[stage];
+        const cls = cur > i ? "done" : cur === i ? "current" : "";
+        return `<div class="fu-stage-node ${cls}"><span class="fsn-dot">${cls === "done" ? ICONS.check : ""}</span><span>${esc(node.label)}</span></div>`;
+      }).join("")}
+    </div>
+    ${fu.awaiting_challan ? `<div class="coverage-note warn">${ICONS.flag}<span><b>Challan ready.</b> The re-inspection found the product still non-compliant — your supervisor can now raise the challan.</span></div>` : ""}
+
+    <div class="section-title">Actions</div>
+    <div class="card fu-actions">
+      <button class="btn btn-outline" id="fu-case-revisit">${ICONS.camera}<span>Start re-visit</span></button>
+      ${ownScan ? `<button class="btn btn-ghost" id="fu-case-report">${ICONS.arrowRight}<span>Open original report</span></button>` : ""}
+      ${open && outcomeEnabled ? `
+        <div class="fu-outcome-row">
+          <button class="btn btn-primary btn-sm" id="fu-outcome-ok">${ICONS.check}<span>Compliant</span></button>
+          <button class="btn btn-danger-outline btn-sm" id="fu-outcome-bad">${ICONS.cross}<span>Still non-compliant</span></button>
+        </div>
+        <div class="lr-sub" style="text-align:center;margin-top:2px;">Record the outcome after you have completed the re-visit scan.</div>
+      ` : ""}
+      ${open && !outcomeEnabled ? `<div class="lr-sub" style="text-align:center;">Outcome recording is available once your supervisor issues a notice.</div>` : ""}
+    </div>
+
+    <div class="section-title">Add note</div>
+    <div class="card fu-note-card">
+      <textarea class="verify-input fu-note-input" id="fu-note-text" rows="3" placeholder="e.g. Shopkeeper promised to correct MRP declaration by Friday."></textarea>
+      <button class="btn btn-primary btn-sm" id="fu-note-add">${ICONS.note}<span>Add note</span></button>
+    </div>
+
+    <div class="section-title">Case timeline</div>
+    <div class="card">
+      ${events.length ? `<div class="fu-timeline">${events.map((e) => `
+        <div class="fu-tl-item">
+          <span class="fu-tl-dot">${ICONS.dot}</span>
+          <div class="fu-tl-body">
+            <div class="fu-tl-act">${esc(FU_ACTION_LABELS[e.action] || String(e.action || "update").replace(/_/g, " "))}</div>
+            ${e.note ? `<div class="fu-tl-note">${esc(e.note)}</div>` : ""}
+            <div class="fu-tl-meta">${esc(e.by_name || e.by || "system")} · ${esc(fmtDate(e.at))}</div>
+          </div>
+        </div>`).join("")}</div>` : `<div class="empty-note">No activity on this case yet.</div>`}
+    </div>
+  `;
+
+  const rv = $("#fu-case-revisit");
+  if (rv) rv.addEventListener("click", () => startRevisit(h.runId, "followup"));
+  const rep = $("#fu-case-report");
+  if (rep) rep.addEventListener("click", () => openHistoryEntry(h.id, "followup"));
+  const okB = $("#fu-outcome-ok");
+  if (okB) okB.addEventListener("click", () => confirmOutcome(h, "compliant", okB));
+  const badB = $("#fu-outcome-bad");
+  if (badB) badB.addEventListener("click", () => confirmOutcome(h, "non_compliant", badB));
+  const noteB = $("#fu-note-add");
+  if (noteB) noteB.addEventListener("click", async () => {
+    const inp = $("#fu-note-text");
+    const text = inp.value.trim();
+    if (!text) { toast("Type a note first"); return; }
+    noteB.disabled = true;
+    _fuNoteSubmitted = true;
+    const ok = await addFollowupNote(h.runId, text);
+    if (!ok) _fuNoteSubmitted = false;
+    noteB.disabled = false;
+  });
+  const noteInp = $("#fu-note-text");
+  if (noteInp && draft) noteInp.value = draft;
+}
+
+async function confirmOutcome(h, result, btn) {
+  const label = result === "compliant" ? "compliant" : "still non-compliant";
+  if (!confirm(`Mark this re-inspection as ${label}?`)) return;
+  const other = result === "compliant" ? $("#fu-outcome-bad") : $("#fu-outcome-ok");
+  btn.disabled = true;
+  if (other) other.disabled = true;
+  const ok = await recordFollowupOutcome(h.runId, result);
+  if (!ok) { btn.disabled = false; if (other) other.disabled = false; }
 }
 
 /* ============================================================
@@ -985,16 +1301,17 @@ function renderSummary(data) {
       }
       fuBanner.style.display = "";
       fuBanner.innerHTML = `
-        <div class="card-head"><div class="card-ic blue">${ICONS.warn}</div><div class="card-title">Follow-up: ${esc(fu.status)}${fuStageLabel(fu) ? " · " + esc(fuStageLabel(fu)) : ""}${fu.priority ? " · " + esc(fu.priority) : ""}</div></div>
-        <div class="quality-sub">${esc(fu.note || "Supervisor requested a re-visit.")}${fu.due_date ? " · Due " + esc(fmtDate(fu.due_date)) : ""}</div>
+        <div class="card-head"><div class="card-ic blue">${ICONS.warn}</div><div class="card-title">Follow-up · ${esc(fuStageLabel(fu) || fu.status || "Open")}</div></div>
+        ${fuMetaBits(fuEntry)}
+        <div class="quality-sub" style="margin:10px 0 0;">${esc(fu.note || "Supervisor requested a re-visit.")}</div>
         <div class="report-actions" style="margin-top:10px;">
-          <button class="btn btn-primary" id="fu-accept">Accept</button>
+          <button class="btn btn-primary" id="fu-case-open">Open case</button>
           <button class="btn btn-outline" id="fu-revisit">Start Re-visit</button>
         </div>`;
-      const acc = $("#fu-accept");
-      if (acc) acc.addEventListener("click", async () => { if (fuEntry.runId) await acceptFollowup(fuEntry.runId); renderSummary(state.currentRun); });
+      const openBtn = $("#fu-case-open");
+      if (openBtn) openBtn.addEventListener("click", () => { if (fuEntry.runId) openFollowupCase(fuEntry.runId, "result"); });
       const rv = $("#fu-revisit");
-      if (rv) rv.addEventListener("click", () => { if (fuEntry.runId) startRevisit(fuEntry.runId); });
+      if (rv) rv.addEventListener("click", () => { if (fuEntry.runId) startRevisit(fuEntry.runId, "result"); });
     } else if (fuBanner) {
       fuBanner.style.display = "none";
       fuBanner.innerHTML = "";
@@ -1218,7 +1535,7 @@ function buildFindCard(row) {
           <div class="find-label">${esc(row.label)}</div>
           <span class="find-chip ${tone}">${chip}</span>
         </div>
-        <div class="find-val">${esc(shortVal)}${checked ? ` <span class="verify-tag">✓ checked</span>` : ""}</div>
+        <div class="find-val">${esc(shortVal)}${checked ? ` <span class="verify-tag">${ICONS.check} checked</span>` : ""}</div>
         ${assisted ? "" : `<div class="find-reason">${esc(row.reason)}</div>`}
       </div>
       <svg class="find-chev" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1231,9 +1548,9 @@ function buildFindCard(row) {
       ${assisted ? `
       <div class="verify-block">
         ${confirmOnly ? "" : `<input class="verify-input" value="${esc(hasValue ? String(f.value) : "")}" placeholder="Enter correct value" aria-label="Correct value for ${esc(row.label)}">`}
-        <button class="verify-btn${checked ? " done" : ""}" type="button" title="Confirm value" aria-label="Confirm value"${checked ? " disabled" : ""}>✓</button>
+        <button class="verify-btn${checked ? " done" : ""}" type="button" title="Confirm value" aria-label="Confirm value"${checked ? " disabled" : ""}>${ICONS.check}</button>
       </div>
-      <div class="verify-state">${checked ? "✓ Officer-checked" : ""}</div>`
+      <div class="verify-state">${checked ? `${ICONS.check} Officer-checked` : ""}</div>`
       : ""}
     </div>
   `;
@@ -1291,10 +1608,10 @@ async function confirmFinding(row, card) {
       toast("Saved on device — server sync failed");
     }
   }
-  if (vbtn) { vbtn.textContent = "✓"; vbtn.classList.add("done"); }
+  if (vbtn) { vbtn.innerHTML = ICONS.check; vbtn.classList.add("done"); }
   const headVal = card.querySelector(".find-val");
-  if (headVal) headVal.innerHTML = `${esc(row.id === "mrp" && f.value != null ? "₹" + f.value : (f.value != null ? String(f.value) : "Not detected"))} <span class="verify-tag">✓ checked</span>`;
-  if (vstate) vstate.textContent = "✓ Officer-checked" + (typed && typed !== aiVal ? ` — corrected to “${typed}”` : "");
+  if (headVal) headVal.innerHTML = `${esc(row.id === "mrp" && f.value != null ? "₹" + f.value : (f.value != null ? String(f.value) : "Not detected"))} <span class="verify-tag">${ICONS.check} checked</span>`;
+  if (vstate) vstate.innerHTML = `${ICONS.check} Officer-checked${typed && typed !== aiVal ? ` — corrected to “${esc(typed)}”` : ""}`;
   updateAssistProgress();
   toast("Value confirmed");
 }
@@ -1645,14 +1962,20 @@ async function downloadPdf() {
 async function renderHistory(filter = "all") {
   const listEl = $("#history-list");
   const emptyEl = $("#history-empty");
+  const chip = $(`#history-filters .filter-chip[data-filter="${filter}"]`);
+  if (chip) {
+    $$("#history-filters .filter-chip").forEach((c) => c.classList.remove("active"));
+    chip.classList.add("active");
+  }
   // Always refresh from server before painting so officer only sees own scans
   await syncHistoryFromServer();
+  _historyFilter = filter;
   let items;
   if (filter === "FOLLOWUP") {
     const seen = new Set();
     items = [...(state.followups || []), ...state.history.filter(isFollowupOpen)]
       .filter((h) => { if (seen.has(h.runId)) return false; seen.add(h.runId); return true; })
-      .sort((a, b) => new Date(b.date) - new Date(a.date));
+      .sort((a, b) => fuDueMs(a.followUp) - fuDueMs(b.followUp));
   } else {
     items = [...state.history]
       .filter((h) => filter === "all" || h.status === filter)
@@ -1669,24 +1992,26 @@ async function renderHistory(filter = "all") {
     const fu = h.followUp || {};
     const fuOpen = isFollowupOpen(h);
     const row = document.createElement("div");
-    row.className = "hist-item";
+    row.className = "hist-item" + (fuOpen ? " fu-item" : "");
     row.innerHTML = `
       <div class="hist-thumb">${fuOpen ? ICONS.warn : ICONS.image}</div>
       <div class="hist-info">
         <div class="hn">${esc(h.product || "Unnamed product")}</div>
-        <div class="hd">${h.netQuantity ? esc(h.netQuantity) + " · " : ""}${esc(fmtDate(h.date))}${fuOpen ? ` · <b>Follow-up: ${esc((fu.status || "OPEN"))}${fu.priority ? " (" + esc(fu.priority) + ")" : ""}</b>` : ""}</div>
+        <div class="hd">${[h.brand, h.city].filter(Boolean).map((v) => esc(v)).join(" · ") || esc(fmtDate(h.date))}</div>
+        ${fuOpen ? fuMetaBits(h) : ""}
       </div>
       <div class="hist-right">
-        <span class="status-chip ${h.status}"><span class="status-dot"></span>${statusLabel(h.status)}</span>
-        ${fuOpen ? `<button class="mini-btn" data-revisit="${esc(h.runId)}">Re-visit</button>` : ""}
+        ${fuOpen ? `<button class="mini-btn" data-revisit="${esc(h.runId)}">Re-visit</button>`
+                 : `<span class="status-chip ${esc(h.status)}"><span class="status-dot"></span>${esc(statusLabel(h.status))}</span>`}
       </div>
     `;
     row.addEventListener("click", (e) => {
       if (e.target.closest("[data-revisit]")) return;
+      if (fuOpen) { openFollowupCase(h.runId, "history"); return; }
       openHistoryEntry(h.id, "history");
     });
     const rv = row.querySelector("[data-revisit]");
-    if (rv) rv.addEventListener("click", (e) => { e.stopPropagation(); startRevisit(h.runId); });
+    if (rv) rv.addEventListener("click", (e) => { e.stopPropagation(); startRevisit(h.runId, "history"); });
     listEl.appendChild(row);
   });
 }
@@ -1752,6 +2077,12 @@ function renderProfile() {
     ? `Last synced ${fmtDate(state.settings.lastSync)}`
     : "Not synced yet";
   paintAssistedSwitch();
+  paintSettingsRow();
+}
+
+function paintSettingsRow() {
+  const sub = $("#profile-settings-sub");
+  if (sub) sub.textContent = `Default OCR engine: ${(state.settings.defaultBackend || "paddle").toUpperCase()}`;
 }
 
 function isAssisted() {

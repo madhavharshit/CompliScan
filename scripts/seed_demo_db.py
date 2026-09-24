@@ -86,11 +86,22 @@ CITIES = [
     ("Bhopal", 23.2599, 77.4126), ("Patna", 25.5941, 85.1376),
     ("Guwahati", 26.1445, 91.7362), ("Chandigarh", 30.7333, 76.7794),
 ]
+CITY_COORDS = {c: (la, ln) for c, la, ln in CITIES}
 
+# One home city per officer (a real officer is posted to a single region).
+# Scans, map pins and follow-ups all inherit this city, so the Team view
+# clusters cleanly as location -> officers. Delhi & Mumbai run a 2-person
+# team each; the rest are single-post.
 OFFICERS = [
-    ("OFF777", "Sawaransh"), ("OFF666", "Namrata"), ("OFF222", "Yashit"),
-    ("OFF1234", "R. Sharma"), ("OFF999", "Test Officer"),
-    ("OFF3456", "Arjun Mehta"), ("OFF7890", "Kavya Iyer"), ("OFF1122", "Rohit Bansal"),
+    ("OFF777", "Sawaransh", "Delhi"),
+    ("OFF293", "Harshit", "Delhi"),
+    ("OFF666", "Namrata", "Mumbai"),
+    ("OFF1234", "R. Sharma", "Mumbai"),
+    ("OFF222", "Yashit", "Bengaluru"),
+    ("OFF3456", "Arjun Mehta", "Hyderabad"),
+    ("OFF7890", "Kavya Iyer", "Chennai"),
+    ("OFF1122", "Rohit Bansal", "Pune"),
+    ("OFF999", "Test Officer", "Kolkata"),
 ]
 
 CHECKS = [
@@ -219,6 +230,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--count", type=int, default=220)
     ap.add_argument("--wipe", action="store_true")
+    ap.add_argument("--all", action="store_true", help="with --wipe: remove ALL scans incl. manual test ones")
     ap.add_argument("--batch", default=BATCH_DEFAULT)
     ap.add_argument("--no-upload", action="store_true")
     args = ap.parse_args()
@@ -227,13 +239,15 @@ def main() -> None:
     col = db._scans()
 
     if args.wipe:
-        res = col.delete_many({"seeded": 1})
-        print(f"wiped {res.deleted_count} seeded scans")
+        q = {} if args.all else {"seeded": 1}
+        res = col.delete_many(q)
+        print(f"wiped {res.deleted_count} scans ({'all' if args.all else 'seeded only'})")
         return
 
     rng = random.Random(42)
-    for oid, name in OFFICERS:
-        db.upsert_officer(oid, name, "Legal Metrology Department")
+    # Register officers with a single home city each.
+    for oid, name, ocity in OFFICERS:
+        db.add_officer(oid, name, dept=ocity, city=ocity)
 
     if args.no_upload:
         raise SystemExit("re-run without --no-upload so Cloudinary is exercised.")
@@ -262,9 +276,11 @@ def main() -> None:
 
         day_off = int(30 * (rng.random() ** 1.6))
         dt = now - timedelta(days=day_off, hours=rng.randint(0, 23), minutes=rng.randint(0, 59))
-        city, lat, lng = rng.choice(CITIES)
+        # Officer first → city follows the officer's single posting.
+        oid, oname, city = rng.choice(OFFICERS)
+        clat, clng = CITY_COORDS[city]
         use_gps = rng.random() < 0.72
-        oid, oname = rng.choice(OFFICERS[:6] if rng.random() < 0.85 else OFFICERS)
+        lat, lng = clat, clng
         run_id = secrets.token_hex(6)
         while db.scan_exists(run_id):
             run_id = secrets.token_hex(6)
@@ -273,11 +289,11 @@ def main() -> None:
         if fu["status"] != "NONE" and rng.random() < 0.75:
             # advance some follow-ups through the pipeline
             stage = rng.random()
-            assignee = rng.choice(OFFICERS)
+            aoid, aname, acity = rng.choice(OFFICERS)  # usually the reporting officer's own city
             due = (dt + timedelta(days=7)).isoformat()
             fu["due_date"] = due if rng.random() < 0.8 else (dt - timedelta(days=2)).isoformat()
-            fu["assignee_officer_id"] = assignee[0]
-            fu["assignee_name"] = assignee[1]
+            fu["assignee_officer_id"] = aoid
+            fu["assignee_name"] = aname
             if stage < 0.3:
                 fu["status"] = "ASSIGNED"
             elif stage < 0.55:
@@ -286,7 +302,7 @@ def main() -> None:
                 fu["status"] = "RESOLVED"
                 fu["resolved_at"] = (dt + timedelta(days=2)).isoformat()
             fu["history"].append({"at": dt.isoformat(), "by": "SUP001", "action": "assign",
-                                  "note": f"Assigned to {assignee[1]}"})
+                                  "note": f"Assigned to {aname}"})
 
         n_img = rng.choice([1, 1, 2, 2, 3])
         imgs = [{"filename": f"{product[:12]}-{k + 1}.png", "backend": "finetuneocr",
