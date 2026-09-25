@@ -30,7 +30,6 @@
               <div class="eyebrow" id="home-greeting">Hello, Officer!</div>
               <h1 data-i18n>Let's keep the market fair today.</h1>
             </div>
-            <button class="icon-btn refresh-btn" id="home-refresh" aria-label="Refresh"></button>
           </div>
           <div class="loc-badge" id="loc-badge">Acquiring GPS...</div>
         </div>
@@ -147,6 +146,7 @@
         </button>
         <h1 data-i18n>Inspection Result</h1>
         <div class="header-spacer"></div>
+        <button class="btn btn-primary btn-sm" id="result-submit-report" data-i18n>Submit Report</button>
       </div>
       <div class="screen-content">
 
@@ -275,7 +275,10 @@
           </div>
 
           <div class="ev-controls">
-            <select id="ev-select" aria-label="Select image"></select>
+            <div class="cdrop ev-select" id="ev-select-wrap">
+              <button type="button" class="cdrop-btn" id="ev-select-btn" data-i18n aria-haspopup="listbox"><span>Image 1</span><span class="cdrop-chev">▾</span></button>
+              <div class="cdrop-panel" role="listbox" id="ev-select-panel"></div>
+            </div>
             <div class="ev-pager">
               <button class="icon-btn sm" id="ev-prev" aria-label="Previous image">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m15 5-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>

@@ -160,8 +160,12 @@ def default_followup() -> dict:
     }
 
 
-def auto_followup_for_scan(status: str, failed: int = 0, review: int = 0, has_conflict: bool = False) -> dict:
-    """Auto-priority rule agreed: NON-COMPLIANT always opens, REVIEW opens low."""
+def auto_followup_for_scan(status: str, failed: int = 0, review: int = 0, has_conflict: bool = False,
+                           officer_id: str = "", officer_name: str = "") -> dict:
+    """Auto-priority rule agreed: NON-COMPLIANT always opens, REVIEW opens low.
+    Auto-opened follow-ups are already initiated — the inspecting officer owns
+    the re-visit and the SLA starts immediately, so the supervisor is never
+    asked to press 'Initiate Follow-up'."""
     fu = default_followup()
     if status == "NON-COMPLIANT":
         fu["status"] = "OPEN"
@@ -180,7 +184,29 @@ def auto_followup_for_scan(status: str, failed: int = 0, review: int = 0, has_co
         fu["note"] = "Auto-opened: needs officer review."
         fu["history"] = [{"at": fu["created_at"], "by": "system", "action": "open",
                           "note": f"Auto-opened for review ({review} to review)"}]
+    if fu.get("status") == "OPEN":
+        _auto_initiate(fu, officer_id, officer_name)
     return fu
+
+
+def _auto_initiate(fu: dict, officer_id: str, officer_name: str) -> None:
+    """Mark an auto-opened follow-up as already initiated so the supervisor
+    dashboard shows it as running (Notice v1 sent, officer assigned) instead
+    of asking for a redundant 'Initiate Follow-up' press."""
+    now = fu["created_at"] or now_iso()
+    fu["stage"] = "notice"
+    fu["initiated_at"] = now
+    fu["assignee_officer_id"] = officer_id or fu.get("assignee_officer_id")
+    fu["assignee_name"] = officer_name or fu.get("assignee_name") or officer_id
+    fu["created_by"] = fu.get("created_by") or officer_id
+    fu["created_at"] = fu["created_at"] or now
+    fu["sla_days"] = CASE_SLA_DAYS
+    fu["due_date"] = _sla_due(now)
+    fu["notice"] = {"version": 1, "generated_at": now, "due_date": fu["due_date"]}
+    fu.setdefault("history", []).append({
+        "at": now, "by": "system", "action": "initiate",
+        "note": f"Auto-initiated with Officer {fu['assignee_name']}. Notice v1 sent to enterprise.",
+    })
 
 
 def _is_overdue_fu(fu: dict) -> bool:
@@ -316,8 +342,19 @@ def case_stage(fu: dict | None) -> str:
     s = str(fu.get("status") or "NONE").upper()
     if st == "resolved" and s in _OPEN_STATUSES:
         return "notice"  # reopened legacy case → back to notice
-    if st in CASE_STAGES:
+    if st in CASE_STAGES and st != "none":
         return st
+    # "none" is a placeholder for legacy auto-opened docs (never explicitly
+    # initiated): derive the real stage from status, mirroring the frontend.
+    # Prevents record_outcome/generate_challan from failing on legacy rows.
+    if st == "none":
+        if s in ("NONE", "RESOLVED"):
+            return "none" if s == "NONE" else "resolved"
+        if s == "ESCALATED":
+            return "legal"
+        if s == "IN_PROGRESS":
+            return "verification"
+        return "notice"  # OPEN / ASSIGNED / OVERDUE legacy → notice
     if s == "NONE":
         return "none"
     if s == "RESOLVED":

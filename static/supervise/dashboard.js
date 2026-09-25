@@ -1424,16 +1424,9 @@ function paintProducts(el, scans) {
       <td>${prodStatusChip(r.status)}</td>
       <td class="actions-cell"><div class="cdrop">
         <button class="link-btn" data-prodhist="${start + i}">History (${r.reports.length})</button>
-        <div class="prod-hist">
-          <div class="prod-hist-head"><b>${esc(r.product)}</b><div class="muted small">${esc(r.brand)} · all ${r.reports.length} scan${r.reports.length === 1 ? "" : "s"} on record</div></div>
-          ${r.reports.slice(0, 8).map((rp) => `<button class="prod-hist-row" data-prod="${esc(rp.run_id)}">
-              <span class="ph-top">${statusChip(rp.status)}<span>${esc(fmtDate(rp.date))}</span></span>
-              <span class="ph-meta">${esc(rp.city || "—")} · ${esc(rp.officer_name || "—")} · ${esc((rp.run_id || "").slice(0, 8))}</span>
-            </button>`).join("") || `<div class="prod-hist-more">No scans recorded.</div>`}
-          ${r.reports.length > 8 ? `<div class="prod-hist-more">+${r.reports.length - 8} older — use filters above</div>` : ""}
-        </div>
       </div></td>
     </tr>`).join("") || `<tr><td colspan="10"><div class="empty">No products match.</div></td></tr>`;
+  stagger($("#prod-tbody", el) || el);
   $("#prod-pages", el).innerHTML = pagerHTML(state.prodPage, pages);
   wirePager($("#prod-pages", el), (v) => {
     state.prodPage = v === "prev" ? state.prodPage - 1 : v === "next" ? state.prodPage + 1 : +v;
@@ -1441,37 +1434,25 @@ function paintProducts(el, scans) {
   });
   $$("[data-prodhist]", el).forEach((b) => b.addEventListener("click", (e) => {
     e.stopPropagation();
-    const host = b.closest(".cdrop");
-    const wasOpen = host.classList.contains("open");
+    const host = $("#prod-hist-host");
+    const wasOpen = !!(host && host.classList.contains("open"));
     closeAllDrops(null);
-    if (wasOpen) return;
-    const panel = host.querySelector(".prod-hist");
-    const r = b.getBoundingClientRect();
-    panel.style.position = "fixed";
-    panel.style.right = "auto";
-    const W = Math.min(320, window.innerWidth - 24);
-    const left = Math.max(12, Math.min(window.innerWidth - W - 12, r.right - W));
-    panel.style.left = left + "px";
-    panel.style.width = W + "px";
-    panel.style.top = "auto";
-    panel.style.bottom = "auto";
-    host.classList.add("open");
-    const rowH = 58;
-    const hgt = Math.min(460, 74 + Math.min(8, (host.dataset.count || 8)) * rowH + 30);
-    if (r.bottom + hgt + 8 > window.innerHeight && r.top - hgt - 8 > 8) panel.style.top = Math.max(12, r.top - hgt - 6) + "px";
-    else panel.style.top = (r.bottom + 6) + "px";
-    host._onClose = () => { host.classList.remove("open"); };
+    if (wasOpen) { closeProdHistPortal(); return; }
+    const r = (state._prodRows || [])[+b.dataset.prodhist];
+    if (!r) return;
+    openProdHistPortal(b, r);
   }));
   $$("[data-prod]", el).forEach((b) => b.addEventListener("click", (e) => {
     e.stopPropagation();
+    closeProdHistPortal();
     state.selectedRun = b.dataset.prod;
     navigate("details", b.dataset.prod);
   }));
   const re = () => { state.prodPage = 1; paintProducts(el, scans); };
-  let t = null;
+  let deb = null;
   $("#prod-search", el).addEventListener("input", (e) => {
-    clearTimeout(t);
-    t = setTimeout(() => { state.prodSearch = e.target.value; re(); }, 400);
+    clearTimeout(deb);
+    deb = setTimeout(() => { state.prodSearch = e.target.value; re(); }, 400);
   });
   const brandsAll = [...new Set(scans.map((s) => s.brand))].sort();
   const catsAll = [...new Set(scans.map((s) => productCategory(s.product)))].sort();
@@ -1500,6 +1481,56 @@ function paintProducts(el, scans) {
     ],
     onPick: (v) => { state.prodSort = v; re(); },
   });
+}
+
+function openProdHistPortal(b, r) {
+  let host = $("#prod-hist-host");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "prod-hist-host";
+    host.addEventListener("click", (ev) => {
+      const row = ev.target.closest("[data-prod]");
+      if (row) { closeProdHistPortal(); state.selectedRun = row.dataset.prod; navigate("details", row.dataset.prod); }
+    });
+    document.body.appendChild(host);
+  }
+  host.innerHTML = `
+    <div class="prod-hist-head"><b>${esc(r.product)}</b><div class="muted small">${esc(r.brand)} · all ${r.reports.length} scan${r.reports.length === 1 ? "" : "s"} on record</div></div>
+    ${r.reports.slice(0, 8).map((rp) => `<button class="prod-hist-row" data-prod="${esc(rp.run_id)}">
+        <span class="ph-top">${statusChip(rp.status)}<span>${esc(fmtDate(rp.date))}</span></span>
+        <span class="ph-meta">${esc(rp.city || "—")} · ${esc(rp.officer_name || "—")} · ${esc((rp.run_id || "").slice(0, 8))}</span>
+      </button>`).join("") || `<div class="prod-hist-more">No scans recorded.</div>`}
+    ${r.reports.length > 8 ? `<div class="prod-hist-more">+${r.reports.length - 8} older — use filters above</div>` : ""}`;
+  const br = b.getBoundingClientRect();
+  const W = Math.min(340, window.innerWidth - 24);
+  const hgt = Math.min(460, window.innerHeight - 24);
+  let left = br.right - W;
+  if (left < 12) left = Math.min(br.left + 12, window.innerWidth - W - 12);
+  left = Math.max(12, Math.min(window.innerWidth - W - 12, left));
+  host.style.left = left + "px";
+  host.style.width = W + "px";
+  host.style.maxHeight = hgt + "px";
+  let top = br.bottom + 6;
+  if (top + hgt > window.innerHeight - 8) top = Math.max(12, br.top - hgt - 6);
+  top = Math.max(12, Math.min(window.innerHeight - hgt - 12, top));
+  host.style.top = top + "px";
+  host.style.transform = "";
+  host.classList.add("open");
+}
+
+function closeProdHistPortal() {
+  const host = $("#prod-hist-host");
+  if (host) { host.classList.remove("open"); host.innerHTML = ""; }
+}
+if (!window._closeProdHist) {
+  window._closeProdHist = (ev) => {
+    const host = $("#prod-hist-host");
+    if (host && host.classList.contains("open")) {
+      if (ev.target && ev.target.closest && ev.target.closest("#prod-hist-host")) return;
+      closeProdHistPortal();
+    }
+  };
+  document.addEventListener("click", window._closeProdHist);
 }
 
 function paintInsights(el, scans, kpis) {
@@ -1664,9 +1695,9 @@ async function vReports(el, opts = {}) {
     navigate("reports");
   });
   const search = $("#rep-search", el);
-  let t = null;
+  let deb = null;
   search.addEventListener("input", () => {
-    clearTimeout(t);
+    clearTimeout(deb);
     const val = search.value;
     t = setTimeout(async () => {
       state.scanQuery = val;
@@ -1790,12 +1821,37 @@ function caseStage(fu) {
   const st = String(fu.stage || "").toLowerCase();
   const s = String(fu.status || "NONE").toUpperCase();
   if (st === "resolved" && ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"].includes(s)) return "notice";
-  if (["none", "notice", "challan", "verification", "legal", "resolved"].includes(st)) return st;
+  if (["notice", "challan", "verification", "legal", "resolved"].includes(st)) return st;
+  if (st === "none") {
+    // Legacy auto-opened docs carry stage:"none" (never explicitly initiated) —
+    // derive the real stage from status so the pipeline matches the server.
+    if (s === "NONE") return "none";
+    if (s === "RESOLVED") return "resolved";
+    if (s === "ESCALATED") return "legal";
+    if (s === "IN_PROGRESS") return "verification";
+    return "notice";
+  }
   if (s === "NONE") return "none";
   if (s === "RESOLVED") return "resolved";
   if (s === "ESCALATED") return "legal";
   if (s === "IN_PROGRESS") return "verification";
   return "notice";
+}
+
+// Auto-opened follow-ups (raised by the system from a NON-COMPLIANT/REVIEW
+// scan) are already initiated — the inspecting officer owns the re-visit and
+// the SLA is live, so the supervisor is never asked to press "Initiate".
+function fuAutoInitiated(fu) {
+  fu = fu || {};
+  if (fu.initiated_at) return true;
+  const note = String(fu.note || "");
+  if (/auto-opened|auto opened/i.test(note)) return true;
+  return Array.isArray(fu.history) && fu.history.some((e) =>
+    String(e.action || "") === "open" && String(e.by || "") === "system" && /auto/i.test(String(e.note || "")));
+}
+
+function autoInitiatedStage(fu) {
+  return fuAutoInitiated(fu) && caseStage(fu) === "none" ? "notice" : caseStage(fu);
 }
 
 function caseSla(fu) {
@@ -1947,7 +2003,7 @@ async function vDetails(el, runId) {
   }
   const r = d.result || {};
   const fu = d.follow_up || { status: "NONE", history: [] };
-  const stage = caseStage(fu);
+  const stage = autoInitiatedStage(fu);
   if (!state.detTab) state.detTab = stage === "none" ? "overview" : "followup";
   const tab = state.detTab;
   const sla = caseSla(fu);
@@ -2058,7 +2114,7 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
   }
 
   const noticeVer = fu.notice ? fu.notice.version : 0;
-  const initiated = !!fu.initiated_at;
+  const initiated = fu.initiated_at || fuAutoInitiated(fu);
   const docsCount = (fu.history || []).filter((ev) => ev.doc).length + 1; // + inspection report
   const docsLink = `<div class="muted" style="margin-top:12px;display:flex;align-items:center;gap:7px;">${I("info", 15)}<span>Case documents auto-generate as the case moves — <button class="link-btn" data-cgoto="docs">${docsCount} document${docsCount === 1 ? "" : "s"} · View in Documents</button></span></div>`;
 
@@ -2219,9 +2275,9 @@ function paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues) {
     }
   }));
   $$("[data-cgoto]", host).forEach((b) => b.addEventListener("click", () => {
-    const t = b.dataset.cgoto;
-    if (t === "rules") { navigate("rules"); return; }
-    state.detTab = t;
+    const tab = b.dataset.cgoto;
+    if (tab === "rules") { navigate("rules"); return; }
+    state.detTab = tab;
     navigate("details", runId);
   }));
   $$("[data-cdoc]", host).forEach((b) => b.addEventListener("click", () => {
@@ -2325,9 +2381,9 @@ function paintChallanTab(host, runId, d, fu, stage) {
       : `<div class="empty">No challan on this case yet.</div>`}
     </div>`;
   const go = async (body, okMsg) => {
-    const t = toast("Saving…", "info", 6000);
-    try { await caseAct(runId, body); if (t) t(); if (okMsg) toast(okMsg, "success"); state.detTab = "challan"; navigate("details", runId); }
-    catch (e) { if (t) t(); toast(e.message, "error"); }
+    const dismiss = toast("Saving…", "info", 6000);
+    try { await caseAct(runId, body); if (dismiss) dismiss(); if (okMsg) toast(okMsg, "success"); state.detTab = "challan"; navigate("details", runId); }
+    catch (e) { if (dismiss) dismiss(); toast(e.message, "error"); }
   };
   const v = $("#ch-view", host);
   if (v) v.addEventListener("click", () => { state.docKind = "challan"; navigate("doc", runId); });
@@ -2365,15 +2421,15 @@ function paintLegalTab(host, runId, d, fu, stage) {
   if (v) v.addEventListener("click", () => { state.docKind = "legal"; navigate("doc", runId); });
   const g = $("#lg-go", host);
   if (g) g.addEventListener("click", async () => {
-    const t = toast("Saving…", "info", 6000);
-    try { await caseAct(runId, { action: "escalate_legal" }); if (t) t(); toast("Escalated to legal — notice generated", "success"); state.detTab = "legal"; navigate("details", runId); }
-    catch (e) { if (t) t(); toast(e.message, "error"); }
+    const dismiss = toast("Saving…", "info", 6000);
+    try { await caseAct(runId, { action: "escalate_legal" }); if (dismiss) dismiss(); toast("Escalated to legal — notice generated", "success"); state.detTab = "legal"; navigate("details", runId); }
+    catch (e) { if (dismiss) dismiss(); toast(e.message, "error"); }
   });
   const rs = $("#lg-resolve", host);
   if (rs) rs.addEventListener("click", async () => {
-    const t = toast("Saving…", "info", 6000);
-    try { await caseAct(runId, { action: "resolve_case" }); if (t) t(); toast("Case resolved", "success"); navigate("details", runId); }
-    catch (e) { if (t) t(); toast(e.message, "error"); }
+    const dismiss = toast("Saving…", "info", 6000);
+    try { await caseAct(runId, { action: "resolve_case" }); if (dismiss) dismiss(); toast("Case resolved", "success"); navigate("details", runId); }
+    catch (e) { if (dismiss) dismiss(); toast(e.message, "error"); }
   });
 }
 
@@ -2639,10 +2695,10 @@ async function vRules(el) {
     paint();
   }));
   const search = $("#rules-search", el);
-  let t = null;
+  let deb = null;
   search.addEventListener("input", () => {
-    clearTimeout(t);
-    t = setTimeout(() => { ruleUI.query = search.value; paint(); }, 300);
+    clearTimeout(deb);
+    deb = setTimeout(() => { ruleUI.query = search.value; paint(); }, 300);
   });
   paint();
 }
@@ -2694,21 +2750,19 @@ async function vMap(el) {
   const pins = pinsR.data.pins || [];
   const cities = anaR.data.cities || [];
   const officers = (offR.data.officers || []).map(normalizeOfficer);
-  const flagKeys = Object.keys(FLAG_LABELS);
 
   el.innerHTML = `
     <div class="card">
       <div class="split-head">
         <div><h2>${t("Live Violation Map")}</h2>
           <p class="sub">${pins.length ? `${pins.length} ${t("GPS-tagged scans")} · ${t("heat follows the selected overlay")}` : t("No GPS-tagged scans yet — allow location on the officer device")}</p></div>
-        <div class="cdrop" id="map-days"></div>
-      </div>
-      <div class="heat-toggle" id="heat-toggle" role="group" aria-label="${t("Heatmap overlay")}">
-        <span class="heat-cap">${t("Heatmap")}</span>
-        <button class="heat-chip" data-heat="off">${I("pin")}<span>${t("Off")}</span></button>
-        <button class="heat-chip active" data-heat="severity">${I("target")}<span>${t("Severity")}</span></button>
-        <span class="heat-sep"></span>
-        ${flagKeys.map((k) => `<button class="heat-chip" data-heat="${k}" style="--hc:${FLAG_COLORS[k]}">${I("flag")}<span>${t(FLAG_LABELS[k])}</span></button>`).join("")}
+        <div class="heat-toggle">
+          <span class="heat-cap">${t("Heatmap")}</span>
+          <span class="heat-pill-group">
+            <button class="heat-pill${_mapMode === "off" ? " active" : ""}" data-heat="off" type="button">${t("Off")}</button>
+            <button class="heat-pill${_mapMode !== "off" ? " active" : ""}" data-heat="severity" type="button">${t("Severity")}</button>
+          </span>
+        </div>
       </div>
       <div id="real-map" style="border-radius:14px; overflow:hidden; border:1px solid var(--border-soft);"></div>
       <div class="legend" style="margin-top:12px;"><span><i style="background:#ef4444"></i>${t("Violation")}</span><span><i style="background:#eab308"></i>${t("Review")}</span><span><i style="background:#22c55e"></i>${t("Compliant")}</span></div>
@@ -2736,20 +2790,13 @@ async function vMap(el) {
       </div>
     </div>`;
 
-  _mapMode = "severity";
   setTimeout(() => renderRealMap("real-map", pins), 0);
 
-  $$("#heat-toggle .heat-chip", el).forEach((b) => b.addEventListener("click", () => {
+  $$("[data-heat]", el).forEach((b) => b.addEventListener("click", () => {
     _mapMode = b.dataset.heat;
-    $$("#heat-toggle .heat-chip", el).forEach((x) => x.classList.toggle("active", x === b));
+    $$("[data-heat]", el).forEach((x) => x.classList.toggle("active", x === b));
     updateMapOverlays();
   }));
-
-  mountSingleDrop($("#map-days", el), {
-    value: String(state.mapDays),
-    options: [{ value: "7", label: t("Last 7 days") }, { value: "30", label: t("Last 30 days") }, { value: "90", label: t("Last 90 days") }],
-    onPick: (v) => { state.mapDays = +v; invalidate("/api/dashboard/map-analytics"); navigate("map"); },
-  });
 
   paintMapCharts(cities, officers, pins);
 }
@@ -2867,12 +2914,12 @@ function teamStatusPill(status) {
 }
 
 function teamFiltered(all) {
-  const t = state.team;
-  const q = (t.q || "").trim().toLowerCase();
+  const tm = state.team;
+  const q = (tm.q || "").trim().toLowerCase();
   return all.filter((o) => {
-    if (t.cities && t.cities.length && !t.cities.includes(o.city)) return false;
-    if (t.role !== "all" && o.team_role !== t.role) return false;
-    if (t.status !== "all" && o.status !== t.status) return false;
+    if (tm.cities && tm.cities.length && !tm.cities.includes(o.city)) return false;
+    if (tm.role !== "all" && o.team_role !== tm.role) return false;
+    if (tm.status !== "all" && o.status !== tm.status) return false;
     if (q && !`${o.name} ${o.id} ${o.email} ${o.phone} ${o.city}`.toLowerCase().includes(q)) return false;
     return true;
   }).sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name));
@@ -2882,15 +2929,15 @@ async function vTeam(el) {
   const data = (await apiCached("/api/dashboard/officers")).data;
   state._teamCache = (data.officers || []).map(normalizeOfficer);
   if (!state.team) state.team = { q: "", cities: [], role: "all", status: "all", page: 1, per: 12, expanded: [], collapsed: [], filtersOpen: true, drawer: false, editing: null };
-  const t = state.team;
-  if (!Array.isArray(t.cities)) t.cities = [];
-  if (!Array.isArray(t.expanded)) t.expanded = [];
-  if (!Array.isArray(t.collapsed)) t.collapsed = [];
+  const tm = state.team;
+  if (!Array.isArray(tm.cities)) tm.cities = [];
+  if (!Array.isArray(tm.expanded)) tm.expanded = [];
+  if (!Array.isArray(tm.collapsed)) tm.collapsed = [];
   paintTeam(el);
 }
 
 function paintTeam(el) {
-  const t = state.team;
+  const tm = state.team;
   const all = (state._teamCache || []).map(normalizeOfficer);
   const filtered = teamFiltered(all);
   const total = all.length;
@@ -2898,12 +2945,12 @@ function paintTeam(el) {
   const active = all.filter((o) => o.status === "Active").length;
   const pending = all.filter((o) => o.status === "Pending").length;
   const activePct = total ? Math.round((100 * active) / total) : 0;
-  const filterCount = ((t.cities || []).length ? 1 : 0) + (t.role !== "all" ? 1 : 0) + (t.status !== "all" ? 1 : 0) + (t.q.trim() ? 1 : 0);
+  const filterCount = ((tm.cities || []).length ? 1 : 0) + (tm.role !== "all" ? 1 : 0) + (tm.status !== "all" ? 1 : 0) + (tm.q.trim() ? 1 : 0);
 
-  const per = t.per || 12;
+  const per = tm.per || 12;
   const pages = Math.max(1, Math.ceil(filtered.length / per));
-  t.page = Math.min(Math.max(1, t.page), pages);
-  const start = (t.page - 1) * per;
+  tm.page = Math.min(Math.max(1, tm.page), pages);
+  const start = (tm.page - 1) * per;
   const slice = filtered.slice(start, start + per);
 
   // City totals across the whole filtered set (headers stay truthful per page).
@@ -2919,8 +2966,8 @@ function paintTeam(el) {
   });
 
   const end = Math.min(filtered.length, start + per);
-  const collapsed = t.collapsed || [];
-  const expanded = t.expanded || [];
+  const collapsed = tm.collapsed || [];
+  const expanded = tm.expanded || [];
 
   el.innerHTML = `
     <div class="team-kpis">
@@ -2931,8 +2978,8 @@ function paintTeam(el) {
     </div>
     <div class="card team-toolbar-card">
       <div class="toolbar team-toolbar">
-        <input class="search team-search" id="team-search" placeholder="Search by name, ID, email, phone, or city…" value="${esc(t.q)}" autocomplete="off">
-        <span class="team-filter-set"${t.filtersOpen ? "" : ' style="display:none;"'}>
+        <input class="search team-search" id="team-search" placeholder="Search by name, ID, email, phone, or city…" value="${esc(tm.q)}" autocomplete="off">
+        <span class="team-filter-set"${tm.filtersOpen ? "" : ' style="display:none;"'}>
           <span class="cdrop" id="tf-city"></span>
           <span class="cdrop" id="tf-role"></span>
           <span class="cdrop" id="tf-status"></span>
@@ -2962,7 +3009,7 @@ function paintTeam(el) {
           ${isCollapsed ? "" : `
           <div style="overflow-x:auto;"><table class="data team-table">
             <colgroup><col class="c-user"><col class="c-role"><col class="c-id"><col class="c-contact"><col class="c-status"><col class="c-act"></colgroup>
-            <thead><tr><th>${t("Name")}</th><th>${t("Role")}</th><th>${t("ID")}</th><th>${t("Contact")}</th><th>${t("Status")}</th><th></th></tr></thead>
+            <thead><tr><th>Name</th><th>Role</th><th>ID</th><th>Contact</th><th>Status</th><th></th></tr></thead>
             <tbody>
               ${shown.map((o) => `
               <tr>
@@ -2971,16 +3018,7 @@ function paintTeam(el) {
                 <td class="muted">${esc(o.id)}</td>
                 <td>${o.phone ? `<span class="team-phone">${I("phone", 13)} ${esc(o.phone.startsWith("+") ? o.phone : "+91 " + o.phone)}</span>` : `<span class="muted">—</span>`}</td>
                 <td>${teamStatusPill(o.status)}</td>
-                <td class="actions-cell"><div class="kebab-wrap">
-                  <button class="kebab" data-kebab="${esc(o.id)}" aria-label="Officer actions">•••</button>
-                  <div class="kebab-menu" data-menu="${esc(o.id)}">
-                    <button data-edit="${esc(o.id)}">Edit Details</button>
-                    ${o.status !== "Active" ? `<button data-act="Active" data-id="${esc(o.id)}">Set Active</button>` : ""}
-                    ${o.status !== "On Leave" ? `<button data-act="On Leave" data-id="${esc(o.id)}">Set On Leave</button>` : ""}
-                    ${o.status !== "Suspended" ? `<button data-act="Suspended" data-id="${esc(o.id)}">Suspend</button>` : ""}
-                    <button class="danger" data-remove="${esc(o.id)}">Remove</button>
-                  </div>
-                </div></td>
+                <td class="actions-cell"><button class="kebab" data-kebab="${esc(o.id)}" aria-label="Officer actions">•••</button></td>
               </tr>`).join("") || `<tr><td colspan="6"><div class="empty">No officers in this group.</div></td></tr>`}
             </tbody>
           </table></div>
@@ -2992,39 +3030,15 @@ function paintTeam(el) {
     <div class="team-foot">
       <span class="muted">Showing ${filtered.length ? `${start + 1}–${end}` : "0"} of ${filtered.length} officer${filtered.length === 1 ? "" : "s"}${filtered.length !== all.length ? ` (filtered from ${all.length})` : ""}</span>
       <div class="pager" id="team-pages"></div>
-    </div>
-    <div class="team-drawer-backdrop${t.drawer ? " open" : ""}" id="team-backdrop"></div>
-    <aside class="team-drawer${t.drawer ? " open" : ""}" id="team-drawer" aria-label="${t.editing ? "Edit officer" : "Add new officer"}">
-      <div class="drawer-head"><div><h2>${t.editing ? "Edit Officer" : "Add New Officer"}</h2><p class="sub">${t.editing ? "Update this officer's details — changes apply immediately" : "Register an officer and assign them to a city"}</p></div>
-        <button class="kebab" id="team-drawer-x" aria-label="Close">${I("x", 14)}</button></div>
-      <div class="drawer-steps"><span class="on"><i>1</i>Personal Info</span><span class="on"><i>2</i>Assignment</span><span><i>3</i>Access &amp; Review</span></div>
-      <div class="drawer-sec">Personal Information</div>
-      <label class="drawer-field"><span>Full Name *</span><input id="to-name" placeholder="Enter full name" autocomplete="off"></label>
-      <label class="drawer-field"><span>Email Address *</span><input id="to-email" placeholder="officer@company.com" autocomplete="off"></label>
-      <div class="drawer-field"><span>Phone Number *</span>
-        <div class="phone-row"><select id="to-code" aria-label="Country code"><option value="+91">+91</option><option value="+1">+1</option><option value="+44">+44</option><option value="+61">+61</option></select><input id="to-phone" placeholder="98765 43210" autocomplete="off"></div></div>
-      <label class="drawer-field"><span>Employee ID *</span><input id="to-id" placeholder="e.g. OFF1234" autocomplete="off"${t.editing ? " disabled" : ""}></label>
-      <div class="drawer-field"><span>Role *</span><div class="cdrop" id="to-role"></div></div>
-      <div class="drawer-sec">City &amp; Assignment</div>
-      <div class="drawer-field"><span>City *</span><div class="cdrop" id="to-city-dd"></div>
-        <input id="to-city" placeholder="Type new city name" autocomplete="off" style="display:none;margin-top:6px;"></div>
-      <div class="drawer-field"><span>Status *</span><div class="cdrop" id="to-status"></div></div>
-      <div class="drawer-field"><span>Reporting To (Optional)</span><div class="cdrop" id="to-rep"></div></div>
-      <div class="drawer-sec">Additional Details</div>
-      <div class="drawer-field"><span>Profile Photo</span>
-        <label class="photo-drop"><input type="file" id="to-photo" accept="image/*" hidden><span class="photo-ic">${I("upload", 18)}</span><b>Click to upload photo</b><span class="muted small">or drag and drop · PNG, JPG (Max 2MB)</span><span class="muted small" id="to-photo-name"></span></label></div>
-      <div class="muted small" id="team-form-msg" style="min-height:18px;"></div>
-      <div class="drawer-actions"><button class="btn btn-outline btn-sm" id="team-cancel">Cancel</button><button class="btn btn-gradient btn-sm" id="team-submit">${t.editing ? "Save Changes" : "Add Officer"}</button></div>
-      <p class="muted small">The officer signs in on the inspect app with <b>Employee ID + Full Name</b> immediately after creation.</p>
-    </aside>`;
+    </div>`;
 
   // pager
   const pg = $("#team-pages", el);
   if (pg) {
     const pagesTotal = Math.max(1, Math.ceil(filtered.length / per));
-    pg.innerHTML = pagerHTML(t.page, pagesTotal);
+    pg.innerHTML = pagerHTML(tm.page, pagesTotal);
     wirePager(pg, (v) => {
-      t.page = v === "prev" ? t.page - 1 : v === "next" ? t.page + 1 : +v;
+      tm.page = v === "prev" ? tm.page - 1 : v === "next" ? tm.page + 1 : +v;
       paintTeam(el);
     });
   }
@@ -3035,8 +3049,8 @@ function paintTeam(el) {
   search.addEventListener("input", () => {
     clearTimeout(deb);
     deb = setTimeout(() => {
-      t.q = search.value;
-      t.page = 1;
+      tm.q = search.value;
+      tm.page = 1;
       paintTeam(el);
       const back = $("#team-search", el);
       if (back) { back.focus({ preventScroll: true }); back.setSelectionRange(back.value.length, back.value.length); }
@@ -3047,249 +3061,339 @@ function paintTeam(el) {
   // City is multi-select: changes apply once when the panel closes, so the
   // list never re-renders on each individual checkbox toggle.
   mountMultiDrop($("#tf-city", el), {
-    values: t.cities || [],
+    values: tm.cities || [],
     options: cities,
     allLabel: "All Cities",
     prefix: "Cities",
-    onApply: (v) => { t.cities = v; t.page = 1; paintTeam(el); },
+    onApply: (v) => { tm.cities = v; tm.page = 1; paintTeam(el); },
   });
   mountSingleDrop($("#tf-role", el), {
-    value: t.role,
+    value: tm.role,
     options: [{ value: "all", label: "All Roles" }, { value: "Inspector", label: "Inspector" }, { value: "Supervisor", label: "Supervisor" }],
-    onPick: (v) => { t.role = v; t.page = 1; paintTeam(el); },
+    onPick: (v) => { tm.role = v; tm.page = 1; paintTeam(el); },
   });
   mountSingleDrop($("#tf-status", el), {
-    value: t.status,
+    value: tm.status,
     options: [{ value: "all", label: "All Statuses" }, { value: "Active", label: "Active" }, { value: "On Leave", label: "On Leave" }, { value: "Suspended", label: "Suspended" }, { value: "Pending", label: "Pending" }],
-    onPick: (v) => { t.status = v; t.page = 1; paintTeam(el); },
+    onPick: (v) => { tm.status = v; tm.page = 1; paintTeam(el); },
   });
 
-  const clearAll = () => { t.q = ""; t.cities = []; t.role = "all"; t.status = "all"; t.page = 1; t.expanded = []; paintTeam(el); };
+  const clearAll = () => { tm.q = ""; tm.cities = []; tm.role = "all"; tm.status = "all"; tm.page = 1; tm.expanded = []; paintTeam(el); };
   $("#team-clear", el)?.addEventListener("click", clearAll);
   $("#team-empty-clear", el)?.addEventListener("click", clearAll);
   // Toggle the filter row in place — no repaint, no reset of scrolled position.
   $("#team-filter-btn", el)?.addEventListener("click", () => {
-    t.filtersOpen = !t.filtersOpen;
+    tm.filtersOpen = !tm.filtersOpen;
     const set = $(".team-filter-set", el);
-    if (set) set.style.display = t.filtersOpen ? "" : "none";
+    if (set) set.style.display = tm.filtersOpen ? "" : "none";
     closeAllDrops(null);
   });
   $("#team-refresh", el)?.addEventListener("click", () => { invalidate("/api/dashboard/officers"); navigate("team", null, { force: true }); });
   $("#team-add", el)?.addEventListener("click", () => openDrawer(el, null));
-  const closeDrawer = () => closeDrawerOnly(el);
-  $("#team-drawer-x", el)?.addEventListener("click", closeDrawer);
-  $("#team-backdrop", el)?.addEventListener("click", closeDrawer);
-  $("#team-cancel", el)?.addEventListener("click", closeDrawer);
 
   // city collapse + "+N more"
   $$("[data-cityhead]", el).forEach((b) => b.addEventListener("click", () => {
     const c = b.dataset.cityhead;
-    t.collapsed = t.collapsed || [];
-    t.collapsed = t.collapsed.includes(c) ? t.collapsed.filter((x) => x !== c) : [...t.collapsed, c];
+    tm.collapsed = tm.collapsed || [];
+    tm.collapsed = tm.collapsed.includes(c) ? tm.collapsed.filter((x) => x !== c) : [...tm.collapsed, c];
     paintTeam(el);
   }));
   $$("[data-more]", el).forEach((b) => b.addEventListener("click", () => {
     const c = b.dataset.more;
-    t.expanded = t.expanded || [];
+    tm.expanded = tm.expanded || [];
     const g = groups.find((x) => x.city === c);
-    if (!t.expanded.includes(c) && g && g.rows.length > 4) {
-      t.expanded.push(c);
+    if (!tm.expanded.includes(c) && g && g.rows.length > 4) {
+      tm.expanded.push(c);
       paintTeam(el);
-    } else if (t.page < pages) {
-      t.page += 1;
+    } else if (tm.page < pages) {
+      tm.page += 1;
       paintTeam(el);
     }
   }));
 
-  // kebab row menus — fixed-positioned so the table's horizontal scroll
-  // container never clips them; flips upward when the row sits low on screen.
+  // kebab row menus — rendered in a body-level portal so they're never clipped
+  // by the fixed-width table columns or the #view rise transform.
+  if (!document.getElementById("kebab-menu")) {
+    const km = document.createElement("div");
+    km.id = "kebab-menu";
+    km.className = "kebab-menu portal";
+    km.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const editBtn = ev.target.closest("[data-edit]");
+      const actBtn = ev.target.closest("[data-act]");
+      const rmBtn = ev.target.closest("[data-remove]");
+      closeKebabMenu();
+      if (editBtn) {
+        const o = (state._teamCache || []).find((x) => x.id === editBtn.dataset.edit);
+        if (o) openDrawer($("#view"), o.id);
+        return;
+      }
+      if (actBtn) {
+        (async () => {
+          try {
+            const res = await fetch(`/api/dashboard/officers/${encodeURIComponent(actBtn.dataset.id)}`, {
+              method: "PATCH", headers: { "Content-Type": "application/json", ...authHeader() },
+              body: JSON.stringify({ status: actBtn.dataset.act }),
+            });
+            if (!res.ok) throw new Error("update failed");
+            const fresh = await api("/api/dashboard/officers");
+            state._teamCache = (fresh.officers || []).map(normalizeOfficer);
+            paintTeam($("#view"));
+          } catch (e2) { /* keep list on failure */ }
+        })();
+        return;
+      }
+      if (rmBtn) {
+        (async () => {
+          const ok = await confirmToast(`Remove ${rmBtn.dataset.remove}? Their past scans stay on record.`, { title: "Remove officer", okLabel: "Remove", danger: true });
+          if (!ok) return;
+          await api(`/api/dashboard/officers/${encodeURIComponent(rmBtn.dataset.remove)}`, { method: "DELETE" });
+          toast("Officer removed", "success");
+          const fresh = await api("/api/dashboard/officers");
+          state._teamCache = (fresh.officers || []).map(normalizeOfficer);
+          paintTeam($("#view"));
+        })();
+      }
+    });
+    document.body.appendChild(km);
+  }
   $$("[data-kebab]", el).forEach((b) => b.addEventListener("click", (e) => {
     e.stopPropagation();
     const id = b.dataset.kebab;
-    const menu = $(`[data-menu="${CSS.escape(id)}"]`, el);
-    const wasOpen = menu?.classList.contains("open");
-    $$(".kebab-menu.open", el).forEach((m) => { m.classList.remove("open"); m.style.cssText = ""; });
-    if (!menu || wasOpen) return;
+    const o = (state._teamCache || []).find((x) => x.id === id);
+    const menu = $("#kebab-menu");
+    if (menu.classList.contains("open") && menu.dataset.target === id) { closeKebabMenu(); return; }
+    closeKebabMenu();
+    if (!o) return;
     const r = b.getBoundingClientRect();
+    menu.innerHTML = `
+      <button data-edit="${esc(o.id)}">${I("pencil", 14)} Edit Details</button>
+      ${o.status !== "Active" ? `<button data-act="Active" data-id="${esc(o.id)}">Set Active</button>` : ""}
+      ${o.status !== "On Leave" ? `<button data-act="On Leave" data-id="${esc(o.id)}">Set On Leave</button>` : ""}
+      ${o.status !== "Suspended" ? `<button data-act="Suspended" data-id="${esc(o.id)}">Suspend</button>` : ""}
+      <button class="danger" data-remove="${esc(o.id)}">Remove</button>`;
     menu.classList.add("open");
-    const mw = 160;
-    const mh = menu.offsetHeight || 160;
+    menu.dataset.target = id;
+    const mw = 170;
+    const mh = menu.offsetHeight || 180;
     const openUp = r.bottom + mh + 8 > window.innerHeight;
-    menu.style.position = "fixed";
-    menu.style.right = "auto";
-    menu.style.left = `${Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw))}px`;
-    menu.style.top = openUp ? `${Math.max(8, r.top - mh - 4)}px` : `${r.bottom + 4}px`;
+    const left = Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw));
+    const top = openUp ? Math.max(8, r.top - mh - 4) : r.bottom + 4;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
   }));
   if (!window._kebabCloser) {
     window._kebabCloser = true;
-    document.addEventListener("click", () => $$(".kebab-menu.open").forEach((m) => { m.classList.remove("open"); m.style.cssText = ""; }));
+    document.addEventListener("click", () => closeKebabMenu());
+    addEventListener("scroll", () => closeKebabMenu(), true);
   }
-  $$("[data-edit]", el).forEach((b) => b.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const o = (state._teamCache || []).find((x) => x.id === b.dataset.edit);
-    if (!o) return;
-    $$(".kebab-menu.open", el).forEach((m) => { m.classList.remove("open"); m.style.cssText = ""; });
-    openDrawer(el, o.id);
-  }));
-  $$("[data-act]", el).forEach((b) => b.addEventListener("click", async () => {
-    try {
-      const res = await fetch(`/api/dashboard/officers/${encodeURIComponent(b.dataset.id)}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json", ...authHeader() },
-        body: JSON.stringify({ status: b.dataset.act }),
-      });
-      if (!res.ok) throw new Error("update failed");
-      const fresh = await api("/api/dashboard/officers");
-      state._teamCache = (fresh.officers || []).map(normalizeOfficer);
-      paintTeam(el);
-    } catch (e) { /* keep list on failure */ }
-  }));
-  $$("[data-remove]", el).forEach((b) => b.addEventListener("click", async () => {
-    const ok = await confirmToast(`Remove ${b.dataset.remove}? Their past scans stay on record.`, { title: "Remove officer", okLabel: "Remove", danger: true });
-    if (!ok) return;
-    await api(`/api/dashboard/officers/${encodeURIComponent(b.dataset.remove)}`, { method: "DELETE" });
-    toast("Officer removed", "success");
-    const fresh = await api("/api/dashboard/officers");
-    state._teamCache = (fresh.officers || []).map(normalizeOfficer);
-    paintTeam(el);
-  }));
+}
+function closeKebabMenu() {
+  const menu = $("#kebab-menu");
+  if (!menu) return;
+  menu.classList.remove("open");
+  menu.dataset.target = "";
+  menu.innerHTML = "";
+}
 
-  if (t.drawer) wireDrawer(el);
+function ensureTeamDrawer() {
+  if (document.getElementById("team-drawer")) return;
+  const wrap = document.createElement("div");
+  wrap.innerHTML = `
+    <div class="team-drawer-backdrop" id="team-backdrop"></div>
+    <aside class="team-drawer" id="team-drawer" aria-label="Add new officer">
+      <div class="drawer-head"><div><h2>Add New Officer</h2><p class="sub">Register an officer and assign them to a city</p></div>
+        <button class="kebab" id="team-drawer-x" aria-label="Close">${I("x", 14)}</button></div>
+      <div class="drawer-steps"><span class="on"><i>1</i>Personal Info</span><span class="on"><i>2</i>Assignment</span><span><i>3</i>Access &amp; Review</span></div>
+      <div class="drawer-sec">Personal Information</div>
+      <label class="drawer-field"><span>Full Name *</span><input id="to-name" placeholder="Enter full name" autocomplete="off"></label>
+      <label class="drawer-field"><span>Email Address *</span><input id="to-email" placeholder="officer@company.com" autocomplete="off"></label>
+      <div class="drawer-field"><span>Phone Number *</span>
+        <div class="phone-row"><select id="to-code" aria-label="Country code"><option value="+91">+91</option><option value="+1">+1</option><option value="+44">+44</option><option value="+61">+61</option></select><input id="to-phone" placeholder="98765 43210" autocomplete="off"></div></div>
+      <label class="drawer-field"><span>Employee ID *</span><input id="to-id" placeholder="e.g. OFF1234" autocomplete="off"></label>
+      <div class="drawer-field"><span>Role *</span><div class="cdrop" id="to-role"></div></div>
+      <div class="drawer-sec">City &amp; Assignment</div>
+      <div class="drawer-field"><span>City *</span><div class="cdrop" id="to-city-dd"></div>
+        <input id="to-city" placeholder="Type new city name" autocomplete="off" style="display:none;margin-top:6px;"></div>
+      <div class="drawer-field"><span>Status *</span><div class="cdrop" id="to-status"></div></div>
+      <div class="drawer-field"><span>Reporting To (Optional)</span><div class="cdrop" id="to-rep"></div></div>
+      <div class="drawer-sec">Additional Details</div>
+      <div class="drawer-field"><span>Profile Photo</span>
+        <label class="photo-drop"><input type="file" id="to-photo" accept="image/*" hidden><span class="photo-ic">${I("upload", 18)}</span><b>Click to upload photo</b><span class="muted small">or drag and drop · PNG, JPG (Max 2MB)</span><span class="muted small" id="to-photo-name"></span></label></div>
+      <div class="muted small" id="team-form-msg" style="min-height:18px;"></div>
+      <div class="drawer-actions"><button class="btn btn-outline btn-sm" id="team-cancel">Cancel</button><button class="btn btn-gradient btn-sm" id="team-submit">Add Officer</button></div>
+      <p class="muted small">The officer signs in on the inspect app with <b>Employee ID + Full Name</b> immediately after creation.</p>
+    </aside>`;
+  while (wrap.firstChild) document.body.appendChild(wrap.firstChild);
+  const close = (ev) => { ev && ev.stopPropagation(); closeDrawerOnly(null); };
+  document.getElementById("team-drawer-x")?.addEventListener("click", close);
+  document.getElementById("team-backdrop")?.addEventListener("click", close);
+  document.getElementById("team-cancel")?.addEventListener("click", close);
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      const dr = document.getElementById("team-drawer");
+      if (dr && dr.classList.contains("open")) closeDrawerOnly(null);
+    }
+  });
+  document.getElementById("to-photo")?.addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    const pn = document.getElementById("to-photo-name");
+    if (pn) pn.textContent = f ? `Selected: ${f.name}` : "";
+  });
+  document.getElementById("team-submit")?.addEventListener("click", submitTeamDrawer);
 }
 
 function openDrawer(el, editId) {
-  const t = state.team;
-  t.editing = editId || null;
-  t.drawer = true;
-  const bd = $("#team-backdrop", el);
-  const dr = $("#team-drawer", el);
-  if (!dr) { paintTeam(el); return; }
+  const tm = state.team;
+  tm.editing = editId || null;
+  tm.drawer = true;
+  ensureTeamDrawer();
+  const bd = $("#team-backdrop");
+  const dr = $("#team-drawer");
   dr.dataset.wired = "";
+  dr.dataset.editId = tm.editing || "";
   if (bd) bd.classList.add("open");
   dr.classList.add("open");
   document.body.style.overflow = "hidden";
   wireDrawer(el);
 }
 function closeDrawerOnly(el) {
-  const t = state.team;
-  t.drawer = false; t.editing = null;
-  const bd = $("#team-backdrop", el);
-  const dr = $("#team-drawer", el);
+  const tm = state.team;
+  tm.drawer = false; tm.editing = null;
+  const bd = $("#team-backdrop");
+  const dr = $("#team-drawer");
   if (bd) bd.classList.remove("open");
   if (dr) { dr.classList.remove("open"); dr.dataset.wired = ""; }
   document.body.style.overflow = "";
 }
 function wireDrawer(el) {
-  const t = state.team;
+  const tm = state.team;
   const all = state._teamCache || [];
-  const drawer = $("#team-drawer", el);
+  const drawer = $("#team-drawer");
   if (!drawer || !drawer.classList.contains("open")) return;
   if (drawer.dataset.wired) return;
   drawer.dataset.wired = "1";
 
-  const editing = t.editing ? all.find((o) => o.id === t.editing) : null;
+  const editing = tm.editing ? all.find((o) => o.id === tm.editing) : null;
+
+  const setDrawerMode = () => {
+    const h2 = drawer.querySelector(".drawer-head h2");
+    const sub = drawer.querySelector(".drawer-head .sub");
+    const submit = $("#team-submit");
+    const idInp = $("#to-id");
+    h2.textContent = editing ? "Edit Officer" : "Add New Officer";
+    sub.textContent = editing ? "Update this officer's details — changes apply immediately" : "Register an officer and assign them to a city";
+    if (submit) submit.textContent = editing ? "Save Changes" : "Add Officer";
+    if (idInp) idInp.disabled = !!editing;
+  };
+  setDrawerMode();
+
   const cities = [...new Set(all.map((o) => o.city))].filter((c) => c && c !== "Unknown").sort();
 
   // City picker — select from existing cities, or choose "＋ New city…" to type.
   const cityChoices = [...cities.map((c) => ({ value: c, label: c })), { value: "__new__", label: "＋ New city…" }];
   const setCityInput = (show) => {
-    const inp = $("#to-city", el);
+    const inp = $("#to-city");
     if (inp) inp.style.display = show ? "" : "none";
     if (show) inp.focus();
   };
-  const cityHost = $("#to-city-dd", el);
+  const cityHost = $("#to-city-dd");
   mountSingleDrop(cityHost, {
     value: editing && cities.includes(editing.city) ? editing.city : (editing ? "__new__" : (cities[0] || "__new__")),
     options: cityChoices.length ? cityChoices : [{ value: "__new__", label: "＋ New city…" }],
     onPick: (v) => {
       if (v === "__new__") setCityInput(true);
-      else { setCityInput(false); const inp = $("#to-city", el); if (inp) inp.value = ""; }
+      else { setCityInput(false); const inp = $("#to-city"); if (inp) inp.value = ""; }
     },
   });
   if (cityHost && cityHost.dataset.value === "__new__") {
     setCityInput(true);
-    const inp = $("#to-city", el);
+    const inp = $("#to-city");
     if (inp && editing && editing.city && editing.city !== "Unknown") inp.value = editing.city;
   }
 
-  mountSingleDrop($("#to-role", el), {
+  mountSingleDrop($("#to-role"), {
     value: editing ? editing.team_role : "Inspector",
     options: [{ value: "Inspector", label: "Inspector" }, { value: "Supervisor", label: "Supervisor" }],
     onPick: () => {},
   });
-  mountSingleDrop($("#to-status", el), {
+  mountSingleDrop($("#to-status"), {
     value: editing ? editing.status : "Active",
     options: [{ value: "Active", label: "Active" }, { value: "On Leave", label: "On Leave" }, { value: "Suspended", label: "Suspended" }, { value: "Pending", label: "Pending" }],
     onPick: () => {},
   });
-  mountSingleDrop($("#to-rep", el), {
+  const repHost = $("#to-rep");
+  mountSingleDrop(repHost, {
     value: editing ? (editing.reporting_to || "") : "",
-    options: [{ value: "", label: "None" }, ...all.filter((o) => o.id !== t.editing).map((o) => ({ value: o.id, label: `${o.name} (${o.id})` }))],
+    options: [{ value: "", label: "None" }, ...all.filter((o) => o.id !== tm.editing).map((o) => ({ value: o.id, label: `${o.name} (${o.id})` }))],
     onPick: () => {},
   });
 
   // Prefill personal fields when editing.
   if (editing) {
-    $("#to-name", el).value = editing.name;
-    $("#to-email", el).value = editing.email || "";
-    $("#to-id", el).value = editing.id;
+    $("#to-name").value = editing.name;
+    $("#to-email").value = editing.email || "";
+    $("#to-id").value = editing.id;
     const m = String(editing.phone || "").match(/^(\+\d{1,3})\s*(.*)$/);
-    if (m) { $("#to-code", el).value = m[1]; $("#to-phone", el).value = m[2]; }
-    else { $("#to-phone", el).value = String(editing.phone || "").replace(/^\+?91\s*/, ""); }
+    if (m) { $("#to-code").value = m[1]; $("#to-phone").value = m[2]; }
+    else { $("#to-phone").value = String(editing.phone || "").replace(/^\+?91\s*/, ""); }
+  } else {
+    $("#to-name").value = ""; $("#to-email").value = ""; $("#to-id").value = "";
+    $("#to-phone").value = ""; $("#to-code").value = "+91";
+    $("#team-form-msg").textContent = "";
+    const inp = $("#to-city"); if (inp) inp.value = "";
+    const pn = $("#to-photo-name"); if (pn) pn.textContent = "";
   }
+}
 
-  $("#to-photo", el)?.addEventListener("change", (e) => {
-    const f = e.target.files && e.target.files[0];
-    $("#to-photo-name", el).textContent = f ? `Selected: ${f.name}` : "";
-  });
-
-  $("#team-submit", el)?.addEventListener("click", async () => {
-    const msg = $("#team-form-msg", el);
-    const say = (s) => { if (msg) msg.textContent = s; };
-    const name = $("#to-name", el).value.trim();
-    const email = $("#to-email", el).value.trim();
-    const code = $("#to-code", el).value;
-    const phoneInput = $("#to-phone", el).value.trim();
-    const phoneRaw = phoneInput.replace(/[\s-]/g, "");
-    const oid = $("#to-id", el).value.trim().toUpperCase();
-    const role = $("#to-role", el).dataset.value || "Inspector";
-    const status = $("#to-status", el).dataset.value || "Active";
-    const rep = $("#to-rep", el).dataset.value || "";
-    const cityChoice = $("#to-city-dd", el).dataset.value;
-    const city = cityChoice === "__new__" ? $("#to-city", el).value.trim() : cityChoice;
-    if (!name) return say("Full name is required.");
-    if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say("Enter a valid email address.");
-    if (!phoneRaw || phoneRaw.replace(/\D/g, "").length < 7) return say("Enter a valid phone number.");
-    if (!oid) return say("Employee ID is required (e.g. OFF1234).");
-    if (!city) return say("Select or enter a city.");
-    say("Saving…");
-    const payload = {
-      name, email, phone: `${code} ${phoneInput}`,
-      team_role: role, role, city, reporting_to: rep, status,
-    };
-    try {
-      let res;
-      if (t.editing) {
-        res = await fetch(`/api/dashboard/officers/${encodeURIComponent(t.editing)}`, {
-          method: "PATCH", headers: { "Content-Type": "application/json", ...authHeader() },
-          body: JSON.stringify(payload),
-        });
-      } else {
-        res = await fetch("/api/dashboard/officers", {
-          method: "POST", headers: { "Content-Type": "application/json", ...authHeader() },
-          body: JSON.stringify({ id: oid, ...payload }),
-        });
-      }
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.error) throw new Error(data.error || "Could not save officer.");
-      t.page = 1;
-      invalidate("/api/dashboard/officers");
-      const fresh = await api("/api/dashboard/officers");
-      state._teamCache = (fresh.officers || []).map(normalizeOfficer);
-      closeDrawerOnly(el);
-      paintTeam(el);
-      toast(t("Saved."), "success");
-    } catch (e) { say(e.message); }
-  });
+async function submitTeamDrawer() {
+  const tm = state.team;
+  const msg = $("#team-form-msg");
+  const say = (s) => { if (msg) msg.textContent = s; };
+  const name = $("#to-name").value.trim();
+  const email = $("#to-email").value.trim();
+  const code = $("#to-code").value;
+  const phoneInput = $("#to-phone").value.trim();
+  const phoneRaw = phoneInput.replace(/[\s-]/g, "");
+  const oid = $("#to-id").value.trim().toUpperCase();
+  const role = $("#to-role").dataset.value || "Inspector";
+  const status = $("#to-status").dataset.value || "Active";
+  const rep = $("#to-rep").dataset.value || "";
+  const cityChoice = $("#to-city-dd").dataset.value;
+  const city = cityChoice === "__new__" ? $("#to-city").value.trim() : cityChoice;
+  if (!name) return say("Full name is required.");
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return say("Enter a valid email address.");
+  if (!phoneRaw || phoneRaw.replace(/\D/g, "").length < 7) return say("Enter a valid phone number.");
+  if (!oid) return say("Employee ID is required (e.g. OFF1234).");
+  if (!city) return say("Select or enter a city.");
+  say("Saving…");
+  const payload = {
+    name, email, phone: `${code} ${phoneInput}`,
+    team_role: role, role, city, reporting_to: rep, status,
+  };
+  try {
+    let res;
+    if (tm.editing) {
+      res = await fetch(`/api/dashboard/officers/${encodeURIComponent(tm.editing)}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json", ...authHeader() },
+        body: JSON.stringify(payload),
+      });
+    } else {
+      res = await fetch("/api/dashboard/officers", {
+        method: "POST", headers: { "Content-Type": "application/json", ...authHeader() },
+        body: JSON.stringify({ id: oid, ...payload }),
+      });
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.error) throw new Error(data.error || "Could not save officer.");
+    tm.page = 1;
+    invalidate("/api/dashboard/officers");
+    const fresh = await api("/api/dashboard/officers");
+    state._teamCache = (fresh.officers || []).map(normalizeOfficer);
+    closeDrawerOnly(null);
+    paintTeam($("#view"));
+    toast(t("Saved."), "success");
+  } catch (e) { say(e.message); }
 }
 
 async function vSettings(el) {
@@ -3374,6 +3478,7 @@ async function boot() {
   if (ava) ava.textContent = (me.name || "S").trim().charAt(0).toUpperCase();
   $$("#side-nav button").forEach((b) => b.addEventListener("click", () => {
     state.selectedRun = null;
+    if (state.team && state.team.drawer) closeDrawerOnly(null);
     navigate(b.dataset.view);
   }));
   $("#sup-logout").addEventListener("click", async () => {

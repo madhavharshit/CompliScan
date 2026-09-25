@@ -246,6 +246,7 @@ const I18N = {
     "Confidence": "विश्वास स्तर",
     "officer-checked": "अधिकारी-सत्यापित",
     "Officer-checked": "अधिकारी-सत्यापित",
+    "Awaiting review": "समीक्षा हेतु प्रतीक्षित",
     "Detected value:": "पता लगा मूल्य:",
     "No value was extracted from the provided images.": "दिए गए चित्रों से कोई मूल्य नहीं मिला।",
     "Enter correct value": "सही मूल्य दर्ज करें",
@@ -881,7 +882,7 @@ function wireStaticEvents() {
   $("#btn-proceed-analysis").addEventListener("click", onProceedToAnalysis);
 
   // Per-screen refresh (in-place, no navigation)
-  ["#home-refresh", "#history-refresh", "#reports-refresh", "#profile-refresh", "#followup-refresh"].forEach((sel) => {
+  ["#history-refresh", "#reports-refresh", "#profile-refresh", "#followup-refresh"].forEach((sel) => {
     const btn = $(sel);
     if (!btn) return;
     btn.innerHTML = ICONS.refresh;
@@ -918,10 +919,30 @@ function wireStaticEvents() {
     btn.classList.toggle("open", open);
     btn.firstChild.textContent = open ? `${t("View less")} ` : `${t("View more")} `;
   });
-  $("#ev-select").addEventListener("change", (e) => {
-    state.evidenceIdx = Number(e.target.value) || 0;
-    renderEvidence(state.currentRun ? state.currentRun.images || [] : []);
-  });
+  const evSelWrap = $("#ev-select-wrap");
+  if (evSelWrap) {
+    evSelWrap.addEventListener("click", (e) => {
+      const opt = e.target.closest(".cdrop-opt");
+      if (opt) {
+        state.evidenceIdx = Number(opt.dataset.val) || 0;
+        evSelWrap.classList.remove("open");
+        renderEvidence(state.currentRun ? state.currentRun.images || [] : []);
+        return;
+      }
+      const btn = e.target.closest("#ev-select-btn");
+      if (btn) {
+        evSelWrap.classList.toggle("open");
+        closeOtherEvDrops(evSelWrap);
+      }
+    });
+    if (!window.__evDropCloser) {
+      window.__evDropCloser = true;
+      document.addEventListener("click", (e) => {
+        const el = $("#ev-select-wrap");
+        if (el && el.classList.contains("open") && !el.contains(e.target)) el.classList.remove("open");
+      });
+    }
+  }
   $("#ev-prev").addEventListener("click", () => stepEvidence(-1));
   $("#ev-next").addEventListener("click", () => stepEvidence(1));
   $$(".ev-mode-btn").forEach((btn) => btn.addEventListener("click", () => {
@@ -938,6 +959,7 @@ function wireStaticEvents() {
   $("#report-share").addEventListener("click", downloadPdf);
   $("#btn-download-pdf").addEventListener("click", downloadPdf);
   $("#btn-submit-supervisor").addEventListener("click", submitToSupervisor);
+  $("#result-submit-report").addEventListener("click", submitToSupervisor);
 
   // History
   $$("#history-filters .filter-chip").forEach((chip) => {
@@ -1337,6 +1359,10 @@ let _fuCaseRunId = null;
 let _fuCaseReturnTo = "home";
 let _fuNoteSubmitted = false;
 let _fuOutcomeAnimating = false;
+// Findings may only be corrected in the live scanning workflow, not when a
+// history entry is reopened — editing a historical case would corrupt the
+// pipeline the supervisor already reviewed.
+let _findingsEditable = false;
 
 function officerActed(fu) {
   const me = state.officer ? String(state.officer.id) : null;
@@ -1385,8 +1411,9 @@ function renderFollowupCase() {
   const meId = state.officer ? String(state.officer.id) : null;
   const recordedByMe = !!(meId && (fu.history || []).some((e) => e.action === "record_outcome" && String(e.by || "") === meId));
   // Gate on acted up-front so a poll/refresh re-render never flashes the buttons;
-  // during the collapse animation the wrap must stay mounted.
-  const showActions = _fuOutcomeAnimating || !acted;
+  // during the collapse animation the wrap must stay mounted. The action box with
+  // re-mark options is only for OPEN follow-ups — compliant/resolved cases never show it.
+  const showActions = _fuOutcomeAnimating || (open && !acted);
   const actedMsg = stage === "resolved" ? `${t("Case resolved")} \u2713`
     : stage === "challan" ? t("Challan issued")
     : stage === "legal" ? t("Escalated to legal")
@@ -1436,16 +1463,23 @@ function renderFollowupCase() {
             <button class="btn btn-primary btn-sm" id="fu-outcome-ok">${ICONS.check}<span>${esc(t("Compliant"))}</span></button>
             <button class="btn btn-danger-outline btn-sm" id="fu-outcome-bad">${ICONS.cross}<span>${esc(t("Still non-compliant"))}</span></button>
           </div>
-          <div class="lr-sub fu-hint-center">${esc(t("Record the outcome after you have completed the re-visit scan."))}</div>
         ` : ""}
         ${open && !outcomeEnabled && !acted ? `<div class="lr-sub fu-hint-center">${esc(t("Outcome recording is available once your supervisor issues a notice."))}</div>` : ""}
       </div>
-    </div>` : ""}
-    ${!showActions ? `
+    </div>`
+    : recordedByMe ? `
+    <div id="fu-actions-wrap" class="fu-verdict-sent">
+      <div class="section-title">${esc(t("Actions"))}</div>
+      <div class="card fu-actions fu-verdict-sent-card">
+        <span class="fvs-ic">${ICONS.check}</span>
+        <div><b>${esc(t("Verdict sent for review"))}</b><div class="muted small">${esc(t("The supervisor has been notified — your verdict is locked."))}</div></div>
+      </div>
+    </div>`
+    : `
     <div class="card fu-waiting-card">
       <span class="fwc-ic">${ICONS.clock}</span>
       <span>${esc(actedMsg)}</span>
-    </div>` : ""}
+    </div>`}
 
     <div class="section-title">${esc(t("Add note"))}</div>
     <div class="card fu-note-card">
@@ -1504,11 +1538,15 @@ async function confirmOutcome(h, result, btn) {
   if (!ok) { _fuOutcomeAnimating = false; btn.disabled = false; if (other) other.disabled = false; return; }
   const wrap = $("#fu-actions-wrap");
   if (wrap) {
-    wrap.style.maxHeight = wrap.scrollHeight + "px";
-    requestAnimationFrame(() => {
-      wrap.classList.add("fu-collapse");
-      wrap.style.maxHeight = "0px";
-    });
+    // Replace the verdict buttons with the confirmation — the re-marking option
+    // is gone, the official can't change their decision.
+    wrap.innerHTML = `
+      <div class="section-title">${esc(t("Actions"))}</div>
+      <div class="card fu-actions fu-verdict-sent-card">
+        <span class="fvs-ic">${ICONS.check}</span>
+        <div><b>${esc(t("Verdict sent for review"))}</b><div class="muted small">${esc(t("The supervisor has been notified — your verdict is locked."))}</div></div>
+      </div>`;
+    requestAnimationFrame(() => wrap.classList.add("fu-swap-in"));
     setTimeout(() => {
       _fuOutcomeAnimating = false;
       if (_fuCaseRunId === h.runId && $("#screen-followup").classList.contains("active")) renderFollowupCase();
@@ -1709,6 +1747,8 @@ async function handleScanSuccess(data, shots) {
   if (existingIdx >= 0) state.history[existingIdx] = entry; else state.history.unshift(entry);
   try { localStorage.setItem(historyKey(), JSON.stringify(state.history.map((h) => ({ ...h, raw: null })))); } catch (e) {}
 
+  _findingsEditable = true;
+
   const recommendation = c.capture_recommendation;
   if (recommendation && recommendation.capture_required) {
     $("#capture-hint").textContent = recommendation.capture_instruction || recommendation.reason;
@@ -1768,6 +1808,8 @@ async function openHistoryEntry(id, origin) {
   }
   state.currentRun = entry.raw;
   if (!state.currentRun) { toast(t("Scan details unavailable offline")); return; }
+  // Historical case: findings are read-only — they were submitted/verified earlier.
+  _findingsEditable = false;
   renderResult(entry.raw);
   showScreen("result");
 }
@@ -1781,6 +1823,11 @@ function renderResult(data) {
   state.showOcrBoxes = false;
   state.activeEvidenceField = null;
   activateResultTab("summary");
+  const entry = currentEntry();
+  // The submit action only makes sense on a fresh, editable scan that hasn't
+  // been pushed to the supervisor yet.
+  const subBtn = $("#result-submit-report");
+  if (subBtn) subBtn.style.display = (_findingsEditable && entry && !entry.submitted) ? "" : "none";
   renderSummary(data);
   renderFindings(data.compliance);
   renderEvidence(data.images || []);
@@ -1804,13 +1851,13 @@ function renderSummary(data) {
   const verdict = $("#sum-verdict");
   if (c.overall_status === "NON-COMPLIANT") {
     verdict.className = "verdict bad";
-    verdict.innerHTML = `<div class="verdict-ic">${ICONS.warn}</div><div><h2>${esc(t("Action Required"))}</h2><div class="v-sub">${esc(t("{failed} of {total} checks need attention").replace("{failed}", c.summary.failed).replace("{total}", total))}</div><div class="v-desc">${esc(t("Some mandatory declarations are missing or unclear. Review the findings below."))}</div></div>`;
+    verdict.innerHTML = `<div class="verdict-ic">${ICONS.warn}</div><div><h2>${esc(t("Action Required"))}</h2><div class="v-sub">${esc(t("{failed} of {total} checks need attention").replace("{failed}", c.summary.failed).replace("{total}", total))}</div></div>`;
   } else if (c.overall_status === "REVIEW") {
     verdict.className = "verdict warn";
-    verdict.innerHTML = `<div class="verdict-ic">${ICONS.warn}</div><div><h2>${esc(t("Needs Review"))}</h2><div class="v-sub">${esc(t("{review} of {total} checks need a second look").replace("{review}", c.summary.review).replace("{total}", total))}</div><div class="v-desc">${esc(t("Some declarations need officer verification. Review the findings below."))}</div></div>`;
+    verdict.innerHTML = `<div class="verdict-ic">${ICONS.warn}</div><div><h2>${esc(t("Needs Review"))}</h2><div class="v-sub">${esc(t("{review} of {total} checks need a second look").replace("{review}", c.summary.review).replace("{total}", total))}</div></div>`;
   } else {
     verdict.className = "verdict ok";
-    verdict.innerHTML = `<div class="verdict-ic">${ICONS.check}</div><div><h2>${esc(t("Compliant"))}</h2><div class="v-sub">${esc(t("All {total} checks passed").replace("{total}", total))}</div><div class="v-desc">${esc(t("All mandatory declarations were extracted with sufficient confidence."))}</div></div>`;
+    verdict.innerHTML = `<div class="verdict-ic">${ICONS.check}</div><div><h2>${esc(t("Compliant"))}</h2><div class="v-sub">${esc(t("All {total} checks passed").replace("{total}", total))}</div></div>`;
   }
 
   $("#sum-pass").textContent = c.summary.passed;
@@ -1822,6 +1869,7 @@ function renderSummary(data) {
     const fuEntry = currentEntry();
     const fu = fuEntry ? fuEntry.followUp : null;
     let fuBanner = $("#sum-followup");
+    const acted = officerActed(fu);
     if (fu && ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"].includes((fu.status || "NONE").toUpperCase())) {
       if (!fuBanner) {
         fuBanner = document.createElement("div");
@@ -1831,17 +1879,20 @@ function renderSummary(data) {
       }
       fuBanner.style.display = "";
       fuBanner.innerHTML = `
-        <div class="card-head"><div class="card-ic blue">${ICONS.warn}</div><div class="card-title">${esc(t("Follow-up"))} · ${esc(fuStageLabel(fu) || fu.status || t("Open"))}</div></div>
+        <div class="card-head"><div class="card-ic ${acted ? "green" : "blue"}">${acted ? ICONS.check : ICONS.warn}</div><div class="card-title">${esc(t("Follow-up"))} · ${esc(fuStageLabel(fu) || fu.status || t("Open"))}</div></div>
         ${fuMetaBits(fuEntry)}
         <div class="quality-sub fu-banner-sub">${esc(fu.note || t("Supervisor requested a re-visit."))}</div>
-        <div class="report-actions fu-banner-actions">
-          <button class="btn btn-primary" id="fu-case-open">${esc(t("Open case"))}</button>
-          <button class="btn btn-outline" id="fu-revisit">${esc(t("Start Re-visit"))}</button>
-        </div>`;
-      const openBtn = $("#fu-case-open");
-      if (openBtn) openBtn.addEventListener("click", () => { if (fuEntry.runId) openFollowupCase(fuEntry.runId, "result"); });
-      const rv = $("#fu-revisit");
-      if (rv) rv.addEventListener("click", () => { if (fuEntry.runId) startRevisit(fuEntry.runId, "result"); });
+        ${acted ? `<div class="fu-banner-done">${ICONS.check}<span>${esc(t("Outcome recorded — awaiting supervisor review"))}</span></div>`
+        : `<div class="report-actions fu-banner-actions">
+          <button class="btn btn-primary btn-sm" id="fu-case-open">${esc(t("Open case"))}</button>
+          <button class="btn btn-outline btn-sm" id="fu-revisit">${ICONS.camera}<span>${esc(t("Start Re-visit"))}</span></button>
+        </div>`}`;
+      if (!acted) {
+        const openBtn = $("#fu-case-open");
+        if (openBtn) openBtn.addEventListener("click", () => { if (fuEntry.runId) openFollowupCase(fuEntry.runId, "result"); });
+        const rv = $("#fu-revisit");
+        if (rv) rv.addEventListener("click", () => { if (fuEntry.runId) startRevisit(fuEntry.runId, "result"); });
+      }
     } else if (fuBanner) {
       fuBanner.style.display = "none";
       fuBanner.innerHTML = "";
@@ -1995,7 +2046,7 @@ function renderFindings(c) {
   const reviews = (c.checks || []).filter((r) => r.status === "REVIEW" || r.status === "NOT_ASSESSABLE");
   const verified = (c.checks || []).filter((r) => r.status === "PASS");
 
-  if (isAssisted()) {
+  if (_findingsEditable && isAssisted()) {
     const total = attention.length + reviews.length + verified.length;
     const bar = document.createElement("div");
     bar.className = "assist-bar";
@@ -2006,15 +2057,15 @@ function renderFindings(c) {
 
   if (attention.length) {
     el.appendChild(buildFindGroup("bad", t("Needs Attention"), attention.length,
-      isAssisted() ? "" : t("Review and resolve these issues"), attention));
+      isAssisted() && _findingsEditable ? "" : t("Review and resolve these issues"), attention));
   }
   if (reviews.length) {
     el.appendChild(buildFindGroup("warn", t("Needs Review"), reviews.length,
-      isAssisted() ? "" : t("Detected with low confidence — officer verification recommended"), reviews));
+      isAssisted() && _findingsEditable ? "" : t("Detected with low confidence — officer verification recommended"), reviews));
   }
   if (verified.length) {
     el.appendChild(buildFindGroup("ok", t("Verified"), verified.length,
-      isAssisted() ? "" : t("Extracted with sufficient confidence"), verified));
+      isAssisted() && _findingsEditable ? "" : t("Extracted with sufficient confidence"), verified));
   }
   updateAssistProgress();
 }
@@ -2046,7 +2097,7 @@ function buildFindGroup(tone, title, count, sub, items) {
 }
 
 function buildFindCard(row) {
-  const assisted = isAssisted();
+  const assisted = isAssisted() && _findingsEditable;
   const tone = row.status === "FAIL" ? "bad" : (row.status === "REVIEW" || row.status === "NOT_ASSESSABLE") ? "warn" : "ok";
   const chip = row.status === "FAIL" ? t("Required") : row.status === "NOT_ASSESSABLE" ? t("Capture needed") : row.status === "REVIEW" ? t("Unclear") : t("Verified");
   const f = row.field || {};
@@ -2246,14 +2297,13 @@ function refreshFindGroup(group) {
 
 /* ---------------- Evidence ---------------- */
 function renderEvidence(images) {
-  const select = $("#ev-select");
   const viewer = $("#ev-image");
   const extracted = $("#ev-extracted");
   const grid = $("#ev-grid");
   const overlay = $("#ev-overlay");
 
   if (!images.length) {
-    select.innerHTML = `<option>${esc(t("No images"))}</option>`;
+    setEvDrop([], -1);
     $("#ev-count").textContent = "0 / 0";
     viewer.removeAttribute("src");
     overlay.innerHTML = "";
@@ -2270,14 +2320,7 @@ function renderEvidence(images) {
   const idx = state.evidenceIdx;
   const img = images[idx];
 
-  select.innerHTML = "";
-  images.forEach((im, i) => {
-    const opt = document.createElement("option");
-    opt.value = i;
-    opt.textContent = imageLabel(im, i);
-    select.appendChild(opt);
-  });
-  select.value = String(idx);
+  setEvDrop(images, idx);
   $("#ev-count").textContent = `${idx + 1} / ${images.length}`;
   const isAnnotated = state.evidenceMode === "annotated";
   const source = isAnnotated ? img.annotated_url : (img.original_url || img.annotated_url);
@@ -2378,6 +2421,25 @@ function renderEvidence(images) {
   });
 }
 
+function setEvDrop(images, idx) {
+  const btn = $("#ev-select-btn");
+  const panel = $("#ev-select-panel");
+  const wrap = $("#ev-select-wrap");
+  if (!wrap) return;
+  wrap.classList.remove("open");
+  if (btn) {
+    const btnSpan = btn.querySelector("span");
+    if (btnSpan) btnSpan.textContent = idx >= 0 ? imageLabel(images[idx], idx) : t("No images");
+  }
+  if (!panel) return;
+  panel.innerHTML = images.length
+    ? images.map((im, i) => `<button type="button" class="cdrop-opt${i === idx ? " sel" : ""}" data-val="${i}" role="option" aria-selected="${i === idx}"><span>${esc(imageLabel(im, i))}</span><span class="tick">${ICONS.check}</span></button>`).join("")
+    : `<div class="cdrop-opt">${esc(t("No images"))}</div>`;
+}
+function closeOtherEvDrops(keep) {
+  $$(".ev-controls .cdrop.open").forEach((c) => { if (c !== keep) c.classList.remove("open"); });
+}
+
 function renderEvidenceOverlay(img, fields, overlay) {
   overlay.innerHTML = "";
   const width = Number(img.quality?.width) || 0;
@@ -2452,9 +2514,14 @@ function renderReport() {
     : t("Not yet submitted to your supervisor.");
 }
 
-function submitToSupervisor() {
+async function submitToSupervisor() {
   const entry = currentEntry();
   if (!entry) return;
+  if (entry.submitted) { toast(t("Report already submitted to supervisor.")); return; }
+  const go = await confirmSheet(t("This syncs your verified findings and submits the report to the supervisor."), {
+    title: t("Submit report?"), okLabel: t("Submit report"), danger: false,
+  });
+  if (!go) return;
   entry.submitted = true;
   try { localStorage.setItem(historyKey(), JSON.stringify(state.history.map((h) => ({ ...h, raw: null })))); } catch (e) {}
   // Mirror to the shared database so the case shows as submitted on the dashboard.
@@ -2671,7 +2738,8 @@ async function renderHistory(filter = "all") {
         ${fuOpen ? fuMetaBits(h) : ""}
       </div>
       <div class="hist-right">
-        ${fuOpen ? `<button class="mini-btn" data-revisit="${esc(h.runId)}">${esc(t("Re-visit"))}</button>`
+        ${fuOpen && !officerActed(fu) ? `<button class="mini-btn" data-revisit="${esc(h.runId)}">${esc(t("Re-visit"))}</button>`
+         : fuOpen ? `<span class="status-chip PENDING"><span class="status-dot"></span>${esc(t("Awaiting review"))}</span>`
                  : `<span class="status-chip ${esc(h.status)}"><span class="status-dot"></span>${esc(statusLabel(h.status))}</span>`}
       </div>
     `;

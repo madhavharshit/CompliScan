@@ -22,7 +22,18 @@ try:
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 except Exception:
     pass
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+class NoCacheStaticFiles(StaticFiles):
+    """Frontend JS/CSS changes between releases — always revalidate so phones
+    never run a stale scanner/dashboard."""
+    async def get_response(self, path: str, scope) -> Response:
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        resp.headers["Pragma"] = "no-cache"
+        resp.headers["Expires"] = "0"
+        return resp
+
+app.mount("/static", NoCacheStaticFiles(directory=str(STATIC_DIR)), name="static")
 app.mount("/files", StaticFiles(directory=str(RUN_DIR)), name="files")
 
 # DB is lazy — don't crash Render startup if Atlas is temporarily unreachable / IP not whitelisted.
@@ -55,21 +66,27 @@ def _tag(request: Request, obj_or_fn) -> Response:
     return Response(content=body, media_type="application/json", headers={"ETag": etag, "Cache-Control": "no-cache"})
 
 
+def _no_cache(resp):
+    resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
+    return resp
+
 @app.get("/", include_in_schema=False)
 def root():
     return RedirectResponse(url="/login")
 
 @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
 def login_page():
-    return (STATIC_DIR / "landing.html").read_text()
+    return _no_cache(HTMLResponse((STATIC_DIR / "landing.html").read_text()))
 
 @app.get("/inspect", response_class=HTMLResponse)
 def inspect():
-    return (STATIC_DIR / "index.html").read_text()
+    return _no_cache(HTMLResponse((STATIC_DIR / "index.html").read_text()))
 
 @app.get("/supervise", response_class=HTMLResponse)
 def supervise():
-    return (SUPERVISE_DIR / "index.html").read_text()
+    return _no_cache(HTMLResponse((SUPERVISE_DIR / "index.html").read_text()))
 
 @app.get("/api/health")
 def health():
@@ -226,7 +243,8 @@ async def scan(
     # Auto-priority follow-up: NON-COMPLIANT always opens, REVIEW opens low.
     auto_fu = db.auto_followup_for_scan(
         overall_status, failed=summary.get("failed", 0),
-        review=summary.get("review", 0), has_conflict=has_conflict)
+        review=summary.get("review", 0), has_conflict=has_conflict,
+        officer_id=officer_id, officer_name=officer_name)
     parent_clean = (parent_run_id or "").strip() or None
     db.insert_scan({
         "run_id": run_id,
