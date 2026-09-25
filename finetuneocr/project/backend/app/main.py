@@ -15,14 +15,13 @@ from app.preprocessing.image_processing import (
     decode_upload,
     assess_quality,
 )
-from app.ocr.paddle_ocr import get_ocr_engine, merge_ocr_results
+from app.ocr.paddle_ocr import merge_ocr_results
 from app.ocr.rapid_ocr import get_rapid_engine
 from app.extraction.field_extractor import get_field_extractor
 from app.compliance.rule_engine import get_rule_engine
 from app.evidence.annotator import get_annotator, encode_image_to_base64 as annotator_encode
 
 import os
-FREE_TIER = os.getenv("OCR_FREE_TIER") == "1"
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_IMAGES = 6
 
@@ -57,27 +56,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize lightweight components. OCR models are loaded lazily on first scan.
-ocr_engine = get_ocr_engine()
-rapid_engine = get_rapid_engine()
+# Initialize lightweight components. OCR models (PP-OCR via ONNX Runtime)
+# are loaded in the constructor, so the engine is ready at startup.
+ocr_engine = get_rapid_engine()
 field_extractor = get_field_extractor()
 rule_engine = get_rule_engine()
 annotator = get_annotator()
 
 @app.on_event("startup")
-async def _prewarm_paddle():
-    # On Render free, first POST would otherwise download 16MB + init Paddle inside the 30s request window and 502.
-    # Warm in background on deploy so the first officer scan is ~5s, not 30s+timeout. Fits 512MB because FREE_TIER uses single variant + 1280px cap.
-    if FREE_TIER:
-        logger.info("Free tier: skipping Paddle pre-warm (RapidONNX only, ~80MB)")
-        return
+async def _prewarm_ocr():
+    # Warm in background so the first officer scan is ~5s, not 30s+timeout.
     if os.getenv("OCR_PREWARM", "1") == "1":
         try:
-            logger.info("Pre-warming PaddleOCR in background (download once, cached at /opt/render/.paddleocr)")
-            await asyncio.to_thread(ocr_engine._ensure_ocr)
-            logger.info("PaddleOCR pre-warm complete")
+            logger.info("Pre-warming OCR engine (PP-OCR ONNX, models already cached)")
+            await asyncio.to_thread(ocr_engine.detect_text, np.full((64, 64, 3), 255, np.uint8))
+            logger.info("OCR pre-warm complete")
         except Exception as e:
-            logger.warning(f"Paddle pre-warm skipped: {e}")
+            logger.warning(f"OCR pre-warm skipped: {e}")
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -106,7 +101,7 @@ async def _decode_and_validate(contents: bytes, filename: str) -> np.ndarray:
 
 
 async def _ocr_single_image(original: np.ndarray, tag: str, processing_steps: List[str]):
-    """Full OCR stack for ONE image: variants + RapidOCR + rotation fallback.
+    """Full OCR stack for ONE image: PP-OCR (ONNX) over all variants + rotation fallback.
 
     Returns (ocr_results, quality, ocr_errors). All bboxes are in the
     original image's pixel space.
@@ -116,55 +111,29 @@ async def _ocr_single_image(original: np.ndarray, tag: str, processing_steps: Li
 
     ocr_groups: List[List[dict]] = []
     ocr_errors = []
-    if FREE_TIER:
-        # Free 512MB: RapidONNX only (~80MB) — Paddle alone needs 300MB+ and 502s on Render free even with single variant.
+    for variant_name, variant_image, scale in ocr_variants:
         try:
-            _, enhanced_img, enhanced_scale = ocr_variants[0]
-            rapid_results = await asyncio.to_thread(rapid_engine.detect_text, enhanced_img)
-            if enhanced_scale != 1.0 and rapid_results:
-                rapid_results = scale_bboxes_to_original(rapid_results, enhanced_scale)
-            for item in rapid_results:
-                item["source_variant"] = "rapid"
-            ocr_groups.append(rapid_results)
-            processing_steps.append(f"[{tag}] rapid: {len(rapid_results)} text regions")
+            variant_results = await asyncio.to_thread(ocr_engine.detect_text, variant_image)
+            if scale != 1.0 and variant_results:
+                variant_results = scale_bboxes_to_original(variant_results, scale)
+            for item in variant_results:
+                item["source_variant"] = variant_name
+            ocr_groups.append(variant_results)
+            processing_steps.append(f"[{tag}] {variant_name}: {len(variant_results)} text regions")
         except Exception as exc:
-            logger.warning(f"[{tag}] RapidOCR variant failed: {exc}")
-    else:
-        for variant_name, variant_image, scale in ocr_variants:
-            try:
-                variant_results = await asyncio.to_thread(ocr_engine.detect_text, variant_image)
-                if scale != 1.0 and variant_results:
-                    variant_results = scale_bboxes_to_original(variant_results, scale)
-                for item in variant_results:
-                    item["source_variant"] = variant_name
-                ocr_groups.append(variant_results)
-                processing_steps.append(f"[{tag}] {variant_name}: {len(variant_results)} text regions")
-            except Exception as exc:
-                message = f"[{tag}] {variant_name}: OCR failed ({exc})"
-                ocr_errors.append(message)
-                processing_steps.append(message)
-                logger.warning(message)
-        try:
-            _, enhanced_img, enhanced_scale = ocr_variants[0]
-            rapid_results = await asyncio.to_thread(rapid_engine.detect_text, enhanced_img)
-            if enhanced_scale != 1.0 and rapid_results:
-                rapid_results = scale_bboxes_to_original(rapid_results, enhanced_scale)
-            for item in rapid_results:
-                item["source_variant"] = "rapid"
-            ocr_groups.append(rapid_results)
-            processing_steps.append(f"[{tag}] rapid: {len(rapid_results)} text regions")
-        except Exception as exc:
-            logger.warning(f"[{tag}] RapidOCR variant failed: {exc}")
+            message = f"[{tag}] {variant_name}: OCR failed ({exc})"
+            ocr_errors.append(message)
+            processing_steps.append(message)
+            logger.warning(message)
 
     ocr_results = merge_ocr_results(*ocr_groups) if ocr_groups else []
     quality = assess_quality(original, ocr_results)
 
-    if not FREE_TIER:
-        readable = [r for r in ocr_results if r.get("text", "").strip()]
-        if len(readable) < 3 or quality.get("suspicious_layout"):
-            for code, label in ((cv2.ROTATE_90_CLOCKWISE, "rot90"),
-                                (cv2.ROTATE_180, "rot180"),
-                                (cv2.ROTATE_90_COUNTERCLOCKWISE, "rot270")):
+    readable = [r for r in ocr_results if r.get("text", "").strip()]
+    if len(readable) < 3 or quality.get("suspicious_layout"):
+        for code, label in ((cv2.ROTATE_90_CLOCKWISE, "rot90"),
+                            (cv2.ROTATE_180, "rot180"),
+                            (cv2.ROTATE_90_COUNTERCLOCKWISE, "rot270")):
                 try:
                     rotated = cv2.rotate(original, code)
                     rot_results = await asyncio.to_thread(ocr_engine.detect_text, rotated)

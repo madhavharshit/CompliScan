@@ -26,10 +26,8 @@ def preprocess_image(image: np.ndarray) -> Tuple[np.ndarray, np.ndarray, float]:
     # Step 1: normalize size.
     # Dense legal-declaration print is tiny; OCR needs pixels. Target
     # longest side ~1600px: upscale small images, downscale huge ones.
-    import os
-    free = os.getenv("OCR_FREE_TIER") == "1"
-    max_dim = 1024 if free else 2880
-    min_dim = 800 if free else 1600
+    max_dim = 2880
+    min_dim = 1600
     scale = 1.0
     processed = original.copy()
     longest = max(h, w)
@@ -37,14 +35,14 @@ def preprocess_image(image: np.ndarray) -> Tuple[np.ndarray, np.ndarray, float]:
         scale = max_dim / longest
         new_w, new_h = int(w * scale), int(h * scale)
         processed = cv2.resize(processed, (new_w, new_h), interpolation=cv2.INTER_AREA)
-        logger.info(f"Downscaled image from {w}x{h} to {new_w}x{new_h} (scale={scale:.3f}) free_tier={free}")
+        logger.info(f"Downscaled image from {w}x{h} to {new_w}x{new_h} (scale={scale:.3f})")
     elif longest < min_dim:
         scale = min_dim / longest
-        # cap upscale at 2.5x to avoid huge blurry images (smaller cap on free to save RAM)
-        scale = min(scale, 1.8 if free else 2.5)
+        # cap upscale at 2.5x to avoid huge blurry images
+        scale = min(scale, 2.5)
         new_w, new_h = int(w * scale), int(h * scale)
         processed = cv2.resize(processed, (new_w, new_h), interpolation=cv2.INTER_CUBIC)
-        logger.info(f"Upscaled image from {w}x{h} to {new_w}x{new_h} (scale={scale:.3f}) free_tier={free}")
+        logger.info(f"Upscaled image from {w}x{h} to {new_w}x{new_h} (scale={scale:.3f})")
 
     # Step 2: mild denoise only (preserve edges/text).
     # fastNlMeans on color is slow; use small bilateral filter.
@@ -75,12 +73,7 @@ def build_ocr_variants(image: np.ndarray) -> Tuple[np.ndarray, List[Tuple[str, n
     Returns:
         original image and a list of (variant_name, variant_image, scale).
     """
-    import os
-    FREE_TIER = os.getenv("OCR_FREE_TIER") == "1"
     original, enhanced, scale = preprocess_image(image)
-    if FREE_TIER:
-        # Free 512MB: single variant keeps Paddle at ~300MB instead of 600MB for 5 variants.
-        return original, [("enhanced", enhanced, scale)]
     variants: List[Tuple[str, np.ndarray, float]] = [
         ("enhanced", enhanced, scale),
         ("original", original, 1.0),
