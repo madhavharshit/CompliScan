@@ -9,6 +9,482 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({
 }[m]));
 
 const SESSION_KEY = "compliscan.session";
+const PREFS_KEY = "compliscan.sup.prefs";
+
+/* staggered row reveals (0.35ms/index, capped) */
+function stagger(scope) {
+  try {
+    scope.querySelectorAll(".tr-anim:not(.shown)").forEach((el, i) => {
+      el.style.animationDelay = Math.min(i * 30, 320) + "ms";
+      el.classList.add("shown");
+    });
+  } catch (e) { /* cosmetic only */ }
+}
+
+/* ============ i18n (English + Hindi) ============ */
+let LANG = (() => {
+  try { return localStorage.getItem(PREFS_KEY) === '"hi"' ? "hi" : "en"; } catch (e) { return "en"; }
+})();
+const HI = {
+  "GPS-tagged scans": "GPS-टैग स्कैन",
+  "heat follows the selected overlay": "हीट चयनित ओवरले के अनुसार",
+  "Heatmap": "हीटमैप",
+  "Heatmap overlay": "हीटमैप ओवरले",
+  "violation rate": "उल्लंघन दर",
+  "Violation rate": "उल्लंघन दर",
+  "Enforcement Pressure by City": "शहर अनुसार प्रवर्तन दबाव",
+  "Open follow-ups and escalated cases vs compliance rate · from the live database": "खुले फ़ॉलो-अप व एस्केलेटेड केस बनाम अनुपालन दर · लाइव डेटाबेस से",
+  "Scan volume vs violation rate per city · bubble size = violations · click a bubble to fly the map there": "शहर अनुसार स्कैन बनाम उल्लंघन दर · बबल आकार = उल्लंघन · क्लिक पर नक्शा वहाँ",
+  "Failing declarations per 100 scans by city — the exact rule types driving each hot zone": "प्रति 100 स्कैन विफल घोषणाएँ — गरम ज़ोन के नियम",
+  "Active officers per city vs open enforcement actions": "प्रति शहर सक्रिय अधिकारी बनाम खुले प्रवर्तन",
+  "Active officers per city vs open enforcement actions · from the live database": "प्रति शहर सक्रिय अधिकारी बनाम खुले प्रवर्तन · लाइव डेटाबेस से",
+  "Officer Activity by Region": "क्षेत्र अनुसार अधिकारी गतिविधि",
+  "Interface language only — official documents and stored records keep English": "केवल इंटरफ़ेस भाषा — आधिकारिक दस्तावेज़ और रिकॉर्ड अंग्रेज़ी में रहेंगे",
+  "Live Data Pipeline": "लाइव डेटा पाइपलाइन",
+  "Monitor. Analyze. Take Action.": "निगरानी करें। विश्लेषण करें। कार्रवाई करें।",
+  "Compliance Dashboard": "अनुपालन डैशबोर्ड",
+  "Reports": "रिपोर्ट",
+  "View all scans per official with status": "अधिकारी अनुसार सभी स्कैनिंग स्थिति सहित देखें",
+  "Case File": "केस फ़ाइल",
+  "End-to-end follow-up and investigation tracking": "फ़ॉलो-अप और जाँच की पूरी ट्रैकिंग",
+  "Inspection Report": "निरीक्षण रिपोर्ट",
+  "Printable record — Print / Save as PDF": "प्रिंटযোগ्य रिकॉर्ड — प्रिंट / PDF सेव करें",
+  "Products": "उत्पाद",
+  "Rules": "नियम",
+  "PCR 2011 reference — what OCR verifies and what it cannot": "PCR 2011 संदर्भ — OCR क्या सत्यापित करता है और क्या नहीं",
+  "Map View": "नक्शा",
+  "Zones, heat overlays and follow-up density": "ज़ोन, हीट ओवरले और फ़ॉलो-अप घनत्व",
+  "Team Management": "टीम प्रबंधन",
+  "Manage officers and groups across all cities": "सभी शहरों में अधिकारियों और समूहों का प्रबंधन",
+  "Settings": "सेटिंग्स",
+  "Prototype configuration": "प्रोटोटाइप कॉन्फ़िगरेशन",
+  "Document": "दस्तावेज़",
+  "Total Scans": "कुल स्कैनिंग",
+  "Violations": "उल्लंघन",
+  "Compliance Rate": "अनुपालन दर",
+  "Brands Monitored": "निगरानी ब्रांड",
+  "vs previous": "पिछली",
+  "days": "दिन",
+  "Loading": "लोड हो रहा है",
+  "Loading…": "लोड हो रहा है…",
+  "Preparing your dashboard…": "आपका डैशबोर्ड तैयार हो रहा है…",
+  "CompliScan": "CompliScan",
+  "New scans — Refresh": "नई स्कैनिंग — रीफ़्रेश",
+  "Refresh": "रीफ़्रेश",
+  "Filters": "फ़िल्टर",
+  "Clear All": "सब हटाएँ",
+  "All Cities": "सभी शहर",
+  "All Categories": "सभी श्रेणियाँ",
+  "All Brands": "सभी ब्रांड",
+  "All Facilities": "सभी केंद्र",
+  "All statuses": "सभी स्थितियाँ",
+  "All follow-ups": "सभी फ़ॉलो-अप",
+  "All priorities": "सभी प्राथमिकताएँ",
+  "All Roles": "सभी भूमिकाएँ",
+  "All Statuses": "सभी स्थितियाँ",
+  "Needs Follow-up": "फ़ॉलो-अप आवश्यक",
+  "Needs attention": "ध्यान आवश्यक",
+  "Follow-ups": "फ़ॉलो-अप",
+  "Follow-up": "फ़ॉलो-अप",
+  "Status": "स्थिति",
+  "Priority": "प्राथमिकता",
+  "Location": "स्थान",
+  "City": "शहर",
+  "Cities": "शहर",
+  "Official": "अधिकारी",
+  "Officer": "अधिकारी",
+  "Product": "उत्पाद",
+  "Brand": "ब्रांड",
+  "Category": "श्रेणी",
+  "Scans": "स्कैनिंग",
+  "Date": "दिनांक",
+  "View": "देखें",
+  "View All": "सभी देखें",
+  "History": "इतिहास",
+  "Actions": "कार्रवाई",
+  "S.No": "क्र.",
+  "Search product, brand, official...": "उत्पाद, ब्रांड, अधिकारी खोजें…",
+  "Search product, brand, SKU...": "उत्पाद, ब्रांड, SKU खोजें…",
+  "No scans match.": "कोई स्कैनिंग नहीं मिली।",
+  "No products match.": "कोई उत्पाद नहीं मिला।",
+  "No data yet.": "अभी डेटा नहीं है।",
+  "Compliant": "अनुपालन",
+  "Non-Compliant": "अनुपालन नहीं",
+  "Review": "समीक्षा",
+  "Flagged": "चिह्नित",
+  "At Risk": "जोखिम में",
+  "Submitted": "प्रस्तुत",
+  "Not submitted": "प्रस्तुत नहीं",
+  "Submitted to supervisor": "पर्यवेक्षक को प्रस्तुत",
+  "Generated, not yet submitted": "जनरेटेड, अभी प्रस्तुत नहीं",
+  "Not generated yet": "अभी जनरेट नहीं हुआ",
+  "View report": "रिपोर्ट देखें",
+  "Export Report": "रिपोर्ट निर्यात",
+  "Back to reports": "रिपोर्ट पर वापस",
+  "Back to case": "केस पर वापस",
+  "Back to details": "विवरण पर वापस",
+  "Open reports": "रिपोर्ट खोलें",
+  "Select a report from the Reports table to inspect it here.": "इसे यहाँ देखने के लिए रिपोर्ट तालिका से कोई रिपोर्ट चुनें।",
+  "Follow-up Workflow": "फ़ॉलो-अप वर्कफ़्लो",
+  "Track the progress of every stage — documents generate automatically.": "हर चरण की प्रगति ट्रैक करें — दस्तावेज़ अपने-आप बनते हैं।",
+  "Follow-up Actions": "फ़ॉलो-अप कार्रवाई",
+  "Additional Notes": "अतिरिक्त नोट्स",
+  "+ Add Note": "+ नोट जोड़ें",
+  "Close": "बंद करें",
+  "Save": "सेव करें",
+  "Write a case note...": "केस नोट लिखें…",
+  "Case Timeline": "केस टाइमलाइन",
+  "Chronological view of all actions, documents and updates.": "सभी कार्रवाई, दस्तावेज़ और अपडेट का कालक्रम।",
+  "Case History": "केस इतिहास",
+  "Every action on this case, newest first.": "इस केस की हर कार्रवाई, नवीनतम पहले।",
+  "No events yet.": "अभी कोई घटना नहीं।",
+  "No notes yet.": "अभी कोई नोट नहीं।",
+  "Documents": "दस्तावेज़",
+  "Every generated record on this case — open any of them to print or save as PDF.": "इस केस के सभी रिकॉर्ड — प्रिंट/PDF के लिए खोलें।",
+  "Initiate Follow-up": "फ़ॉलो-अप आरंभ करें",
+  "Initiate": "आरंभ करें",
+  "Record Re-inspection": "पुनः-निरीक्षण दर्ज करें",
+  "Mark as Resolved": "समाधान चिह्नित करें",
+  "Reopen Case": "केस पुनः खोलें",
+  "Reopen": "पुनः खोलें",
+  "Mark Compliant": "अनुपालन चिह्नित करें",
+  "Mark Non-Compliant": "अनुपालन-हीन चिह्नित करें",
+  "Compliant or still non-compliant?": "अनुपालन या अभी भी उल्लंघन?",
+  "Generate Challan": "चालान बनाएँ",
+  "Mark Challan Paid": "चालान भुगतान चिह्नित करें",
+  "Generate Legal Notice": "कानूनी नोटिस बनाएँ",
+  "Challan": "चालान",
+  "Legal Notice": "कानूनी नोटिस",
+  "Notice": "नोटिस",
+  "Verification": "सत्यापन",
+  "Re-inspection": "पुनः-निरीक्षण",
+  "Escalation": "एस्केलेशन",
+  "Inspection": "निरीक्षण",
+  "Overview": "अवलोकन",
+  "Assigned Officer": "नामित अधिकारी",
+  "Inspecting Officer": "निरीक्षण अधिकारी",
+  "Response Due": "उत्तर की समय-सीमा",
+  "Previous Stage": "पिछला चरण",
+  "Stage": "चरण",
+  "Completed": "पूर्ण",
+  "Pending": "लंबित",
+  "In progress": "प्रगति में",
+  "Pending review": "समीक्षा लंबित",
+  "Saved.": "सेव हुआ।",
+  "Saving…": "सेव हो रहा है…",
+  "Note added": "नोट जोड़ा गया",
+  "Case resolved": "केस समाधान",
+  "Case reopened": "केस पुनः खुला",
+  "Challan generated": "चालान बना",
+  "Notice re-sent": "नोटिस पुनः भेजा",
+  "Follow-up initiated — notice sent to the enterprise": "फ़ॉलो-अप आरंभ — उद्यम को नोटिस भेजा गया",
+  "Marked compliant — ready for your review": "अनुपालन चिह्नित — आपकी समीक्षा हेतु",
+  "Marked non-compliant — challan ready": "उल्लंघन चिह्नित — चालान तैयार",
+  "Escalated to legal — notice generated": "कानूनी विभाग को भेजा — नोटिस बना",
+  "Challan marked paid — case closed": "चालान भुगतान चिह्नित — केस बंद",
+  "Enter a challan amount greater than zero.": "शून्य से अधिक चालान राशि दर्ज करें।",
+  "Write a note first.": "पहले नोट लिखें।",
+  "Key Insights": "मुख्य अंतर्दृष्टि",
+  "Immediate Attention": "तत्काल ध्यान",
+  "Recommended Actions": "अनुशंसित कार्रवाई",
+  "Top Violation Categories": "प्रमुख उल्लंघन श्रेणियाँ",
+  "Share of total violations": "कुल उल्लंघन में हिस्सा",
+  "Violation Ratio by Brand": "ब्रांड अनुसार उल्लंघन अनुपात",
+  "% of scanned products with violations": "उल्लंघन वाले स्कैन किए उत्पादों का %",
+  "Violations vs Scan Volume by Brand": "ब्रांड अनुसार उल्लंघन बनाम स्कैन संख्या",
+  "Compliance History Tracker": "अनुपालन इतिहास ट्रैकर",
+  "No data yet": "अभी डेटा नहीं",
+  "Live Violation Map": "लाइव उल्लंघन नक्शा",
+  "Offense Density by Zone": "ज़ोन अनुसार अपराध घनत्व",
+  "Violations vs compliance rate per city · click a bubble to drill into the map": "शहर अनुसार उल्लंघन बनाम अनुपालन दर · बबल पर क्लिक करें",
+  "Hot & Cold Zones": "गरम व ठंडे ज़ोन",
+  "Flag-Type Severity Index": "फ़्लैग-प्रकार गंभीरता सूचकांक",
+  "Failing declarations per 100 scans by city (severity index = violations + 0.5×review)": "शहर अनुसार प्रति 100 स्कैन विफल घोषणाएँ",
+  "Outcome Mix by Zone": "ज़ोन अनुसार परिणाम मिश्रण",
+  "Compliant / review / non-compliant split per city · toggle legend to isolate a verdict": "शहर अनुसार विभाजन · लेजेंड से छाँटें",
+  "Scan volume": "स्कैन संख्या",
+  "Violation rate": "उल्लंघन दर",
+  "Violations": "उल्लंघन",
+  "Offense density": "अपराध घनत्व",
+  "Violations / scan": "उल्लंघन / स्कैन",
+  "Review / scan": "समीक्षा / स्कैन",
+  "flagged": "चिह्नित",
+  "scans": "स्कैन",
+  "Officer Activity by Region": "क्षेत्र अनुसार अधिकारी गतिविधि",
+  "Active officers per city vs open enforcement actions — click a city to drill": "प्रति शहर सक्रिय अधिकारी बनाम खुले प्रवर्तन — शहर पर क्लिक करें",
+  "Officers": "अधिकारी",
+  "Open cases": "खुले केस",
+  "Challans unpaid": "अभुगतान चालान",
+  "Heatmap:": "हीटमैप:",
+  "Off": "बंद",
+  "Severity": "गंभीरता",
+  "All": "सभी",
+  "Scan Density": "स्कैन घनत्व",
+  "Last 7 days": "पिछले 7 दिन",
+  "Last 30 days": "पिछले 30 दिन",
+  "Last 90 days": "पिछले 90 दिन",
+  "Total Officers": "कुल अधिकारी",
+  "Active Officers": "सक्रिय अधिकारी",
+  "Pending Invites": "लंबित आमंत्रण",
+  "Add Officer": "अधिकारी जोड़ें",
+  "Add New Officer": "नया अधिकारी",
+  "Edit Officer": "अधिकारी संपादित करें",
+  "Save Changes": "बदलाव सेव करें",
+  "Cancel": "रद्द करें",
+  "Search by name, ID, email, phone, or city...": "नाम, आईडी, ईमेल, फ़ोन या शहर से खोजें…",
+  "Remove": "हटाएँ",
+  "Edit Details": "विवरण संपादित करें",
+  "Set Active": "सक्रिय करें",
+  "Set On Leave": "अवकास पर सेट करें",
+  "Suspend": "निलंबित करें",
+  "more officer": "और अधिकारी",
+  "more officers": "और अधिकारी",
+  "No officers match these filters.": "कोई अधिकारी फ़िल्टर से मेल नहीं खाता।",
+  "Name": "नाम",
+  "Role": "भूमिका",
+  "ID": "आईडी",
+  "Contact": "संपर्क",
+  "Showing": "दिखा रहे हैं",
+  "of": "में से",
+  "Deployment": "तैनाती",
+  "Change Password": "पासवर्ड बदलें",
+  "Current password": "वर्तमान पासवर्ड",
+  "New password (min 6 characters)": "नया पासवर्ड (न्यूनतम 6 अक्षर)",
+  "Update": "अपडेट करें",
+  "Language": "भाषा",
+  "Interface language": "इंटरफ़ेस भाषा",
+  "English": "अंग्रेज़ी",
+  "Hindi": "हिन्दी",
+  "Print / Save as PDF": "प्रिंट / PDF सेव करें",
+  "Download JSON": "JSON डाउनलोड",
+  "Findings": "निष्कर्ष",
+  "Declaration": "घोषणा",
+  "Rule": "नियम",
+  "AI value": "AI मान",
+  "Officer value": "अधिकारी मान",
+  "No violations recorded.": "कोई उल्लंघन दर्ज नहीं।",
+  "No checks recorded.": "कोई जाँच दर्ज नहीं।",
+  "Visual evidence": "दृश्य साक्ष्य",
+  "No GPS-tagged scans yet — allow location on the officer device": "अभी कोई GPS-टैग स्कैन नहीं — अधिकारी डिवाइस में स्थान की अनुमति दें",
+  "No GPS-tagged scans yet. Scans with location appear here as pins.": "अभी कोई GPS-टैग स्कैन नहीं। स्थान वाले स्कैन यहाँ दिखेंगे।",
+  "Map library failed to load — check your connection.": "नक्शा लाइब्रेरी लोड नहीं हुई — कनेक्शन जाँचें।",
+  "Could not load data. Is the server running?": "डेटा लोड नहीं हो सका। सर्वर चल रहा है?",
+  "Select a case first.": "पहले केस चुनें।",
+  "Select a report first.": "पहले रिपोर्ट चुनें।",
+  "has not been generated yet for this case.": "इस केस के लिए अभी जनरेट नहीं हुआ है।",
+  "This follow-up was auto-opened": "यह फ़ॉलो-अप स्वतः खुला था",
+  "Re-inspection found the enterprise": "पुनः-निरीक्षण में पाया गया",
+  "The notice has been generated. Awaiting response from the enterprise.": "नोटिस जनरेट हो चुका है। उद्यम की प्रतीक्षा।",
+  "is unpaid. Confirm payment when received, or escalate to legal.": "अभुगतान है। मिलने पर पुष्टि करें, या कानूनी विभाग को भेजें।",
+  "Officer Verification": "अधिकारी सत्यापन",
+  "Detected Issues": "पकड़े गए मुद्दे",
+  "Previous Reports": "पिछली रिपोर्ट",
+  "No similar violations found in this region.": "इस क्षेत्र में समान उल्लंघन नहीं मिले।",
+  "No re-visits recorded yet.": "अभी कोई पुनः-निरीक्षण दर्ज नहीं।",
+  "No challan on this case yet.": "इस केस में अभी कोई चालान नहीं।",
+  "No legal notice on this case yet.": "इस केस में अभी कोई कानूनी नोटिस नहीं।",
+  "No similar violations found in this region": "इस क्षेत्र में समान उल्लंघन नहीं मिले",
+  "Nothing needs attention.": "किसी ध्यान की आवश्यकता नहीं।",
+  "No scans in the shared database yet.": "डेटाबेस में अभी कोई स्कैनिंग नहीं।",
+  "Register officers under Team Management, then every scan from the officer app appears here automatically.": "टीम प्रबंधन में अधिकारी पंजीकृत करें, फिर अधिकारी ऐप की हर स्कैनिंग यहाँ दिखेगी।",
+  "Officer scans": "अधिकारी स्कैन",
+  "Officer roster": "अधिकारी सूची",
+  "No events yet — initiate the follow-up to start the trail.": "अभी कोई घटना नहीं — फ़ॉलो-अप आरंभ करें।",
+  "Awaiting re-inspection": "पुनः-निरीक्षण प्रतीक्षित",
+  "Awaiting supervisor review": "पर्यवेक्षक समीक्षा प्रतीक्षित",
+  "Legal proceedings": "कानूनी कार्यवाही",
+  "No Case": "कोई केस नहीं",
+  "Follow-up: Open": "फ़ॉलो-अप: खुला",
+  "Under Review": "समीक्षा में",
+  "Challan Issued · Unpaid": "चालान जारी · अभुगतान",
+  "Escalated — Legal": "कानूनी विभाग को भेजा गया",
+  "Resolved": "समाधान",
+  "Not started": "आरंभ नहीं",
+  "Action Required": "कार्रवाई आवश्यक",
+  "Escalated": "एस्केलेटेड",
+  "Closed": "बंद",
+  "Officer removed": "अधिकारी हटाया गया",
+  "Sign out": "साइन आउट",
+  "Sign out of CompliScan?": "CompliScan से साइन आउट करें?",
+  "You will need to sign in again.": "आपको फिर साइन इन करना होगा।",
+  "Remove officer": "अधिकारी हटाएँ",
+  "Their past scans stay on record.": "उनकी पुरानी स्कैनिंग रिकॉर्ड में रहेंगी।",
+  "Password updated. Signing out…": "पासवर्ड अपडेट। साइन आउट…",
+  "New password must be at least 6 characters.": "नया पासवर्ड कम से कम 6 अक्षर का होना चाहिए।",
+  "Could not update password.": "पासवर्ड अपडेट नहीं हो सका।",
+  "Language saved": "भाषा सेव हुई",
+  "Could not save language.": "भाषा सेव नहीं हुई।",
+  "Language": "भाषा",
+  "Open": "खोलें",
+  "open": "खोलें",
+  "Inspection Date": "निरीक्षण दिनांक",
+  "Report ID": "रिपोर्ट आईडी",
+  "Inspection ID": "निरीक्षण आईडी",
+  "Inspecting officer": "निरीक्षण अधिकारी",
+  "Inspecting Officer": "निरीक्षण अधिकारी",
+  "Response Due": "उत्तर समय-सीमा",
+  "Assigned Officer": "नामित अधिकारी",
+  "Re-inspection": "पुनः-निरीक्षण",
+  "Challan No": "चालान क्रमांक",
+  "Amount": "राशि",
+  "Payment": "भुगतान",
+  "Unpaid": "अभुगतान",
+  "Paid": "भुगतान हुआ",
+  "Legal Ref": "कानूनी संदर्भ",
+  "Resolution": "समाधान",
+  "Closed On": "बंद दिनांक",
+  "Case Resolved": "केस समाधान",
+  "This investigation is closed. Reopen it if the issue returns.": "जाँच बंद है। मुद्दा लौटे तो पुनः खोलें।",
+  "Stage 1: Initiation": "चरण 1: आरंभ",
+  "Stage 2: Notice & Response": "चरण 2: नोटिस व उत्तर",
+  "Stage 3: Challan": "चरण 3: चालान",
+  "Stage 4: Verification & Review": "चरण 4: सत्यापन व समीक्षा",
+  "Stage 6: Legal Escalation": "चरण 6: कानूनी एस्केलेशन",
+  "No follow-up yet.": "अभी कोई फ़ॉलो-अप नहीं।",
+  "Initiating auto-assigns the inspecting officer and sends the first notice with a 7-day system response deadline.": "आरंभ पर निरीक्षण अधिकारी स्वतः नामित होते हैं और 7-दिवसीय नोटिस भेजा जाता है।",
+  "Notice sent to the enterprise — track the response and re-inspection. If still non-compliant, raise a challan.": "उद्यम को नोटिस भेजा गया — उत्तर व पुनः-निरीक्षण ट्रैक करें। उल्लंघन रहे तो चालान बनाएँ।",
+  "Re-inspection shows the enterprise is compliant. Review the outcome and close the case.": "पुनः-निरीक्षण में उद्यम अनुपालन में। परिणाम देखकर केस बंद करें।",
+  "Challan raised and payable. Confirm payment when received — or escalate to legal if it stays unpaid.": "चालान जारी। भुगतान मिले पर पुष्टि करें — अन्यथा कानूनी विभाग को भेजें।",
+  "Unpaid challan escalated to legal. A legal notice has been generated — close the case when proceedings conclude.": "अभुगतान चालान कानूनी विभाग को भेजा गया — कार्यवाही पूर्ण पर केस बंद करें।",
+  "Inspecting Officer": "निरीक्षण अधिकारी",
+  "Report Status": "रिपोर्ट स्थिति",
+  "SLA": "SLA",
+  "remaining": "शेष",
+  "overdue": "अतिवादे",
+  "days": "दिन",
+  "document": "दस्तावेज़",
+  "documents": "दस्तावेज़",
+  "Case documents auto-generate as the case moves — ": "केस दस्तावेज़ अपने-आप बनते हैं — ",
+  "View in Documents": "दस्तावेज़ों में देखें",
+  "Open Printable Report": "प्रिंटयोग्य रिपोर्ट खोलें",
+  "Updated inspection available": "अद्यतन निरीक्षण उपलब्ध",
+  "re-visit on": "पुनः-निरीक्षण",
+  "Open Updated Report": "अद्यतन रिपोर्ट खोलें",
+  "re-visits total": "कुल पुनः-निरीक्षण",
+  "Findings — Legal Basis": "निष्कर्ष — कानूनी आधार",
+  "Findings": "निष्कर्ष",
+  "Re-visit of": "का पुनः-निरीक्षण",
+  "Product / generic name": "उत्पाद / सामान्य नाम",
+  "Net quantity": "शुद्ध मात्रा",
+  "MRP": "एमआरपी",
+  "Month / year date declaration": "माह/वर्ष घोषणा",
+  "Consumer-care contact details": "उपभोक्ता सहायता संपर्क",
+  "Overall declaration readability": "घोषणा वाचनीयता",
+  "Manufacturer / packer / importer declaration": "निर्माता / पैकर / आयातक घोषणा",
+  "Manufacturer / packer / importer address": "निर्माता / पैकर / आयातक पता",
+  "Recorded Violations": "दर्ज उल्लंघन",
+  "Visual Evidence (OCR-annotated labels)": "दृश्य साक्ष्य (OCR-एनोटेटेड लेबल)",
+  "Highlighted regions correspond to the declarations above.": "हाइलाइट क्षेत्र उपरोक्त घोषणाओं से संबंधित हैं।",
+  "No scans in this filter.": "इस फ़िल्टर में कोई स्कैन नहीं।",
+  "Violations by Region": "क्षेत्र अनुसार उल्लंघन",
+  "Scans by city": "शहर अनुसार स्कैन",
+  "Compliance rate": "अनुपालन दर",
+  "Compliant": "अनुपालन",
+  "Non-compliant": "अनुपालन-हीन",
+  "Review": "समीक्षा",
+  "flag": "फ़्लैग",
+  "flags": "फ़्लैग",
+  "flag count": "फ़्लैग संख्या",
+  "Total": "कुल",
+  "flagged": "चिह्नित",
+  "scans": "स्कैन",
+  "Violations per city": "प्रति शहर उल्लंघन",
+  "No GPS pins in this window.": "इस अवधि में कोई GPS पिन नहीं।",
+  "No zones with enough data.": "पर्याप्त डेटा वाले ज़ोन नहीं।",
+  "Per-officer counts, open enforcement states and compliance rate by city — from the live database.": "शहर अनुसार अधिकारी संख्या, खुले प्रवर्तन और अनुपालन दर — लाइव डेटाबेस से।",
+  "Compliance %": "अनुपालन %",
+  "per 100 scans": "प्रति 100 स्कैन",
+};
+function t(s) { return LANG === "hi" ? (HI[s] || s) : s; }
+/* data labels — translated on render from a live vocabulary of values seen in DB */
+const HI_DATA = {
+  "COMPLIANT": "अनुपालन", "NON-COMPLIANT": "अनुपालन-हीन", "REVIEW": "समीक्षा",
+  "Delhi": "दिल्ली", "Mumbai": "मुंबई", "Bengaluru": "बेंगलुरु", "Chennai": "चेन्नई",
+  "Kolkata": "कोलकाता", "Hyderabad": "हाइदराबाद", "Pune": "पुणे", "Ahmedabad": "अहमदाबाद",
+  "Jaipur": "जयपुर", "Lucknow": "लखनऊ", "Kochi": "कोची", "Bhopal": "भोपाल",
+  "Patna": "पटना", "Guwahati": "गुवाहाटी", "Chandigarh": "चंडीगढ़", "Patiala": "पटियाला",
+  "Sawaransh": "सवरान्श", "Namrata": "नम्रता", "Yashit": "यशित", "R. Sharma": "आर. शर्मा",
+  "Arjun Mehta": "अर्जुन मेहता", "Kavya Iyer": "काव्या अय्यर", "Rohit Bansal": "रोहित बंसल",
+  "Harshit": "हर्षित", "Test Officer": "परीक्षण अधिकारी", "Supervisor": "पर्यवेक्षक",
+  "Delhi NCR Zone": "दिल्ली एनसीआर ज़ोन", "Mumbai Zone": "मुंबई ज़ोन", "Bengaluru Zone": "बेंगलुरु ज़ोन",
+  "Hyderabad Zone": "हाइदराबाद ज़ोन", "Kolkata Zone": "कोलकाता ज़ोन", "Chennai Zone": "चेन्नई ज़ोन",
+  "Legal Metrology Department": "विधि मापशास्त्र विभाग", "Inspector": "निरीक्षक",
+};
+function dval(v) { if (v == null) return v; const s = String(v); return LANG === "hi" ? (HI_DATA[s] || s) : s; }
+/* re-label ECharts series once Hindi is active (reads live instances from DOM) */
+function langCharts() {
+  try {
+    if (typeof echarts === "undefined") return;
+    const map = { "Compliant": "अनुपालन", "Review": "समीक्षा", "Non-compliant": "अनुपालन-हीन", "Scans": "स्कैन", "Violations": "उल्लंघन", "Violation rate": "उल्लंघन दर", "Volume": "आयतन", "Officers": "अधिकारी", "Open cases": "खुले केस", "Challans unpaid": "अभुगतान चालान", "flagged": "चिह्नित", "violations": "उल्लंघन", "scans": "स्कैन", "flag count": "फ़्लैग संख्या", "Total": "कुल" };
+    $$(".chart-box, .kpi-spark").forEach((el) => {
+      const c = echarts.getInstanceByDom(el);
+      if (!c) return;
+      try {
+        const op = c.getOption();
+        if (!op || !op.series) return;
+        op.series.forEach((s) => { if (s && s.name && map[s.name]) s.name = map[s.name]; });
+        c.setOption({ series: op.series }, false);
+      } catch (e) { /* ignore */ }
+    });
+  } catch (e) {}
+}
+function applyNavLang() {
+  const NAV = { dashboard: "Compliance Dashboard", reports: "Reports", products: "Products", rules: "Rules", map: "Map View", team: "Team Management", settings: "Settings" };
+  $$("#side-nav button").forEach((b) => {
+    const label = NAV[b.dataset.view];
+    const tw = b && b.lastChild && b.lastChild.nodeType === 3 ? b.lastChild : null;
+    if (tw && label) tw.textContent = " " + t(label);
+  });
+  const lo = $("#sup-logout");
+  if (lo && lo.lastChild && lo.lastChild.nodeType === 3) lo.lastChild.textContent = " " + t("Sign out");
+}
+
+const HI_PATTERNS = [
+  [/^(\d+) GPS-tagged scan/, (m) => LANG === "hi" ? `${m[1]} GPS-टैग स्कैन` : m[0]],
+  [/^([\d,]+) scans? · violation rate:/, (m) => LANG === "hi" ? `${m[1]} स्कैन · उल्लंघन दर:` : m[0]],
+  [/^([\d.]+)% violation rate \((\d+)\)/, (m) => LANG === "hi" ? `${m[1]}% उल्लंघन दर (${m[2]})` : m[0]],
+  [/^Showing (\d+)[–-](\d+) of (\d+) officer/, (m) => LANG === "hi" ? `दिखा रहे हैं ${m[1]}–${m[2]} / ${m[3]}` : m[0]],
+  [/^(\d+) more officer/, (m) => LANG === "hi" ? `+${m[1]} और अधिकारी` : m[0]],
+  [/^(\d+) rules across (\d+) categories/, (m) => LANG === "hi" ? `${m[2]} श्रेणियों में ${m[1]} नियम` : m[0]],
+];
+function applyI18nDom(root) {
+  if (LANG !== "hi" || !root) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const hits = [];
+  let n;
+  while ((n = walker.nextNode())) {
+    const raw = n.nodeValue;
+    if (!raw || !raw.trim()) continue;
+    const key = raw.trim();
+    if (HI[key] && HI[key] !== key) hits.push([n, raw, HI[key]]);
+    else for (const [re, fn] of HI_PATTERNS) { const m = key.match(re); if (m) { hits.push([n, raw, raw.replace(m[0], fn(m))]); break; } }
+  }
+  hits.forEach(([node, raw, rep]) => { node.nodeValue = /^\s/.test(raw) ? " " + rep : /\s$/.test(raw) ? rep + " " : rep; });
+}
+
+function applyLang() {
+  document.documentElement.lang = LANG;
+  applyNavLang();
+  const el = $("#page-title");
+  const tt = TITLES[state.view];
+  if (el && tt) el.textContent = t(tt[0]);
+  const sp = $("#page-sub");
+  if (sp && tt) sp.textContent = tt[1] ? t(tt[1]) : "";
+  const NAV = { dashboard: "Compliance Dashboard", reports: "Reports", products: "Products", rules: "Rules", map: "Map View", team: "Team Management", settings: "Settings" };
+  $$("#side-nav button").forEach((b) => {
+    const label = NAV[b.dataset.view];
+    const tw = b && b.lastChild && b.lastChild.nodeType === 3 ? b.lastChild : null;
+    if (tw && label) tw.textContent = " " + t(label);
+  });
+  navigate(state.view, state.selectedRun, { soft: true });
+  setTimeout(langCharts, 1600);
+}
+function setLang(v) {
+  LANG = v === "hi" ? "hi" : "en";
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(LANG)); } catch (e) {}
+  fetch("/api/auth/prefs", { method: "POST", headers: { "Content-Type": "application/json", ...authHeader() }, body: JSON.stringify({ lang: LANG }) }).catch(() => {});
+  applyLang();
+}
 
 /* ================= SVG icon system (no emojis) ================= */
 const ICON_PATHS = {
@@ -66,17 +542,67 @@ function authHeader() {
 }
 
 async function api(path, opts = {}) {
+  // silent revalidate: never kick the user out on a background refresh blip
+  const re = !opts.__revalidate;
   const res = await fetch(path, {
     ...opts,
     headers: { ...(opts.headers || {}), ...authHeader() },
   });
-  if (res.status === 401 || res.status === 403) {
+  if ((res.status === 401 || res.status === 403) && re) {
     localStorage.removeItem(SESSION_KEY);
     location.href = "/login";
     throw new Error("Signed out — please sign in again.");
   }
+  // 204 (silent revalidate hit nothing) -> caller falls back to cache
+  if (res.status === 204) { const e = new Error("nochange"); e.nochange = true; throw e; }
   return res.json();
 }
+
+/* ============ SWR cache: instant render from cache, silent revalidate ============ */
+const _cache = new Map();
+const TTL = 90 * 1000;
+async function apiCached(path) {
+  const ent = _cache.get(path);
+  if (ent) {
+    const age = Date.now() - ent.ts;
+    if (age < 5000) return { data: ent.data, fresh: false };
+    if (age < TTL) {
+      (async () => {
+        try {
+          const r = await fetch(path, { headers: authHeader() });
+          if (!r.ok || r.status === 204) return;
+          const nd = await r.json();
+          if (nd && !nd.error) _cache.set(path, { ts: Date.now(), data: nd });
+        } catch (e) { /* keep stale */ }
+      })();
+      return { data: ent.data, fresh: false };
+    }
+  }
+  const d = await api(path);
+  if (d && !d.error) _cache.set(path, { ts: Date.now(), data: d });
+  return { data: d, fresh: true };
+}
+function invalidate(prefix) {
+  [..._cache.keys()].forEach((k) => { if (!prefix || k.indexOf(prefix) === 0) _cache.delete(k); });
+}
+function caseAct(runId, body) {
+  return fetch(`/api/inspection/${encodeURIComponent(runId)}/followup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeader() },
+    body: JSON.stringify({ by_name: (state.sup && state.sup.name) || "", ...body }),
+  }).then(async (res) => {
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || "Action failed");
+    invalidate("/api/dashboard/scans");
+    invalidate("/api/dashboard/followups");
+    invalidate("/api/officer/");
+    invalidate("/api/officer/followups");
+    invalidate("/api/officer/scans");
+    return data;
+  });
+}
+
+function markStale(path) { const e = _cache.get(path); if (e) e.ts = 0; }
 
 /* ================= toasts + confirm dialog (no native popups) ================= */
 function toastHost() {
@@ -313,13 +839,23 @@ async function navigate(view, param, opts = {}) {
   if (view !== "map") destroyMap();
   $$("#side-nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   const [title, sub] = TITLES[view] || [view, ""];
-  $("#page-title").textContent = title;
-  $("#page-sub").textContent = sub;
+  $("#page-title").textContent = t(title);
+  $("#page-sub").textContent = sub ? t(sub) : "";
   renderRefreshPill(false);
   const el = $("#view");
   const savedY = soft ? (window.scrollY || 0) : 0;
   const activeTag = soft && document.activeElement ? document.activeElement.id : "";
-  if (!soft) el.innerHTML = `<div class="loading-wrap"><div class="boot-orb"><span class="boot-orb-ring"></span><span class="boot-orb-core"></span></div><div class="boot-name">CompliScan</div><div class="boot-sub">Preparing your dashboard&hellip;</div></div>`;
+  const WARM = {
+    dashboard: [dashKpisUrl(), "/api/dashboard/scans?limit=500", "/api/dashboard/locations"],
+    reports: [reportsQuery()],
+    products: ["/api/dashboard/scans?limit=500"],
+    team: ["/api/dashboard/officers"],
+    map: ["/api/dashboard/map-pins", "/api/dashboard/map-analytics?days=" + state.mapDays, "/api/dashboard/officers"],
+    settings: ["/api/health"],
+  }[view] || (param || state.selectedRun ? [`/api/dashboard/scans/${param || state.selectedRun}`] : []);
+  const warm = !opts.force && WARM.length > 0 && WARM.every((pth) => { const e = _cache.get(pth); return e && Date.now() - e.ts < 300000; });
+  if (!soft) el.innerHTML = warm ? `<div class="loading-wrap loading-tiny"><div class="boot-orb"><span class="boot-orb-ring"></span><span class="boot-orb-core"></span></div></div>`
+    : `<div class="loading-wrap"><div class="boot-orb"><span class="boot-orb-ring"></span><span class="boot-orb-core"></span></div><div class="boot-name">CompliScan</div><div class="boot-sub">Preparing your dashboard&hellip;</div></div>`;
   try {
     if (view === "dashboard") await vDashboard(el);
     else if (view === "reports") await vReports(el, { keepSearchFocus: soft });
@@ -333,10 +869,13 @@ async function navigate(view, param, opts = {}) {
     else if (view === "settings") await vSettings(el);
   } catch (e) {
     if (seq !== state.navSeq) return; // a newer navigation won — drop this stale render
-    el.innerHTML = `<div class="card"><div class="empty">Could not load data. Is the server running?<br><span class="muted">${esc(e.message)}</span></div></div>`;
+    el.innerHTML = `<div class="card"><div class="empty">${t("Could not load data. Is the server running?")}<br><span class="muted">${esc(e.message)}</span></div></div>`;
   } finally {
     if (seq !== state.navSeq) return;
     if (state.view === "map" && _leafletMap) setTimeout(() => _leafletMap.invalidateSize(), 120);
+    if (!soft) { el.classList.remove("view-enter"); void el.offsetWidth; el.classList.add("view-enter"); }
+    stagger(el);
+    applyI18nDom(el);
   }
   if (soft && savedY) window.scrollTo(0, savedY);
   else if (!soft) window.scrollTo(0, 0);
@@ -355,15 +894,17 @@ function renderRefreshPill(show) {
       pill = document.createElement("button");
       pill.id = "refresh-pill";
       pill.className = "refresh-pill";
-      pill.textContent = "New scans — Refresh";
+      pill.textContent = t("New scans — Refresh");
       pill.addEventListener("click", () => {
         renderRefreshPill(false);
-        navigate(state.view, state.selectedRun, {});
+        invalidate("/api/dashboard/");
+        navigate(state.view, state.selectedRun, { force: true });
       });
       const head = $(".page-head");
       if (head) head.appendChild(pill);
     }
     pill.style.display = "";
+    pill.textContent = t("New scans — Refresh");
   } else if (pill) {
     pill.style.display = "none";
   }
@@ -372,7 +913,7 @@ function renderRefreshPill(show) {
 function emptyState(el, total) {
   if (total > 0) return false;
   el.innerHTML = `<div class="note-banner">
-      <span><b>No scans in the shared database yet.</b> Register officers under Team Management, then every scan from the officer app appears here automatically.</span>
+      <span><b>${t("No scans in the shared database yet.")}</b> ${t("Register officers under Team Management, then every scan from the officer app appears here automatically.")}</span>
     </div>`;
   return true;
 }
@@ -563,11 +1104,10 @@ function deltaHtml(val, invert) {
 
 async function vDashboard(el) {
   const f = state.dash;
-  const [kpis, all, locs] = await Promise.all([
-    api(dashKpisUrl()),
-    api("/api/dashboard/scans?limit=500"),
-    api("/api/dashboard/locations"),
+  const [kR, aR, lR] = await Promise.all([
+    apiCached(dashKpisUrl()), apiCached("/api/dashboard/scans?limit=500"), apiCached("/api/dashboard/locations"),
   ]);
+  const kpis = kR.data, all = aR.data, locs = lR.data;
   if (emptyState(el, kpis.current.total)) return;
   state.lastScanTotal = kpis.current.total;
   const scans = dashFilteredScans(all.scans);
@@ -873,7 +1413,7 @@ function paintProducts(el, scans) {
   state.prodPage = Math.min(Math.max(1, state.prodPage), pages);
   const start = (state.prodPage - 1) * per;
   const slice = rows.slice(start, start + per);
-  $("#prod-tbody", el).innerHTML = slice.map((r, i) => `<tr>
+  $("#prod-tbody", el).innerHTML = slice.map((r, i) => `<tr class="tr-anim">
       <td class="muted">${start + i + 1}</td>
       <td><div class="prod-cell"><div><b>${esc(r.product.length > 26 ? r.product.slice(0, 25) + "..." : r.product)}</b><div class="muted small">${esc(r.sku)}</div></div></div></td>
       <td>${esc(r.brand.length > 18 ? r.brand.slice(0, 17) + "..." : r.brand)}</td>
@@ -908,13 +1448,18 @@ function paintProducts(el, scans) {
     const panel = host.querySelector(".prod-hist");
     const r = b.getBoundingClientRect();
     panel.style.position = "fixed";
-    panel.style.top = "auto";
     panel.style.right = "auto";
-    panel.style.left = Math.max(12, Math.min(window.innerWidth - 332, r.left - 240)) + "px";
+    const W = Math.min(320, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(window.innerWidth - W - 12, r.right - W));
+    panel.style.left = left + "px";
+    panel.style.width = W + "px";
+    panel.style.top = "auto";
     panel.style.bottom = "auto";
-    if (r.bottom + 340 > window.innerHeight) panel.style.top = Math.max(12, r.top - 340) + "px";
-    else panel.style.top = (r.bottom + 6) + "px";
     host.classList.add("open");
+    const rowH = 58;
+    const hgt = Math.min(460, 74 + Math.min(8, (host.dataset.count || 8)) * rowH + 30);
+    if (r.bottom + hgt + 8 > window.innerHeight && r.top - hgt - 8 > 8) panel.style.top = Math.max(12, r.top - hgt - 6) + "px";
+    else panel.style.top = (r.bottom + 6) + "px";
     host._onClose = () => { host.classList.remove("open"); };
   }));
   $$("[data-prod]", el).forEach((b) => b.addEventListener("click", (e) => {
@@ -1040,7 +1585,7 @@ function followupShort(fu) {
 }
 
 async function vReports(el, opts = {}) {
-  const data = await api(reportsQuery());
+  const data = (await apiCached(reportsQuery())).data;
   state._repScans = data.scans || [];
   state.repPage = 1;
   const advActive = state.rep.status !== "all" || state.rep.fu !== "all" || state.rep.pri !== "all";
@@ -1090,7 +1635,7 @@ async function vReports(el, opts = {}) {
     navigate("reports");
   }));
   const refreshBtn = $("#rep-refresh", el);
-  if (refreshBtn) refreshBtn.addEventListener("click", () => navigate("reports"));
+  if (refreshBtn) refreshBtn.addEventListener("click", () => { invalidate("/api/dashboard/scans"); navigate("reports", null, { force: true }); });
   const filterBtn = $("#rep-filter-btn", el);
   if (filterBtn) filterBtn.addEventListener("click", () => {
     state.repFiltersOpen = !state.repFiltersOpen;
@@ -1175,6 +1720,7 @@ function paintRepPage(el) {
   const tb = $("#rep-tbody", el);
   if (tb) {
     tb.innerHTML = reportsRows(scans.slice(start, start + per), start);
+    stagger(tb.parentElement || el);
     wireReportRows(el);
   }
   const pg = $("#rep-pages", el);
@@ -1217,7 +1763,7 @@ function reportsRows(scans, start = 0) {
     const prod = String(s.product ?? "—");
     const brand = String(s.brand ?? "—");
     const sub = String(s.inspection_id || String(s.run_id || "").slice(0, 8) || "—");
-    return `<tr>
+    return `<tr class="tr-anim">
       <td class="muted">${start + i + 1}</td>
       <td class="date-cell">${esc(fmtDate(s.date))}</td>
       <td><div class="prod-cell"><div><b>${esc(prod.length > 26 ? prod.slice(0, 25) + "…" : prod)}</b><div class="muted small">${esc(sub)}</div></div></div></td>
@@ -1338,16 +1884,7 @@ function paintStepper(stage, fu, sla, revisits) {
   }).join("") + `</div>`;
 }
 
-async function caseAct(runId, body) {
-  const res = await fetch(`/api/inspection/${encodeURIComponent(runId)}/followup`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeader() },
-    body: JSON.stringify({ by_name: (state.sup && state.sup.name) || "", ...body }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || "Action failed");
-  return data;
-}
+
 
 const TL_META = {
   initiate: ["bell", "Follow-up initiated"],
@@ -1403,7 +1940,7 @@ async function vDetails(el, runId) {
     return;
   }
   if (state._detKey !== runId) { state._detKey = runId; state.detTab = null; state.caseUI = null; }
-  const d = await api(`/api/dashboard/scans/${runId}`);
+  const d = (await apiCached(`/api/dashboard/scans/${runId}`)).data;
   if (d.error) {
     el.innerHTML = `<div class="card"><div class="empty">${esc(d.error)}</div></div>`;
     return;
@@ -1450,7 +1987,7 @@ async function vDetails(el, runId) {
       `<button class="case-tab${tab === v ? " active" : ""}" data-dtab="${v}">${l}</button>`).join("")}</div>
     <div id="det-tab"></div>`;
   $("#det-back").addEventListener("click", () => navigate("reports"));
-  $("#det-refresh").addEventListener("click", () => navigate("details", runId));
+  $("#det-refresh").addEventListener("click", () => { invalidate("/api/dashboard/scans"); navigate("details", runId, { force: true }); });
   $("#det-export").addEventListener("click", () => { state.selectedRun = runId; navigate("report", runId); });
   $$("[data-dtab]", el).forEach((b) => b.addEventListener("click", () => {
     state.detTab = b.dataset.dtab;
@@ -1878,7 +2415,7 @@ async function vDoc(el, runId, kind) {
     el.innerHTML = `<div class="card"><div class="empty">Select a case first.</div></div>`;
     return;
   }
-  const d = await api(`/api/dashboard/scans/${runId}`);
+  const d = (await apiCached(`/api/dashboard/scans/${runId}`)).data;
   if (d.error) {
     el.innerHTML = `<div class="card"><div class="empty">${esc(d.error)}</div></div>`;
     return;
@@ -1957,10 +2494,10 @@ async function vDoc(el, runId, kind) {
 
 async function vReport(el, runId) {
   if (!runId) {
-    el.innerHTML = `<div class="card"><div class="empty">Select a report first.</div></div>`;
+    el.innerHTML = `<div class="card"><div class="empty">${t("Select a report first.")}</div></div>`;
     return;
   }
-  const d = await api(`/api/dashboard/scans/${runId}`);
+  const d = (await apiCached(`/api/dashboard/scans/${runId}`)).data;
   if (d.error) {
     el.innerHTML = `<div class="card"><div class="empty">${esc(d.error)}</div></div>`;
     return;
@@ -2038,7 +2575,7 @@ async function vReport(el, runId) {
 }
 
 async function vProducts(el) {
-  const data = await api("/api/dashboard/scans?limit=500");
+  const data = (await apiCached("/api/dashboard/scans?limit=500")).data;
   const scans = data.scans || [];
   const brandsAll = [...new Set(scans.map((s) => s.brand))].sort();
   const catsAll = [...new Set(scans.map((s) => productCategory(s.product)))].sort();
@@ -2149,39 +2686,53 @@ function paintRulesCats(host) {
 }
 
 async function vMap(el) {
-  const [pinsRes, ana] = await Promise.all([
-    api("/api/dashboard/map-pins"), api("/api/dashboard/map-analytics?days=" + state.mapDays),
+  const [pinsR, anaR, offR] = await Promise.all([
+    apiCached("/api/dashboard/map-pins"),
+    apiCached("/api/dashboard/map-analytics?days=" + state.mapDays),
+    apiCached("/api/dashboard/officers"),
   ]);
-  const pins = pinsRes.pins || [];
-  const cities = ana.cities || [];
+  const pins = pinsR.data.pins || [];
+  const cities = anaR.data.cities || [];
+  const officers = (offR.data.officers || []).map(normalizeOfficer);
   const flagKeys = Object.keys(FLAG_LABELS);
 
   el.innerHTML = `
     <div class="card">
       <div class="split-head">
-        <div><h2>Live Violation Map</h2>
-          <p class="sub">${pins.length ? `${pins.length} GPS-tagged scans · heat follows the selected overlay` : "No GPS-tagged scans yet — allow location on the officer device"}</p></div>
+        <div><h2>${t("Live Violation Map")}</h2>
+          <p class="sub">${pins.length ? `${pins.length} ${t("GPS-tagged scans")} · ${t("heat follows the selected overlay")}` : t("No GPS-tagged scans yet — allow location on the officer device")}</p></div>
         <div class="cdrop" id="map-days"></div>
       </div>
-      <div class="heat-toggle" id="heat-toggle" role="group" aria-label="Heatmap overlay">
-        <button class="heat-chip" data-heat="off">${I("pin")}<span>Off</span></button>
-        <button class="heat-chip active" data-heat="severity">${I("target")}<span>Severity</span></button>
+      <div class="heat-toggle" id="heat-toggle" role="group" aria-label="${t("Heatmap overlay")}">
+        <span class="heat-cap">${t("Heatmap")}</span>
+        <button class="heat-chip" data-heat="off">${I("pin")}<span>${t("Off")}</span></button>
+        <button class="heat-chip active" data-heat="severity">${I("target")}<span>${t("Severity")}</span></button>
         <span class="heat-sep"></span>
-        ${flagKeys.map((k) => `<button class="heat-chip" data-heat="${k}" style="--hc:${FLAG_COLORS[k]}">${I("flag")}<span>${esc(FLAG_LABELS[k])}</span></button>`).join("")}
+        ${flagKeys.map((k) => `<button class="heat-chip" data-heat="${k}" style="--hc:${FLAG_COLORS[k]}">${I("flag")}<span>${t(FLAG_LABELS[k])}</span></button>`).join("")}
       </div>
       <div id="real-map" style="border-radius:14px; overflow:hidden; border:1px solid var(--border-soft);"></div>
-      <div class="legend" style="margin-top:12px;"><span><i style="background:#ef4444"></i>Violation</span><span><i style="background:#eab308"></i>Review</span><span><i style="background:#22c55e"></i>Compliant</span></div>
+      <div class="legend" style="margin-top:12px;"><span><i style="background:#ef4444"></i>${t("Violation")}</span><span><i style="background:#eab308"></i>${t("Review")}</span><span><i style="background:#22c55e"></i>${t("Compliant")}</span></div>
     </div>
     <div class="grid-2 grid-2-wrap">
       <div class="card">
-        <h2>Outcome Mix by Zone</h2>
-        <p class="sub">Compliant / review / non-compliant split per city · toggle legend to isolate a verdict</p>
-        <div class="chart-box" id="ch-map-mix"></div>
+        <h2>${t("Hot & Cold Zones")}</h2>
+        <p class="sub">${t("Scan volume vs violation rate per city · bubble size = violations · click a bubble to fly the map there")}</p>
+        <div class="chart-box" id="ch-map-scatter"></div>
       </div>
       <div class="card">
-        <h2>Hot &amp; Cold Zones</h2>
-        <p class="sub">Scan volume vs violation rate · bubble size = violations · zoom &amp; hover any city</p>
-        <div class="chart-box" id="ch-map-scatter"></div>
+        <h2>${t("Enforcement Pressure by City")}</h2>
+        <p class="sub">${t("Open follow-ups and escalated cases vs compliance rate · from the live database")}</p>
+        <div class="chart-box" id="ch-map-pressure"></div>
+      </div>
+      <div class="card">
+        <h2>${t("Flag-Type Severity Index")}</h2>
+        <p class="sub">${t("Failing declarations per 100 scans by city — the exact rule types driving each hot zone")}</p>
+        <div class="chart-box" id="ch-map-flags"></div>
+      </div>
+      <div class="card">
+        <h2>${t("Officer Activity by Region")}</h2>
+        <p class="sub">${t("Active officers per city vs open enforcement actions")}</p>
+        <div class="chart-box" id="ch-map-officers"></div>
       </div>
     </div>`;
 
@@ -2196,46 +2747,80 @@ async function vMap(el) {
 
   mountSingleDrop($("#map-days", el), {
     value: String(state.mapDays),
-    options: [{ value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" }, { value: "90", label: "Last 90 days" }],
-    onPick: (v) => { state.mapDays = +v; navigate("map"); },
+    options: [{ value: "7", label: t("Last 7 days") }, { value: "30", label: t("Last 30 days") }, { value: "90", label: t("Last 90 days") }],
+    onPick: (v) => { state.mapDays = +v; invalidate("/api/dashboard/map-analytics"); navigate("map"); },
   });
 
-  paintMapCharts(cities);
+  paintMapCharts(cities, officers, pins);
 }
 
-function paintMapCharts(cities) {
-  if (!cities.length) return;
-  const names = cities.map((c) => c.city);
-  mountChart("ch-map-mix", {
-    grid: { left: 8, right: 16, top: 30, bottom: 8, containLabel: true },
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
-    legend: { top: 0, textStyle: { fontSize: 11 }, data: ["Compliant", "Review", "Non-compliant"] },
-    xAxis: { type: "value", splitLine: { lineStyle: { color: "#eef1f5" } } },
-    yAxis: { type: "category", data: names.slice(0, 12), axisLabel: { fontSize: 10 } },
-    series: [
-      { name: "Compliant", type: "bar", stack: "o", data: cities.map((c) => c.compliant),
-        itemStyle: { color: "#22c55e" }, barWidth: "62%" },
-      { name: "Review", type: "bar", stack: "o", data: cities.map((c) => c.review),
-        itemStyle: { color: "#eab308" } },
-      { name: "Non-compliant", type: "bar", stack: "o", data: cities.map((c) => c.violations),
-        itemStyle: { color: "#ef4444", borderRadius: [0, 4, 4, 0] } },
-    ],
-    animation: false,
-  });
-  // Hot/cold scatter: x = volume, y = violation rate %, size = violations.
-  mountChart("ch-map-scatter", {
+function paintMapCharts(cities, officers, pins) {
+  const names = cities.map((c) => dval(c.city));
+  const chart = mountChart("ch-map-scatter", {
     grid: { left: 8, right: 20, top: 16, bottom: 30, containLabel: true },
-    tooltip: { trigger: "item", formatter: (p) => `${p.data[3]}<br/>${p.data[0]} scans · ${p.data[1]}% violation rate<br/>${p.data[2]} flagged` },
-    xAxis: { type: "value", name: "Scans", nameLocation: "middle", nameGap: 22, splitLine: { lineStyle: { color: "#eef1f5" } } },
-    yAxis: { type: "value", name: "Violation %", splitLine: { lineStyle: { color: "#eef1f5" } } },
+    tooltip: { trigger: "item", formatter: (p) => `${p.data[3]}<br/>${p.data[0]} ${t("scans")} · ${p.data[1]}% ${t("violation rate")}<br/>${p.data[2]} ${t("flagged")}` },
+    xAxis: { type: "value", name: t("Scans"), nameLocation: "middle", nameGap: 22, splitLine: { lineStyle: { color: "#eef1f5" } } },
+    yAxis: { type: "value", name: t("Violation rate") + " %", splitLine: { lineStyle: { color: "#eef1f5" } } },
     dataZoom: [{ type: "inside" }, { type: "slider", height: 16, bottom: 6 }],
     series: [{
       type: "scatter",
       symbolSize: (d) => Math.max(10, Math.min(46, 10 + d[2] * 2.4)),
       itemStyle: { color: (p) => p.data[1] >= 30 ? "#ef4444" : p.data[1] >= 15 ? "#eab308" : "#22c55e", opacity: 0.85, borderColor: "#fff", borderWidth: 1 },
       label: { show: true, formatter: (p) => p.data[3], position: "top", fontSize: 9, color: "#6b7787" },
-      data: cities.map((c) => [c.scans, c.rate, c.violations, c.city]),
+      data: cities.map((c) => [c.scans, c.rate, c.violations, dval(c.city)]),
     }],
+    animation: false,
+  });
+  if (chart) chart.on("click", (p) => {
+    const city = p.data && p.data[3];
+    const group = (pins || []).filter((x) => dval(x.city) === city);
+    if (!_leafletMap || !group.length) return;
+    const bs = group.map((x) => [x.lat, x.lng]);
+    if (bs.length > 1) _leafletMap.fitBounds(bs, { padding: [40, 40], maxZoom: 11 });
+    else _leafletMap.setView(bs[0], 11);
+  });
+  mountChart("ch-map-pressure", {
+    grid: { left: 8, right: 8, top: 30, bottom: 8, containLabel: true },
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    legend: { top: 0, textStyle: { fontSize: 11 }, data: [t("Follow-ups"), t("Escalated"), t("Compliance Rate")] },
+    xAxis: { type: "category", data: names.slice(0, 12), axisLabel: { fontSize: 9.5, rotate: 22 } },
+    yAxis: [
+      { type: "value", splitLine: { lineStyle: { color: "#eef1f5" } } },
+      { type: "value", max: 100, splitLine: { show: false }, axisLabel: { formatter: "{value}%" } },
+    ],
+    series: [
+      { name: t("Follow-ups"), type: "bar", data: cities.slice(0, 12).map((c) => c.open_followups), itemStyle: { color: "#eab308", borderRadius: [4, 4, 0, 0] }, barWidth: "34%" },
+      { name: t("Escalated"), type: "bar", data: cities.slice(0, 12).map((c) => c.escalated), itemStyle: { color: "#ef4444", borderRadius: [4, 4, 0, 0] }, barWidth: "34%" },
+      { name: t("Compliance Rate"), type: "line", yAxisIndex: 1, smooth: true, symbolSize: 6, data: cities.slice(0, 12).map((c) => 100 - c.rate), lineStyle: { width: 2.5, color: "#1c9a4f" }, itemStyle: { color: "#1c9a4f", borderColor: "#fff", borderWidth: 1.5 } },
+    ],
+    animation: false,
+  });
+  const flagIds = Object.keys(FLAG_LABELS);
+  const topCities = cities.slice(0, 8);
+  mountChart("ch-map-flags", {
+    grid: { left: 8, right: 12, top: 34, bottom: 30, containLabel: true },
+    tooltip: { position: "top", formatter: (p) => `${dval((topCities[p.data[1]] || {}).city || "")}<br/>${t(flagIds[p.data[0]] || "")} · ${p.data[2]} ${p.data[2] === 1 ? t("flag") : t("flags")}` },
+    xAxis: { type: "category", data: flagIds.map((f) => t(FLAG_LABELS[f])), axisLabel: { fontSize: 9.5, rotate: 28 }, splitArea: { show: true } },
+    yAxis: { type: "category", data: topCities.map((c) => dval(c.city)), axisLabel: { fontSize: 10 }, splitArea: { show: true } },
+    visualMap: { show: false, min: 0, max: 10, inRange: { color: ["#eef4fb", "#bcd7f5", "#77a8ec", "#eab308", "#e35555"] } },
+    series: [{
+      type: "heatmap", itemStyle: { borderRadius: 3 },
+      label: { show: true, fontSize: 9, formatter: (p) => p.data[2] || "" },
+      data: topCities.flatMap((c, ci) => flagIds.map((f, fi) => [fi, ci, ((c.flags || {})[f] || 0)])),
+    }],
+    animation: false,
+  });
+  mountChart("ch-map-officers", {
+    grid: { left: 8, right: 8, top: 30, bottom: 8, containLabel: true },
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    legend: { top: 0, textStyle: { fontSize: 11 }, data: [t("Officers"), t("Open cases"), t("Violations")] },
+    xAxis: { type: "category", data: names.slice(0, 10), axisLabel: { fontSize: 9.5, rotate: 22 } },
+    yAxis: { type: "value", splitLine: { lineStyle: { color: "#eef1f5" } } },
+    series: [
+      { name: t("Officers"), type: "bar", data: cities.slice(0, 10).map((c) => officers.filter((o) => o.city === c.city).length), itemStyle: { color: "#93a0b0", borderRadius: [4, 4, 0, 0] }, barWidth: "26%" },
+      { name: t("Open cases"), type: "bar", data: cities.slice(0, 10).map((c) => c.open_followups), itemStyle: { color: "#2f8bf0", borderRadius: [4, 4, 0, 0] }, barWidth: "26%" },
+      { name: t("Violations"), type: "bar", data: cities.slice(0, 10).map((c) => c.violations), itemStyle: { color: "#e35555", borderRadius: [4, 4, 0, 0] }, barWidth: "26%" },
+    ],
     animation: false,
   });
 }
@@ -2294,7 +2879,7 @@ function teamFiltered(all) {
 }
 
 async function vTeam(el) {
-  const data = await api("/api/dashboard/officers");
+  const data = (await apiCached("/api/dashboard/officers")).data;
   state._teamCache = (data.officers || []).map(normalizeOfficer);
   if (!state.team) state.team = { q: "", cities: [], role: "all", status: "all", page: 1, per: 12, expanded: [], collapsed: [], filtersOpen: true, drawer: false, editing: null };
   const t = state.team;
@@ -2338,7 +2923,6 @@ function paintTeam(el) {
   const expanded = t.expanded || [];
 
   el.innerHTML = `
-    <div class="team-live-row"><span class="live-chip"><span class="dot"></span>Live · shared database</span></div>
     <div class="team-kpis">
       <div class="team-kpi"><span class="team-kpi-ic blue">${I("user")}</span><div><span class="team-kpi-label">Total Officers</span><b>${total}</b><span class="team-kpi-sub">across ${cities.length} ${cities.length === 1 ? "city" : "cities"}</span></div></div>
       <div class="team-kpi"><span class="team-kpi-ic green">${I("pin")}</span><div><span class="team-kpi-label">Cities</span><b>${cities.length}</b><span class="team-kpi-sub">${cities.length ? "All cities active" : "No cities yet"}</span></div></div>
@@ -2373,11 +2957,12 @@ function paintTeam(el) {
           <button class="team-city-head" data-cityhead="${esc(g.city)}">
             <span class="team-pin">${I("pin", 15)}</span><b>${esc(g.city)}</b>
             <span class="count">${cityTotals[g.city]} officer${cityTotals[g.city] === 1 ? "" : "s"}</span>
-            <span class="team-chev">${isCollapsed ? "▸" : "▾"}</span>
+            <span class="team-chev${isCollapsed ? " closed" : ""}">${I("chevron", 14)}</span>
           </button>
           ${isCollapsed ? "" : `
           <div style="overflow-x:auto;"><table class="data team-table">
-            <thead><tr><th>Name</th><th>Role</th><th>ID</th><th>Contact</th><th>Status</th><th></th></tr></thead>
+            <colgroup><col class="c-user"><col class="c-role"><col class="c-id"><col class="c-contact"><col class="c-status"><col class="c-act"></colgroup>
+            <thead><tr><th>${t("Name")}</th><th>${t("Role")}</th><th>${t("ID")}</th><th>${t("Contact")}</th><th>${t("Status")}</th><th></th></tr></thead>
             <tbody>
               ${shown.map((o) => `
               <tr>
@@ -2489,9 +3074,9 @@ function paintTeam(el) {
     if (set) set.style.display = t.filtersOpen ? "" : "none";
     closeAllDrops(null);
   });
-  $("#team-refresh", el)?.addEventListener("click", () => navigate("team"));
-  $("#team-add", el)?.addEventListener("click", () => { t.editing = null; t.drawer = true; paintTeam(el); });
-  const closeDrawer = () => { t.drawer = false; t.editing = null; paintTeam(el); };
+  $("#team-refresh", el)?.addEventListener("click", () => { invalidate("/api/dashboard/officers"); navigate("team", null, { force: true }); });
+  $("#team-add", el)?.addEventListener("click", () => openDrawer(el, null));
+  const closeDrawer = () => closeDrawerOnly(el);
   $("#team-drawer-x", el)?.addEventListener("click", closeDrawer);
   $("#team-backdrop", el)?.addEventListener("click", closeDrawer);
   $("#team-cancel", el)?.addEventListener("click", closeDrawer);
@@ -2535,13 +3120,16 @@ function paintTeam(el) {
     menu.style.left = `${Math.max(8, Math.min(window.innerWidth - mw - 8, r.right - mw))}px`;
     menu.style.top = openUp ? `${Math.max(8, r.top - mh - 4)}px` : `${r.bottom + 4}px`;
   }));
-  document.addEventListener("click", () => $$(".kebab-menu.open", el).forEach((m) => { m.classList.remove("open"); m.style.cssText = ""; }), { once: true });
-  $$("[data-edit]", el).forEach((b) => b.addEventListener("click", () => {
+  if (!window._kebabCloser) {
+    window._kebabCloser = true;
+    document.addEventListener("click", () => $$(".kebab-menu.open").forEach((m) => { m.classList.remove("open"); m.style.cssText = ""; }));
+  }
+  $$("[data-edit]", el).forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
     const o = (state._teamCache || []).find((x) => x.id === b.dataset.edit);
     if (!o) return;
-    t.editing = b.dataset.edit;
-    t.drawer = true;
-    paintTeam(el);
+    $$(".kebab-menu.open", el).forEach((m) => { m.classList.remove("open"); m.style.cssText = ""; });
+    openDrawer(el, o.id);
   }));
   $$("[data-act]", el).forEach((b) => b.addEventListener("click", async () => {
     try {
@@ -2568,6 +3156,28 @@ function paintTeam(el) {
   if (t.drawer) wireDrawer(el);
 }
 
+function openDrawer(el, editId) {
+  const t = state.team;
+  t.editing = editId || null;
+  t.drawer = true;
+  const bd = $("#team-backdrop", el);
+  const dr = $("#team-drawer", el);
+  if (!dr) { paintTeam(el); return; }
+  dr.dataset.wired = "";
+  if (bd) bd.classList.add("open");
+  dr.classList.add("open");
+  document.body.style.overflow = "hidden";
+  wireDrawer(el);
+}
+function closeDrawerOnly(el) {
+  const t = state.team;
+  t.drawer = false; t.editing = null;
+  const bd = $("#team-backdrop", el);
+  const dr = $("#team-drawer", el);
+  if (bd) bd.classList.remove("open");
+  if (dr) { dr.classList.remove("open"); dr.dataset.wired = ""; }
+  document.body.style.overflow = "";
+}
 function wireDrawer(el) {
   const t = state.team;
   const all = state._teamCache || [];
@@ -2671,18 +3281,19 @@ function wireDrawer(el) {
       }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) throw new Error(data.error || "Could not save officer.");
-      t.drawer = false;
-      t.editing = null;
       t.page = 1;
+      invalidate("/api/dashboard/officers");
       const fresh = await api("/api/dashboard/officers");
       state._teamCache = (fresh.officers || []).map(normalizeOfficer);
+      closeDrawerOnly(el);
       paintTeam(el);
+      toast(t("Saved."), "success");
     } catch (e) { say(e.message); }
   });
 }
 
 async function vSettings(el) {
-  const health = await api("/api/health");
+  const health = (await apiCached("/api/health")).data;
   el.innerHTML = `
     <div class="card">
       <h2>Deployment</h2>
@@ -2704,12 +3315,24 @@ async function vSettings(el) {
       <div class="muted" id="pw-msg" style="margin-top:10px;"></div>
     </div>
     <div class="card">
-      <h2>Live Data Pipeline</h2>
+      <h2>${t("Language")}</h2>
+      <p class="sub">${t("Interface language only — official documents and stored records keep English")}</p>
+      <div class="lang-row">
+        <button class="lang-opt${LANG === "en" ? " on" : ""}" data-lang="en" type="button">English</button>
+        <button class="lang-opt${LANG === "hi" ? " on" : ""}" data-lang="hi" type="button">हिन्दी</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>${t("Live Data Pipeline")}</h2>
       <p class="sub">Everything here is live — no demo data</p>
       <div class="det-kv"><span class="k">Officer scans</span><span class="v">/inspect → MongoDB scans collection → this dashboard (live)</span></div>
       <div class="det-kv"><span class="k">Officer roster</span><span class="v">Team Management → officers table → login checks</span></div>
       <div class="det-kv"><span class="k">Refresh</span><span class="v">Manual Refresh buttons + a "New scans" pill — pages never reload on their own</span></div>
     </div>`;
+  $$("[data-lang]", el).forEach((b) => b.addEventListener("click", () => {
+    setLang(b.dataset.lang);
+    toast(t("Language"), "success");
+  }));
   $("#pw-change").addEventListener("click", async () => {
     const msg = $("#pw-msg");
     const current = $("#pw-current").value;
@@ -2742,6 +3365,9 @@ async function boot() {
   }
   document.getElementById("sup-gate")?.classList.add("hidden");
   state.sup = { id: me.id, name: me.name };
+  const lang = (me.prefs || {}).lang;
+  if ((lang === "en" || lang === "hi") && lang !== LANG) { LANG = lang; try { localStorage.setItem(PREFS_KEY, JSON.stringify(LANG)); } catch (e) {} }
+  applyNavLang();
   $("#sup-app").classList.remove("hidden");
   $("#sup-who").textContent = `${me.name} · ${me.id}`;
   const ava = $("#sup-avatar");

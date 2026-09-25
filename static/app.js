@@ -90,7 +90,7 @@ const state = {
   history: [],
   followups: [],
   pendingParentRun: null, // run_id this scan is a re-visit of
-  settings: readJSON(STORAGE_KEYS.settings, { defaultBackend: "auto", assistedAnalysis: true, lastSync: null }),
+  settings: readJSON(STORAGE_KEYS.settings, { defaultBackend: "auto", assistedAnalysis: true, lastSync: null, lang: "en" }),
   photos: [],   // [{ file, dataUrl, name }] — bulk upload + live capture, max 6
   currentRun: null,    // last /api/scan response
   currentHistoryId: null, // id of the history entry currently being viewed
@@ -100,6 +100,332 @@ const state = {
   showOcrBoxes: false,
   activeEvidenceField: null,
 };
+
+/* ============================================================
+   i18n — minimal EN/HI layer for static UI chrome only.
+   Dynamic data (products, officer names, dates, server values)
+   never passes through t(); unknown keys fall back to EN.
+   ============================================================ */
+const I18N = {
+  en: {},
+  hi: {
+    // Tab bar + screen headers
+    "Home": "होम",
+    "History": "इतिहास",
+    "Revisit": "रिविज़िट",
+    "Profile": "प्रोफ़ाइल",
+    "Scan product": "उत्पाद स्कैन करें",
+    "Capture product": "उत्पाद कैप्चर करें",
+    "Scan history": "स्कैन इतिहास",
+    "Follow-up case": "फ़ॉलो-अप केस",
+    "Inspection Result": "जाँच परिणाम",
+    "Report preview": "रिपोर्ट पूर्वावलोकन",
+    // Home
+    "Hello": "नमस्ते",
+    "Let's keep the market fair today.": "आइए आज बाज़ार को निष्पक्ष रखें।",
+    "Acquiring GPS...": "GPS प्राप्त हो रहा है...",
+    "GPS unavailable — allow location for heatmap": "GPS अनुपलब्ध — हीटमैप हेतु स्थान की अनुमति दें",
+    "Scan a product": "उत्पाद स्कैन करें",
+    "Start a new inspection": "नई जाँच शुरू करें",
+    "View history": "इतिहास देखें",
+    "Past inspections": "पिछली जाँच",
+    "Follow-up tracker": "फ़ॉलो-अप ट्रैकर",
+    "Quick stats (this month)": "क्विक स्टैट (इस माह)",
+    "Scans": "स्कैन",
+    "Flagged": "फ़्लैग",
+    "Pending": "लंबित",
+    "Recent inspections": "हाल की जाँच",
+    "No inspections yet. Start your first scan above.": "अभी कोई जाँच नहीं। ऊपर अपना पहला स्कैन शुरू करें।",
+    "Follow-ups assigned ({n})": "सौंपे गए फ़ॉलो-अप ({n})",
+    "View all {n} follow-ups in History": "सभी {n} फ़ॉलो-अप इतिहास में देखें",
+    // Capture
+    "Upload photos": "फ़ोटो अपलोड करें",
+    "Live capture": "लाइव कैप्चर",
+    "Selected photos": "चुनी गई फ़ोटो",
+    "Proceed to analysis": "विश्लेषण पर जाएँ",
+    "Add up to 6 photos of the package — front, back and close-ups of small print.": "पैकेज की अधिकतम 6 फ़ोटो जोड़ें — सामने, पीछे और छोटे अक्षरों के क्लोज़-अप।",
+    "Re-visit: capture fresh photos of the same product for follow-up closure.": "रिविज़िट: फ़ॉलो-अप बंद करने के लिए उसी उत्पाद की नई फ़ोटो कैप्चर करें।",
+    "Re-visit started — photos will link to the original case": "रिविज़िट शुरू — फ़ोटो मूल केस से जुड़ेंगी",
+    "Maximum {n} photos per inspection": "प्रति जाँच अधिकतम {n} फ़ोटो",
+    "0 images captured": "0 चित्र कैप्चर हुए",
+    "{n} of {total} images selected": "{total} में से {n} चित्र चुने गए",
+    "No photos yet — upload or capture up to {n}.": "अभी कोई फ़ोटो नहीं — अधिकतम {n} अपलोड या कैप्चर करें।",
+    // Analyzing
+    "Enhancing image quality": "छवि की गुणवत्ता बेहतर की जा रही है",
+    "Detecting text (OCR)": "टेक्स्ट पहचाना जा रहा है (OCR)",
+    "Extracting declarations": "घोषणाएँ निकाली जा रही हैं",
+    "Validating against rules": "नियमों से परीक्षण",
+    "Finalizing results": "परिणाम अंतिम किए जा रहे हैं",
+    "Analyzing product...": "उत्पाद का विश्लेषण हो रहा है...",
+    "Extracting text and checking compliance with Legal Metrology rules.": "टेक्स्ट निकाला जा रहा है और विधिक मापशास्त्र नियमों का अनुपालन जाँचा जा रहा है।",
+    "Phone photos usually take under a minute. Please keep the app open.": "फ़ोन फ़ोटो आमतौर पर एक मिनट से कम लेती हैं। कृपया ऐप खुला रखें।",
+    // Result — tabs / cards / labels
+    "Summary": "सारांश",
+    "Findings": "निष्कर्ष",
+    "Evidence": "प्रमाण",
+    "Verified": "सत्यापित",
+    "Action needed": "कार्रवाई आवश्यक",
+    "Needs review": "समीक्षा आवश्यक",
+    "Needs Review": "समीक्षा आवश्यक",
+    "Compliant": "अनुपालन",
+    "Action Required": "कार्रवाई आवश्यक",
+    "Product Identified": "पहचाना गया उत्पाद",
+    "Scan Quality": "स्कैन गुणवत्ता",
+    "Package Coverage": "पैकेज कवरेज",
+    "Image quality": "छवि गुणवत्ता",
+    "Text readability": "पाठ की वाचनीयता",
+    "OCR confidence": "OCR विश्वास स्तर",
+    "Add more photos": "और फ़ोटो जोड़ें",
+    "Review Findings": "निष्कर्ष देखें",
+    "Generate Report": "रिपोर्ट बनाएँ",
+    "All findings are AI-assisted.": "सभी निष्कर्ष AI-सहायता प्राप्त हैं।",
+    "Please verify against the current Legal Metrology rules before enforcement action.": "कार्रवाई से पहले वर्तमान विधिक मापशास्त्र नियमों से सत्यापित करें।",
+    "Extracted Information": "निकाली गई जानकारी",
+    "Original": "मूल",
+    "Annotated": "एनोटेटेड",
+    "Show OCR boxes": "OCR बॉक्स दिखाएँ",
+    "Tap an extracted declaration above to spotlight its evidence. Use OCR boxes to inspect every detected text region.": "प्रमाण देखने के लिए ऊपर निकाली गई घोषणा पर टैप करें। सभी पहचाने गए टेक्स्ट क्षेत्र देखने हेतु OCR बॉक्स उपयोग करें।",
+    "Full Image": "पूरी छवि",
+    "All Images": "सभी छवियाँ",
+    "Add / Retake Images": "छवियाँ जोड़ें / दोबारा लें",
+    "Manufacturer / packer": "निर्माता / पैकेर",
+    "Manufacturer": "निर्माता",
+    "Address": "पता",
+    "Product name": "उत्पाद का नाम",
+    "Packing / mfg. date": "पैकिंग / निर्माण तिथि",
+    "Readability score": "वाचनीयता स्कोर",
+    "Net Quantity": "शुद्ध मात्रा",
+    "Net quantity": "शुद्ध मात्रा",
+    "Follow-up opened": "फ़ॉलो-अप खुला",
+    "Officer assigned": "अधिकारी नियुक्त",
+    "Accepted by officer": "अधिकारी द्वारा स्वीकृत",
+    "Note added to case": "केस में नोट जोड़ा गया",
+    "Marked resolved": "हल के रूप में चिह्नित",
+    "Case reopened": "केस दोबारा खुला",
+    "Escalated": "विचरित किया गया",
+    "Case initiated — notice sent": "केस शुरू — नोटिस भेजा गया",
+    "Notice sent to enterprise": "उपक्रम को नोटिस भेजा गया",
+    "Re-inspection outcome recorded": "पुनः-निरीक्षण परिणाम दर्ज किया गया",
+    "Challan issued by supervisor": "अधीक्षक द्वारा चलान जारी",
+    "Challan paid": "चलान भुगतान हुआ",
+    "Re-visit captured": "रिविज़िट कैप्चर हुआ",
+    "MRP": "एमआरपी",
+    "Packing date": "पैकिंग तिथि",
+    "Consumer care": "उपभोक्ता सहायता",
+    "Country of origin": "उत्पत्ति देश",
+    "Not detected": "पता नहीं चला",
+    "Location unavailable": "स्थान उपलब्ध नहीं",
+    "Product name not detected": "उत्पाद का नाम नहीं मिला",
+    "Unnamed product": "अनाम उत्पाद",
+    "{failed} of {total} checks need attention": "कुल {total} में से {failed} जाँचों पर ध्यान दें",
+    "{review} of {total} checks need a second look": "कुल {total} में से {review} जाँचों की द्वितीय समीक्षा चाहिए",
+    "All {total} checks passed": "सभी {total} जाँच पास हुईं",
+    "Some mandatory declarations are missing or unclear. Review the findings below.": "कुछ अनिवार्य घोषणाएँ छूटी हुईं या अस्पष्ट हैं। नीचे के निष्कर्ष देखें।",
+    "Some declarations need officer verification. Review the findings below.": "कुछ घोषणाओं की अधिकारी सत्यापन चाहिए। नीचे के निष्कर्ष देखें।",
+    "All mandatory declarations were extracted with sufficient confidence.": "सभी अनिवार्य घोषणाएँ पर्याप्त विश्वास के साथ निकाली गईं।",
+    "Good": "अच्छी",
+    "Fair": "ठीक",
+    "Poor": "खराब",
+    "Images are clear and readable": "छवियाँ स्पष्ट और पठनीय हैं",
+    "Most images are readable, some could be clearer": "अधिकांश छवियाँ पठनीय हैं, कुछ और स्पष्ट हो सकती हैं",
+    "Images are unclear — consider retaking": "छवियाँ अस्पष्ट हैं — दोबारा लेने पर विचार करें",
+    "Tip: Avoid glare and shadows on the package for cleaner extraction.": "सुझाव: स्वच्छ निष्कर्षण हेतु पैकेज पर चमक और छाया से बचें।",
+    "Tip: Hold the camera steady and fill the frame with the package.": "सुझाव: कैमरा स्थिर रखें और फ़्रेम को पैकेज से भरें।",
+    "Tip: Capture right and top views to improve detection of MRP and net quantity.": "सुझाव: एमआरपी और शुद्ध मात्रा की पहचान हेतु दाहिना और ऊपरी दृश्य कैप्चर करें।",
+    "Tip: Front and back covers are enough when all declarations are visible.": "सुझाव: सभी घोषणाएँ दिखाई दे रही हों तो सामने और पीछे के कवर पर्याप्त हैं।",
+    "Needs Attention": "ध्यान आवश्यक",
+    "Review and resolve these issues": "इन समस्याओं की समीक्षा और समाधान करें",
+    "Detected with low confidence — officer verification recommended": "कम विश्वास स्तर से पहचाना गया — अधिकारी सत्यापन अनुशंसित",
+    "Extracted with sufficient confidence": "पर्याप्त विश्वास स्तर के साथ निकाला गया",
+    "Assisted check — confirm each value, correct where wrong.": "सहायता जाँच — हर मूल्य की पुष्टि करें, ग़लत होने पर सुधारें।",
+    "{n} of {total} checked": "कुल {total} में से {n} जाँचे गए",
+    "Required": "अनिवार्य",
+    "Capture needed": "कैप्चर आवश्यक",
+    "Unclear": "अस्पष्ट",
+    "checked": "जाँचे गए",
+    "Confidence": "विश्वास स्तर",
+    "officer-checked": "अधिकारी-सत्यापित",
+    "Officer-checked": "अधिकारी-सत्यापित",
+    "Detected value:": "पता लगा मूल्य:",
+    "No value was extracted from the provided images.": "दिए गए चित्रों से कोई मूल्य नहीं मिला।",
+    "Enter correct value": "सही मूल्य दर्ज करें",
+    "Value confirmed": "मूल्य पुष्ट किया गया",
+    "Saved on device — server sync failed": "डिवाइस पर सहेजा गया — सर्वर सिंक विफल",
+    "No images": "कोई चित्र नहीं",
+    "No annotated images available.": "एनोटेटेड छवियाँ उपलब्ध नहीं।",
+    "No image": "कोई छवि नहीं",
+    "No text extracted from this image.": "इस छवि से टेक्स्ट नहीं निकला।",
+    "Front": "सामने",
+    "Back": "पीछे",
+    "Left": "बाएँ",
+    "Right": "दाएँ",
+    "Top": "ऊपर",
+    "Bottom": "नीचे",
+    "side": "साइड",
+    "Image": "छवि",
+    "Photo": "फ़ोटो",
+    "photo": "फ़ोटो",
+    "photos": "फ़ोटो",
+    "accuracy": "सटीकता",
+    "not confirmed": "पुष्टि नहीं",
+    "captured": "कैप्चर",
+    "Updated": "अपडेट किया गया",
+    "Review": "समीक्षा",
+    "View more": "और देखें",
+    "View less": "कम देखें",
+    "Capture the {side} side — this result is saved in History.": "{side} साइड कैप्चर करें — यह परिणाम इतिहास में सहेजा गया है।",
+    "Starting a new capture — this result is saved in History.": "नई कैप्चर शुरू — यह परिणाम इतिहास में सहेजा गया है।",
+    // Report
+    "Inspection ID": "जाँच आईडी",
+    "Date & time": "दिनांक और समय",
+    "Location": "स्थान",
+    "Product": "उत्पाद",
+    "Inspecting officer": "जाँच अधिकारी",
+    "Status": "स्थिति",
+    "Violations": "उल्लंघन",
+    "Download PDF": "PDF डाउनलोड करें",
+    "Submit to supervisor": "अधीक्षक को भेजें",
+    "Already submitted to supervisor.": "पहले ही अधीक्षक को भेजी जा चुकी है।",
+    "Not yet submitted to your supervisor.": "अभी आपके अधीक्षक को नहीं भेजी गई।",
+    "Submitted to supervisor.": "अधीक्षक को भेज दी गई।",
+    "Report submitted to supervisor": "रिपोर्ट अधीक्षक को भेजी गई",
+    "PDF downloaded": "PDF डाउनलोड हुआ",
+    "PDF library unavailable — check your connection.": "PDF लाइब्रेरी अनुपलब्ध — अपना कनेक्शन जाँचें।",
+    "Not declared": "घोषित नहीं",
+    "Scan failed": "स्कैन विफल",
+    "Scan failed — please try again.": "स्कैन विफल — कृपया पुनः प्रयास करें।",
+    "Analyzing — please wait for the result": "विश्लेषण जारी — कृपया परिणाम की प्रतीक्षा करें",
+    // History / Revisit
+    "All": "सभी",
+    "Follow-ups": "फ़ॉलो-अप",
+    "Notice": "नोटिस",
+    "Challan": "चलान",
+    "Under review": "समीक्षाधीन",
+    "Resolved": "हल हो चुका",
+    "No scans yet.": "अभी कोई स्कैन नहीं।",
+    "No scans yet — your inspections will appear here.": "अभी कोई स्कैन नहीं — आपकी जाँच यहाँ दिखेंगी।",
+    "No follow-ups assigned — you're all clear.": "कोई फ़ॉलो-अप नहीं सौंपा गया — सब ठीक है।",
+    "No scans match this filter.": "इस फ़िल्टर से कोई स्कैन मेल नहीं खाता।",
+    "No re-visit cases — you're all clear.": "कोई रिविज़िट केस नहीं — सब ठीक है।",
+    "No resolved cases yet.": "अभी कोई हल हुआ केस नहीं।",
+    "No cases in this stage.": "इस चरण में कोई केस नहीं।",
+    "Cases you need to re-visit or have already revisited — open a case to record the outcome.": "जिन केसों का आपको फिर दौरा करना है या किए हैं — परिणाम दर्ज करने हेतु केस खोलें।",
+    "Clear history?": "इतिहास साफ़ करें?",
+    "Server records remain for your supervisor. This only clears the list on this device.": "अधीक्षक हेतु सर्वर रिकॉर्ड बने रहेंगे। इससे केवल इस डिवाइस की सूची साफ़ होगी।",
+    "Clear": "साफ़ करें",
+    "History cleared on this device": "इस डिवाइस का इतिहास साफ़ किया गया",
+    "Re-visit": "रिविज़िट",
+    // Follow-up case
+    "Inspection": "जाँच",
+    "Scan status": "स्कैन स्थिति",
+    "Priority": "प्राथमिकता",
+    "priority": "प्राथमिकता",
+    "Not set": "निर्धारित नहीं",
+    "Case progress": "केस प्रगति",
+    "Notice + re-visit": "नोटिस + रिविज़िट",
+    "Supervisor review": "अधीक्षक समीक्षा",
+    "Challan / legal": "चलान / कानूनी",
+    "Closed": "बंद",
+    "Not started": "शुरू नहीं हुआ",
+    "Notice sent": "नोटिस भेजा गया",
+    "Under supervisor review": "अधीक्षक समीक्षाधीन",
+    "Challan issued": "चलान जारी किया गया",
+    "Legal escalation": "कानूनी विचरण",
+    "overdue": "अतिवाहित",
+    "left": "शेष",
+    "Open": "खुला",
+    "Actions": "कार्रवाई",
+    "Start re-visit": "रिविज़िट शुरू करें",
+    "Open original report": "मूल रिपोर्ट खोलें",
+    "Still non-compliant": "अभी भी ग़ैर-अनुपालन",
+    "Record the outcome after you have completed the re-visit scan.": "रिविज़िट स्कैन पूरा करने के बाद परिणाम दर्ज करें।",
+    "Outcome recording is available once your supervisor issues a notice.": "अधीक्षक द्वारा नोटिस जारी होने के बाद परिणाम दर्ज किया जा सकता है।",
+    "Outcome recorded — awaiting supervisor review": "परिणाम दर्ज — अधीक्षक अनुमोदन हेतु प्रतीक्षारत",
+    "Awaiting supervisor review": "अधीक्षक अनुमोदन हेतु प्रतीक्षारत",
+    "Escalated to legal": "कानूनी विचरण भेजा गया",
+    "Case resolved": "केस हल हो गया",
+    "Add note": "नोट जोड़ें",
+    "e.g. Shopkeeper promised to correct MRP declaration by Friday.": "जैसे: दुकानदार ने शुक्रवार तक एमआरपी घोषणा सुधारने का वादा किया।",
+    "Case timeline": "केस टाइमलाइन",
+    "No activity on this case yet.": "इस केस पर अभी कोई गतिविधि नहीं।",
+    "This case is no longer in your follow-up queue.": "यह केस अब आपके फ़ॉलो-अप कतार में नहीं है।",
+    "Note added": "नोट जोड़ा गया",
+    "Type a note first": "पहले नोट लिखें",
+    "Mark as compliant?": "अनुपालन के रूप में चिह्नित करें?",
+    "Mark as still non-compliant?": "अभी भी ग़ैर-अनुपालन चिह्नित करें?",
+    "The supervisor will be notified immediately.": "अधीक्षक को तुरंत सूचित किया जाएगा।",
+    "Mark": "चिह्नित करें",
+    "now compliant": "अब अनुपालन",
+    "still non-compliant": "अभी भी ग़ैर-अनुपालन",
+    "Outcome": "परिणाम",
+    "Follow-up": "फ़ॉलो-अप",
+    "Supervisor requested a re-visit.": "अधीक्षक ने रिविज़िट का अनुरोध किया है।",
+    "Open case": "केस खोलें",
+    "Start Re-visit": "रिविज़िट शुरू करें",
+    // Toasts / shared chrome
+    "Refreshed": "रीफ़्रेश हुआ",
+    "Are you sure?": "क्या आप निश्चित हैं?",
+    "Confirm": "पुष्टि करें",
+    "Cancel": "रद्द करें",
+    "Data synced from server": "सर्वर से डेटा सिंक हुआ",
+    "Default OCR engine": "डिफ़ॉल्ट OCR इंजन",
+    "Default OCR engine set to": "डिफ़ॉल्ट OCR इंजन सेट किया:",
+    "Assisted Analysis": "सहायता विश्लेषण",
+    "Simplified findings + manual verification": "सरलीकृत निष्कर्ष + मैनुअल सत्यापन",
+    "On — simplified findings + manual verification": "चालू — सरलीकृत निष्कर्ष + मैनुअल सत्यापन",
+    "Off — full OCR explanations": "बंद — पूर्ण OCR व्याख्याएँ",
+    "Assisted Analysis on": "सहायता विश्लेषण चालू",
+    "Assisted Analysis off": "सहायता विश्लेषण बंद",
+    "Sync data": "डेटा सिंक करें",
+    "Not synced yet": "अभी सिंक नहीं हुआ",
+    "Last synced": "अंतिम सिंक",
+    "Officer ID:": "अधिकारी आईडी:",
+    "Settings": "सेटिंग्स",
+    "Help & support": "सहायता और सपोर्ट",
+    "For support, contact your district Legal Metrology office.": "सहायता हेतु अपने जिले के विधिक मापशास्त्र कार्यालय से संपर्क करें।",
+    "Account": "खाता",
+    "Session": "सत्र",
+    "Language": "भाषा",
+    "Log out": "लॉग आउट",
+    "Log out?": "लॉग आउट करें?",
+    "You will need to sign in again to continue.": "जारी रखने के लिए फिर साइन इन करना होगा।",
+    "New follow-up assigned: {p}": "नया फ़ॉलो-अप सौंपा गया: {p}",
+    "Case resolved by supervisor": "अधीक्षक द्वारा केस हल किया गया",
+    "Case not found": "केस नहीं मिला",
+    "case": "केस",
+    "Case": "केस",
+    "Action failed": "कार्रवाई विफल",
+    "Could not reach the server": "सर्वर से संपर्क नहीं हो सका",
+    "Could not load scan details": "स्कैन विवरण लोड नहीं हो सके",
+    "Scan details unavailable offline": "ऑफ़लाइन स्कैन विवरण उपलब्ध नहीं",
+    "Language set to English": "भाषा अंग्रेज़ी पर सेट की गई",
+    "Language set to Hindi": "भाषा हिन्दी पर सेट की गई",
+  },
+};
+let LANG = "en";
+function t(s) { return (I18N[LANG] && I18N[LANG][s]) || s; }
+
+// Re-translate static HTML chrome, then repaint the visible screen.
+function applyLang(repaint = true) {
+  $$("[data-i18n]").forEach((el) => {
+    let key = el.getAttribute("data-i18n");
+    if (!key) { key = el.textContent.trim(); el.setAttribute("data-i18n", key); }
+    el.textContent = t(key);
+  });
+  $$("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.getAttribute("data-i18n-ph")); });
+  $$("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.getAttribute("data-i18n-aria"))); });
+  updateLocationUI();
+  if (!repaint) return;
+  const active = document.querySelector(".screen.active");
+  if (!active) return;
+  try {
+    if (active.id === "screen-home") renderHome();
+    if (active.id === "screen-history") renderHistory(_historyFilter || "all");
+    if (active.id === "screen-reports") renderReports();
+    if (active.id === "screen-profile") renderProfile();
+    if (active.id === "screen-followup" && _fuCaseRunId && !_fuOutcomeAnimating) renderFollowupCase();
+  } catch (e) { /* keep current view */ }
+}
 
 /* ============================================================
    Icons (small inline helpers reused across dynamic renders)
@@ -150,7 +476,7 @@ function imageSide(img) {
 
 function imageLabel(img, idx) {
   const side = imageSide(img);
-  return side ? `${SIDE_LABELS[side]} side` : `Image ${idx + 1}`;
+  return side ? `${t(SIDE_LABELS[side])} ${t("side")}` : `${t("Image")} ${idx + 1}`;
 }
 
 function activateResultTab(name) {
@@ -169,8 +495,8 @@ function moveTabSlider() {
 
 function retakeFlow(side) {
   toast(side
-    ? `Capture the ${side} side — this result is saved in History.`
-    : "Starting a new capture — this result is saved in History.");
+    ? t("Capture the {side} side — this result is saved in History.").replace("{side}", t(SIDE_LABELS[side]))
+    : t("Starting a new capture — this result is saved in History."));
   startCaptureFlow("home");
 }
 
@@ -224,7 +550,7 @@ function showScreen(name, opts = {}) {
 }
 
 function goBack() {
-  if (_analyzingBusy) { toast("Analyzing — please wait for the result"); return; }
+  if (_analyzingBusy) { toast(t("Analyzing — please wait for the result")); return; }
   if (_navStack.length > 1) history.back();
   else navigateToTab("home");
 }
@@ -272,7 +598,7 @@ function toast(message, position) {
 }
 
 function confirmSheet(message, opts = {}) {
-  const { title = "Are you sure?", okLabel = "Confirm", cancelLabel = "Cancel", danger = false } = opts;
+  const { title = t("Are you sure?"), okLabel = t("Confirm"), cancelLabel = t("Cancel"), danger = false } = opts;
   return new Promise((resolve) => {
     const prev = $("#confirm-sheet");
     if (prev) prev.remove();
@@ -401,6 +727,7 @@ async function boot() {
 
 async function enterApp() {
   await syncOfficerPrefs();
+  applyLang(false); // translate static chrome before screens paint
   renderProfile();
   await syncHistoryFromServer();
   await renderHome();
@@ -441,8 +768,11 @@ async function syncOfficerPrefs() {
     const prefs = data.prefs || {};
     if (prefs.default_backend) state.settings.defaultBackend = prefs.default_backend;
     if (typeof prefs.assisted_analysis === "boolean") state.settings.assistedAnalysis = prefs.assisted_analysis;
+    if (prefs.lang === "en" || prefs.lang === "hi") state.settings.lang = prefs.lang;
+    LANG = state.settings.lang === "hi" ? "hi" : "en";
     writeJSON(STORAGE_KEYS.settings, state.settings);
   } catch (e) { /* offline — keep localStorage values */ }
+  LANG = state.settings.lang === "hi" ? "hi" : "en";
 }
 
 function pushOfficerPrefs() {
@@ -452,6 +782,7 @@ function pushOfficerPrefs() {
     body: JSON.stringify({
       default_backend: state.settings.defaultBackend,
       assisted_analysis: isAssisted(),
+      lang: LANG,
     }),
   }).catch(() => { /* retried on next change / login */ });
 }
@@ -494,10 +825,10 @@ function updateLocationUI() {
     badge.textContent = `GPS ${city}${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)}`;
   } else if (state.locationError) {
     badge.className = "loc-badge warn";
-    badge.textContent = "GPS unavailable — allow location for heatmap";
+    badge.textContent = t("GPS unavailable — allow location for heatmap");
   } else {
     badge.className = "loc-badge";
-    badge.textContent = "Acquiring GPS…";
+    badge.textContent = t("Acquiring GPS...");
   }
 }
 
@@ -550,7 +881,7 @@ function wireStaticEvents() {
   $("#btn-proceed-analysis").addEventListener("click", onProceedToAnalysis);
 
   // Per-screen refresh (in-place, no navigation)
-  ["#home-refresh", "#history-refresh", "#reports-refresh", "#profile-refresh"].forEach((sel) => {
+  ["#home-refresh", "#history-refresh", "#reports-refresh", "#profile-refresh", "#followup-refresh"].forEach((sel) => {
     const btn = $(sel);
     if (!btn) return;
     btn.innerHTML = ICONS.refresh;
@@ -585,7 +916,7 @@ function wireStaticEvents() {
     const btn = $("#sum-view-more");
     const open = extra.classList.toggle("open");
     btn.classList.toggle("open", open);
-    btn.firstChild.textContent = open ? "View less " : "View more ";
+    btn.firstChild.textContent = open ? `${t("View less")} ` : `${t("View more")} `;
   });
   $("#ev-select").addEventListener("change", (e) => {
     state.evidenceIdx = Number(e.target.value) || 0;
@@ -627,13 +958,13 @@ function wireStaticEvents() {
   });
   $("#history-clear").addEventListener("click", async () => {
     if (!state.history.length) return;
-    const ok = await confirmSheet("Server records remain for your supervisor. This only clears the list on this device.", { title: "Clear history?", okLabel: "Clear", danger: true });
+    const ok = await confirmSheet(t("Server records remain for your supervisor. This only clears the list on this device."), { title: t("Clear history?"), okLabel: t("Clear"), danger: true });
     if (ok) {
       try { localStorage.removeItem(historyKey()); } catch (e) {}
       state.history = [];
       await renderHistory();
       await renderHome();
-      toast("History cleared on this device");
+      toast(t("History cleared on this device"));
     }
   });
 
@@ -642,7 +973,7 @@ function wireStaticEvents() {
     await syncHistoryFromServer();
     renderProfile();
     await renderHome();
-    toast("Data synced from server");
+    toast(t("Data synced from server"));
   });
   $("#profile-settings").addEventListener("click", () => {
     const order = ["paddle"];
@@ -650,19 +981,27 @@ function wireStaticEvents() {
     state.settings.defaultBackend = next;
     pushOfficerPrefs();
     paintSettingsRow();
-    toast(`Default OCR engine set to ${next}`);
+    toast(`${t("Default OCR engine set to")} ${next}`);
   });
   $("#profile-assisted").addEventListener("click", () => {
     state.settings.assistedAnalysis = !(state.settings.assistedAnalysis !== false);
     pushOfficerPrefs();
     paintAssistedSwitch();
-    toast(state.settings.assistedAnalysis ? "Assisted Analysis on" : "Assisted Analysis off");
+    toast(state.settings.assistedAnalysis ? t("Assisted Analysis on") : t("Assisted Analysis off"));
+  });
+  $("#profile-lang").addEventListener("click", () => {
+    LANG = LANG === "en" ? "hi" : "en";
+    state.settings.lang = LANG;
+    pushOfficerPrefs();
+    paintLangSwitch();
+    applyLang();
+    toast(LANG === "hi" ? t("Language set to Hindi") : t("Language set to English"));
   });
   $("#profile-help").addEventListener("click", () => {
-    toast("For support, contact your district Legal Metrology office.");
+    toast(t("For support, contact your district Legal Metrology office."));
   });
   $("#profile-logout").addEventListener("click", async () => {
-    if (await confirmSheet("You will need to sign in again to continue.", { title: "Log out?", okLabel: "Log out", danger: true })) logout();
+    if (await confirmSheet(t("You will need to sign in again to continue."), { title: t("Log out?"), okLabel: t("Log out"), danger: true })) logout();
   });
 }
 
@@ -671,7 +1010,7 @@ function wireStaticEvents() {
     ============================================================ */
 async function renderHome() {
   if (!state.officer) return;
-  $("#home-greeting").textContent = `Hello, ${state.officer.name.split(" ")[0]}!`;
+  $("#home-greeting").textContent = `${t("Hello")}, ${state.officer.name.split(" ")[0]}!`;
 
   // Ensure latest from server before painting stats
   await syncHistoryFromServer();
@@ -719,7 +1058,7 @@ function buildRecentRow(h) {
   row.innerHTML = `
     <div class="recent-thumb">${ICONS.image}</div>
     <div class="recent-info">
-      <div class="rn">${esc(h.product || "Unnamed product")}</div>
+      <div class="rn">${esc(h.product || t("Unnamed product"))}</div>
       <div class="rd">${esc(fmtDate(h.date))}</div>
     </div>
     <span class="status-chip ${h.status}"><span class="status-dot"></span>${statusLabel(h.status)}</span>
@@ -729,9 +1068,9 @@ function buildRecentRow(h) {
 }
 
 function statusLabel(status) {
-  if (status === "COMPLIANT") return "Compliant";
-  if (status === "NON-COMPLIANT") return "Flagged";
-  if (status === "REVIEW") return "Review";
+  if (status === "COMPLIANT") return t("Compliant");
+  if (status === "NON-COMPLIANT") return t("Flagged");
+  if (status === "REVIEW") return t("Review");
   return status;
 }
 
@@ -751,12 +1090,12 @@ function fuStageOf(fu) {
 
 function fuStageLabel(fu) {
   const st = fuStageOf(fu);
-  if (st === "none") return "Not started";
-  if (st === "notice") return "Notice sent";
-  if (st === "verification") return "Under supervisor review";
-  if (st === "challan") return "Challan issued";
-  if (st === "legal") return "Legal escalation";
-  if (st === "resolved") return "Resolved";
+  if (st === "none") return t("Not started");
+  if (st === "notice") return t("Notice sent");
+  if (st === "verification") return t("Under supervisor review");
+  if (st === "challan") return t("Challan issued");
+  if (st === "legal") return t("Legal escalation");
+  if (st === "resolved") return t("Resolved");
   return null;
 }
 
@@ -770,7 +1109,7 @@ function fuSla(fu) {
   const text = d >= 1 ? `${d}d` : h >= 1 ? `${h}h` : `${Math.max(1, Math.floor(abs / 60000))}m`;
   return {
     overdue: ms < 0,
-    label: ms < 0 ? `${text} overdue` : `${text} left`,
+    label: ms < 0 ? `${text} ${t("overdue")}` : `${text} ${t("left")}`,
     cls: ms < 0 ? "over" : d < 2 ? "soon" : "ok",
   };
 }
@@ -782,9 +1121,9 @@ function fuMetaBits(h) {
   const prio = String(fu.priority || "medium").toLowerCase();
   return `
     <div class="fu-badges">
-      <span class="stage-chip stage-${esc(stage)}">${esc(fuStageLabel(fu) || "Open")}</span>
+      <span class="stage-chip stage-${esc(stage)}">${esc(fuStageLabel(fu) || t("Open"))}</span>
       ${sla ? `<span class="sla-chip ${sla.cls}">${ICONS.clock}${esc(sla.label)}</span>` : ""}
-      <span class="prio-chip prio-${esc(prio)}">${esc(prio)} priority</span>
+      <span class="prio-chip prio-${esc(prio)}">${esc(prio)} ${esc(t("priority"))}</span>
     </div>`;
 }
 
@@ -867,7 +1206,8 @@ async function refreshCurrentScreen(btn) {
     if (active.id === "screen-history") await renderHistory(_historyFilter || "all");
     if (active.id === "screen-reports") await renderReports();
     if (active.id === "screen-profile") renderProfile();
-    toast("Refreshed");
+    if (active.id === "screen-followup" && _fuCaseRunId && !_fuOutcomeAnimating) renderFollowupCase();
+    toast(t("Refreshed"));
   } finally {
     setTimeout(() => btn.classList.remove("spinning"), 350);
   }
@@ -892,13 +1232,13 @@ async function pollOfficerFollowups() {
     state.followups = list;
     _fuSig = sig;
     await refreshFollowupUI();
-    fresh.forEach((f) => toast(`New follow-up assigned: ${f.product || "case"}`));
-    moved.forEach((m) => toast(`${m.product || "Case"}: ${fuStageLabel(m.followUp || m.follow_up || {}) || "updated"}`));
+    fresh.forEach((f) => toast(t("New follow-up assigned: {p}").replace("{p}", f.product || t("case"))));
+    moved.forEach((m) => toast(`${m.product || t("Case")}: ${fuStageLabel(m.followUp || m.follow_up || {}) || t("Updated")}`));
     if (wasViewed) {
       // The case the officer was viewing dropped out of the open queue — most likely supervisor resolved it.
       await syncHistoryFromServer();
       await refreshFollowupUI();
-      toast("Case resolved by supervisor");
+      toast(t("Case resolved by supervisor"));
     }
   } catch (e) { /* best-effort; focus-resync is the backstop */ }
 }
@@ -922,19 +1262,19 @@ function renderFollowupBanner() {
   }
   banner.style.display = "";
   banner.innerHTML = `
-    <div class="section-title" style="margin:2px 0 8px;">Follow-ups assigned (${open.length})</div>
+    <div class="section-title fu-banner-title">${esc(t("Follow-ups assigned ({n})").replace("{n}", String(open.length)))}</div>
     ${open.slice(0, 3).map((h) => {
       return `<div class="hist-item fu-item" data-fu-row="${esc(h.runId)}">
         <div class="hist-thumb">${ICONS.warn}</div>
         <div class="hist-info">
-          <div class="hn">${esc(h.product || "Unnamed product")}</div>
+          <div class="hn">${esc(h.product || t("Unnamed product"))}</div>
           <div class="hd">${[h.brand, h.city].filter(Boolean).map((v) => esc(v)).join(" · ") || esc(fmtDate(h.date))}</div>
           ${fuMetaBits(h)}
         </div>
         <div class="hist-right">${ICONS.arrowRight}</div>
       </div>`;
     }).join("")}
-    ${open.length > 3 ? `<button class="fu-more" id="fu-banner-more">View all ${open.length} follow-ups in History</button>` : ""}`;
+    ${open.length > 3 ? `<button class="fu-more" id="fu-banner-more">${esc(t("View all {n} follow-ups in History").replace("{n}", String(open.length)))}</button>` : ""}`;
   const more = $("#fu-banner-more");
   if (more) {
     more.innerHTML += ` ${ICONS.arrowRight}`;
@@ -951,8 +1291,8 @@ function renderFollowupBanner() {
 function startRevisit(runId, origin) {
   state.pendingParentRun = runId;
   startCaptureFlow(origin || "home");
-  $("#capture-hint").textContent = "Re-visit: capture fresh photos of the same product for follow-up closure.";
-  toast("Re-visit started — photos will link to the original case");
+  $("#capture-hint").textContent = t("Re-visit: capture fresh photos of the same product for follow-up closure.");
+  toast(t("Re-visit started — photos will link to the original case"));
 }
 
 async function fuCaseAction(runId, body, okMsg) {
@@ -962,7 +1302,7 @@ async function fuCaseAction(runId, body, okMsg) {
       body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { toast((data && data.detail) || "Action failed"); return false; }
+    if (!res.ok) { toast((data && data.detail) || t("Action failed")); return false; }
     const local = findFuCase(runId);
     if (local && data.follow_up) local.followUp = data.follow_up;
     await syncHistoryFromServer();
@@ -971,7 +1311,7 @@ async function fuCaseAction(runId, body, okMsg) {
     if (okMsg) toast(okMsg);
     return true;
   } catch (e) {
-    toast("Could not reach the server");
+    toast(t("Could not reach the server"));
     return false;
   }
 }
@@ -980,14 +1320,14 @@ async function recordFollowupOutcome(runId, result) {
   const ok = await fuCaseAction(runId, { action: "record_outcome", result }, "");
   if (ok) {
     const h = findFuCase(runId);
-    const label = result === "compliant" ? "now compliant" : "still non-compliant";
-    toast(`Outcome: ${label} · ${fuStageLabel((h && h.followUp) || {}) || "updated"}`);
+    const label = result === "compliant" ? t("now compliant") : t("still non-compliant");
+    toast(`${t("Outcome")}: ${label} · ${fuStageLabel((h && h.followUp) || {}) || t("Updated")}`);
   }
   return ok;
 }
 
 async function addFollowupNote(runId, text) {
-  return fuCaseAction(runId, { action: "add_note", note: text }, "Note added");
+  return fuCaseAction(runId, { action: "add_note", note: text }, t("Note added"));
 }
 
 /* ============================================================
@@ -1004,12 +1344,16 @@ function officerActed(fu) {
   if (me && evs.some((e) => e.action === "record_outcome" && String(e.by || "") === me)) return true;
   if (String((fu || {}).status || "NONE").toUpperCase() === "RESOLVED") return true;
   const stage = fuStageOf(fu);
+  // From verification on, the supervisor owns the case — officer actions collapse.
+  if (stage === "verification") return true;
+  // A re-visit child already linked for this case at verification stage = nothing left to start.
+  if (stage === "verification" && evs.some((e) => e.action === "revisit" || String(e.note || "").startsWith("Re-visit started"))) return true;
   return stage === "challan" || stage === "legal";
 }
 
 async function openFollowupCase(runId, origin) {
   const h = findFuCase(runId);
-  if (!h) { toast("Case not found"); return; }
+  if (!h) { toast(t("Case not found")); return; }
   _fuOutcomeAnimating = false;
   _fuCaseRunId = runId;
   _fuCaseReturnTo = origin || "home";
@@ -1026,7 +1370,7 @@ function renderFollowupCase() {
   _fuNoteSubmitted = false;
   const h = findFuCase(_fuCaseRunId);
   if (!h) {
-    body.innerHTML = `<div class="empty-note">This case is no longer in your follow-up queue.</div>`;
+    body.innerHTML = `<div class="empty-note">${esc(t("This case is no longer in your follow-up queue."))}</div>`;
     return;
   }
   const fu = h.followUp || {};
@@ -1038,31 +1382,40 @@ function renderFollowupCase() {
   const events = fuTimelineEvents(fu);
   const outcomeEnabled = stage === "notice" || stage === "verification";
   const acted = officerActed(fu);
+  const meId = state.officer ? String(state.officer.id) : null;
+  const recordedByMe = !!(meId && (fu.history || []).some((e) => e.action === "record_outcome" && String(e.by || "") === meId));
+  // Gate on acted up-front so a poll/refresh re-render never flashes the buttons;
+  // during the collapse animation the wrap must stay mounted.
   const showActions = _fuOutcomeAnimating || !acted;
+  const actedMsg = stage === "resolved" ? `${t("Case resolved")} \u2713`
+    : stage === "challan" ? t("Challan issued")
+    : stage === "legal" ? t("Escalated to legal")
+    : recordedByMe ? t("Outcome recorded — awaiting supervisor review")
+    : t("Awaiting supervisor review");
 
   body.innerHTML = `
     <div class="card fu-case-head">
       <div class="fu-case-title">
         <div class="hist-thumb">${ICONS.warn}</div>
         <div class="fu-case-names">
-          <div class="hn">${esc(h.product || "Unnamed product")}</div>
+          <div class="hn">${esc(h.product || t("Unnamed product"))}</div>
           <div class="hd">${[h.brand, h.city, fmtDate(h.date)].filter(Boolean).map((v) => esc(v)).join(" · ")}</div>
         </div>
       </div>
       ${fuMetaBits(h)}
-      <div class="kv-row"><span class="k">Inspection</span><span class="v">${esc(h.id)}</span></div>
-      <div class="kv-row"><span class="k">Scan status</span><span class="v"><span class="status-chip ${esc(h.status)}"><span class="status-dot"></span>${esc(statusLabel(h.status))}</span></span></div>
-      <div class="kv-row"><span class="k">Priority</span><span class="v">${esc(prio)}</span></div>
-      <div class="kv-row"><span class="k">SLA</span><span class="v">${fu.due_date ? `${esc(fmtDate(fu.due_date))}${sla ? ` — <b class="sla-text ${sla.cls}">${esc(sla.label)}</b>` : ""}` : "Not set"}</span></div>
+      <div class="kv-row"><span class="k">${esc(t("Inspection"))}</span><span class="v">${esc(h.id)}</span></div>
+      <div class="kv-row"><span class="k">${esc(t("Scan status"))}</span><span class="v"><span class="status-chip ${esc(h.status)}"><span class="status-dot"></span>${esc(statusLabel(h.status))}</span></span></div>
+      <div class="kv-row"><span class="k">${esc(t("Priority"))}</span><span class="v">${esc(prio)}</span></div>
+      <div class="kv-row"><span class="k">SLA</span><span class="v">${fu.due_date ? `${esc(fmtDate(fu.due_date))}${sla ? ` — <b class="sla-text ${sla.cls}">${esc(sla.label)}</b>` : ""}` : esc(t("Not set"))}</span></div>
     </div>
 
-    <div class="section-title">Case progress</div>
+    <div class="section-title">${esc(t("Case progress"))}</div>
     <div class="fu-stage-track">
       ${[
-        { s: "notice", label: "Notice + re-visit" },
-        { s: "verification", label: "Supervisor review" },
-        { s: "challan", label: "Challan / legal" },
-        { s: "resolved", label: "Closed" },
+        { s: "notice", label: t("Notice + re-visit") },
+        { s: "verification", label: t("Supervisor review") },
+        { s: "challan", label: t("Challan / legal") },
+        { s: "resolved", label: t("Closed") },
       ].map((node, i) => {
         const order = { none: -1, notice: 0, verification: 1, challan: 2, legal: 2, resolved: 3 };
         const cur = order[stage];
@@ -1074,38 +1427,43 @@ function renderFollowupCase() {
 
     ${showActions ? `
     <div id="fu-actions-wrap">
-      <div class="section-title">Actions</div>
+      <div class="section-title">${esc(t("Actions"))}</div>
       <div class="card fu-actions">
-        <button class="btn btn-outline" id="fu-case-revisit">${ICONS.camera}<span>Start re-visit</span></button>
-        ${ownScan ? `<button class="btn btn-ghost" id="fu-case-report">${ICONS.arrowRight}<span>Open original report</span></button>` : ""}
-        ${open && outcomeEnabled ? `
+        <button class="btn btn-outline" id="fu-case-revisit">${ICONS.camera}<span>${esc(t("Start re-visit"))}</span></button>
+        ${ownScan ? `<button class="btn btn-ghost" id="fu-case-report">${ICONS.arrowRight}<span>${esc(t("Open original report"))}</span></button>` : ""}
+        ${open && outcomeEnabled && !acted ? `
           <div class="fu-outcome-row">
-            <button class="btn btn-primary btn-sm" id="fu-outcome-ok">${ICONS.check}<span>Compliant</span></button>
-            <button class="btn btn-danger-outline btn-sm" id="fu-outcome-bad">${ICONS.cross}<span>Still non-compliant</span></button>
+            <button class="btn btn-primary btn-sm" id="fu-outcome-ok">${ICONS.check}<span>${esc(t("Compliant"))}</span></button>
+            <button class="btn btn-danger-outline btn-sm" id="fu-outcome-bad">${ICONS.cross}<span>${esc(t("Still non-compliant"))}</span></button>
           </div>
-          <div class="lr-sub" style="text-align:center;margin-top:2px;">Record the outcome after you have completed the re-visit scan.</div>
+          <div class="lr-sub fu-hint-center">${esc(t("Record the outcome after you have completed the re-visit scan."))}</div>
         ` : ""}
-        ${open && !outcomeEnabled ? `<div class="lr-sub" style="text-align:center;">Outcome recording is available once your supervisor issues a notice.</div>` : ""}
+        ${open && !outcomeEnabled && !acted ? `<div class="lr-sub fu-hint-center">${esc(t("Outcome recording is available once your supervisor issues a notice."))}</div>` : ""}
       </div>
     </div>` : ""}
+    ${!showActions ? `
+    <div class="card fu-waiting-card">
+      <span class="fwc-ic">${ICONS.clock}</span>
+      <span>${esc(actedMsg)}</span>
+    </div>` : ""}
 
-    <div class="section-title">Add note</div>
+    <div class="section-title">${esc(t("Add note"))}</div>
     <div class="card fu-note-card">
-      <textarea class="verify-input fu-note-input" id="fu-note-text" rows="3" placeholder="e.g. Shopkeeper promised to correct MRP declaration by Friday."></textarea>
-      <button class="btn btn-primary btn-sm" id="fu-note-add">${ICONS.note}<span>Add note</span></button>
+      <textarea class="verify-input fu-note-input" id="fu-note-text" rows="3" placeholder="${esc(t("e.g. Shopkeeper promised to correct MRP declaration by Friday."))}"></textarea>
+      <button class="btn btn-primary btn-sm" id="fu-note-add">${ICONS.note}<span>${esc(t("Add note"))}</span></button>
     </div>
 
-    <div class="section-title">Case timeline</div>
+    <div class="section-title">${esc(t("Case timeline"))}</div>
     <div class="card">
       ${events.length ? `<div class="fu-timeline">${events.map((e) => `
         <div class="fu-tl-item">
           <span class="fu-tl-dot">${ICONS.dot}</span>
           <div class="fu-tl-body">
-            <div class="fu-tl-act">${esc(FU_ACTION_LABELS[e.action] || String(e.action || "update").replace(/_/g, " "))}</div>
+            <div class="fu-tl-act">${esc(t(FU_ACTION_LABELS[e.action] || String(e.action || "update").replace(/_/g, " ")))}</div>
             ${e.note ? `<div class="fu-tl-note">${esc(e.note)}</div>` : ""}
             <div class="fu-tl-meta">${esc(e.by_name || e.by || "system")} · ${esc(fmtDate(e.at))}</div>
           </div>
-        </div>`).join("")}</div>` : `<div class="empty-note">No activity on this case yet.</div>`}
+        </div>`).join("")}</div>` : `<div class="empty-note">${esc(t("No activity on this case yet."))}</div>`}
     </div>
   `;
 
@@ -1121,7 +1479,7 @@ function renderFollowupCase() {
   if (noteB) noteB.addEventListener("click", async () => {
     const inp = $("#fu-note-text");
     const text = inp.value.trim();
-    if (!text) { toast("Type a note first"); return; }
+    if (!text) { toast(t("Type a note first")); return; }
     noteB.disabled = true;
     _fuNoteSubmitted = true;
     const ok = await addFollowupNote(h.runId, text);
@@ -1133,8 +1491,10 @@ function renderFollowupCase() {
 }
 
 async function confirmOutcome(h, result, btn) {
-  const label = result === "compliant" ? "compliant" : "still non-compliant";
-  const go = await confirmSheet(`The supervisor will be notified immediately.`, { title: `Mark as ${label}?`, okLabel: "Mark", danger: result !== "compliant" });
+  const go = await confirmSheet(t("The supervisor will be notified immediately."), {
+    title: result === "compliant" ? t("Mark as compliant?") : t("Mark as still non-compliant?"),
+    okLabel: t("Mark"), danger: result !== "compliant",
+  });
   if (!go) return;
   const other = result === "compliant" ? $("#fu-outcome-bad") : $("#fu-outcome-ok");
   btn.disabled = true;
@@ -1169,7 +1529,7 @@ function startCaptureFlow(origin) {
   renderPhotoStrip();
   updateCaptureState();
   if (!state.pendingParentRun) {
-    $("#capture-hint").textContent = "Add up to 6 photos of the package — front, back and close-ups of small print.";
+    $("#capture-hint").textContent = t("Add up to 6 photos of the package — front, back and close-ups of small print.");
   }
   showScreen("capture");
 }
@@ -1177,7 +1537,7 @@ function startCaptureFlow(origin) {
 async function addPhotoFiles(fileList) {
   for (const file of fileList) {
     if (state.photos.length >= MAX_PHOTOS) {
-      toast(`Maximum ${MAX_PHOTOS} photos per inspection`);
+      toast(t("Maximum {n} photos per inspection").replace("{n}", MAX_PHOTOS));
       break;
     }
     if (!file || !file.type.startsWith("image/")) continue;
@@ -1192,7 +1552,7 @@ function renderPhotoStrip() {
   const strip = $("#photo-strip");
   strip.innerHTML = "";
   if (!state.photos.length) {
-    strip.innerHTML = `<div class="empty-note">No photos yet — upload or capture up to ${MAX_PHOTOS}.</div>`;
+    strip.innerHTML = `<div class="empty-note">${esc(t("No photos yet — upload or capture up to {n}.").replace("{n}", MAX_PHOTOS))}</div>`;
     return;
   }
   state.photos.forEach((shot, idx) => {
@@ -1214,7 +1574,8 @@ function collectAllShots() {
 
 function updateCaptureState() {
   const n = state.photos.length;
-  $("#capture-count").textContent = n === 0 ? "0 images captured" : `${n} of ${MAX_PHOTOS} images selected`;
+  $("#capture-count").textContent = n === 0 ? t("0 images captured")
+    : t("{n} of {total} images selected").replace("{n}", n).replace("{total}", MAX_PHOTOS);
   $("#photo-count-sub").textContent = n ? `${n} / ${MAX_PHOTOS}` : "";
   $("#btn-proceed-analysis").disabled = n === 0;
 }
@@ -1235,7 +1596,7 @@ function renderAnalysisSteps() {
     const row = document.createElement("div");
     row.className = "step-row";
     row.dataset.step = i;
-    row.innerHTML = `<span class="step-icon"><span class="spinner"></span></span><span>${esc(label)}</span>`;
+    row.innerHTML = `<span class="step-icon"><span class="spinner"></span></span><span>${esc(t(label))}</span>`;
     list.appendChild(row);
   });
 }
@@ -1292,7 +1653,7 @@ async function runAnalysis(shots) {
     clearInterval(stepTimer);
     _analyzingBusy = false;
     if (!response.ok || data.error) {
-      const detail = (data.warnings && data.warnings[0]) || data.error || "Scan failed";
+      const detail = (data.warnings && data.warnings[0]) || data.error || t("Scan failed");
       throw new Error(detail);
     }
 
@@ -1308,7 +1669,7 @@ async function runAnalysis(shots) {
   } catch (err) {
     clearInterval(stepTimer);
     _analyzingBusy = false;
-    toast(err.message || "Scan failed — please try again.");
+    toast(err.message || t("Scan failed — please try again."));
     showScreen("capture");
   }
 }
@@ -1325,7 +1686,7 @@ async function handleScanSuccess(data, shots) {
     id: data.inspection_id,
     runId: (data.result_file || "").split("/")[2] || null,
     date: new Date().toISOString(),
-    product: fields.product_name && fields.product_name.value ? fields.product_name.value : "Unnamed product",
+    product: fields.product_name && fields.product_name.value ? fields.product_name.value : t("Unnamed product"),
     manufacturer: fields.manufacturer && fields.manufacturer.value ? fields.manufacturer.value : null,
     netQuantity: fields.net_quantity && fields.net_quantity.value ? fields.net_quantity.value : null,
     status: c.overall_status,
@@ -1401,12 +1762,12 @@ async function openHistoryEntry(id, origin) {
       const idx = state.history.findIndex((h) => h.id === id);
       if (idx >= 0) state.history[idx].raw = entry.raw;
     } catch (e) {
-      toast("Could not load scan details");
+      toast(t("Could not load scan details"));
       return;
     }
   }
   state.currentRun = entry.raw;
-  if (!state.currentRun) { toast("Scan details unavailable offline"); return; }
+  if (!state.currentRun) { toast(t("Scan details unavailable offline")); return; }
   renderResult(entry.raw);
   showScreen("result");
 }
@@ -1434,7 +1795,7 @@ function renderSummary(data) {
   const entry = currentEntry();
   const locText = state.location
     ? `${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)}`
-    : "Location unavailable";
+    : t("Location unavailable");
 
   $("#sum-id").textContent = data.inspection_id;
   $("#sum-sub").textContent = `${fmtDate(entry ? entry.date : new Date().toISOString())} · ${locText}`;
@@ -1443,13 +1804,13 @@ function renderSummary(data) {
   const verdict = $("#sum-verdict");
   if (c.overall_status === "NON-COMPLIANT") {
     verdict.className = "verdict bad";
-    verdict.innerHTML = `<div class="verdict-ic">${ICONS.warn}</div><div><h2>Action Required</h2><div class="v-sub">${c.summary.failed} of ${total} checks need attention</div><div class="v-desc">Some mandatory declarations are missing or unclear. Review the findings below.</div></div>`;
+    verdict.innerHTML = `<div class="verdict-ic">${ICONS.warn}</div><div><h2>${esc(t("Action Required"))}</h2><div class="v-sub">${esc(t("{failed} of {total} checks need attention").replace("{failed}", c.summary.failed).replace("{total}", total))}</div><div class="v-desc">${esc(t("Some mandatory declarations are missing or unclear. Review the findings below."))}</div></div>`;
   } else if (c.overall_status === "REVIEW") {
     verdict.className = "verdict warn";
-    verdict.innerHTML = `<div class="verdict-ic">${ICONS.warn}</div><div><h2>Needs Review</h2><div class="v-sub">${c.summary.review} of ${total} checks need a second look</div><div class="v-desc">Some declarations need officer verification. Review the findings below.</div></div>`;
+    verdict.innerHTML = `<div class="verdict-ic">${ICONS.warn}</div><div><h2>${esc(t("Needs Review"))}</h2><div class="v-sub">${esc(t("{review} of {total} checks need a second look").replace("{review}", c.summary.review).replace("{total}", total))}</div><div class="v-desc">${esc(t("Some declarations need officer verification. Review the findings below."))}</div></div>`;
   } else {
     verdict.className = "verdict ok";
-    verdict.innerHTML = `<div class="verdict-ic">${ICONS.check}</div><div><h2>Compliant</h2><div class="v-sub">All ${total} checks passed</div><div class="v-desc">All mandatory declarations were extracted with sufficient confidence.</div></div>`;
+    verdict.innerHTML = `<div class="verdict-ic">${ICONS.check}</div><div><h2>${esc(t("Compliant"))}</h2><div class="v-sub">${esc(t("All {total} checks passed").replace("{total}", total))}</div><div class="v-desc">${esc(t("All mandatory declarations were extracted with sufficient confidence."))}</div></div>`;
   }
 
   $("#sum-pass").textContent = c.summary.passed;
@@ -1470,12 +1831,12 @@ function renderSummary(data) {
       }
       fuBanner.style.display = "";
       fuBanner.innerHTML = `
-        <div class="card-head"><div class="card-ic blue">${ICONS.warn}</div><div class="card-title">Follow-up · ${esc(fuStageLabel(fu) || fu.status || "Open")}</div></div>
+        <div class="card-head"><div class="card-ic blue">${ICONS.warn}</div><div class="card-title">${esc(t("Follow-up"))} · ${esc(fuStageLabel(fu) || fu.status || t("Open"))}</div></div>
         ${fuMetaBits(fuEntry)}
-        <div class="quality-sub" style="margin:10px 0 0;">${esc(fu.note || "Supervisor requested a re-visit.")}</div>
-        <div class="report-actions" style="margin-top:10px;">
-          <button class="btn btn-primary" id="fu-case-open">Open case</button>
-          <button class="btn btn-outline" id="fu-revisit">Start Re-visit</button>
+        <div class="quality-sub fu-banner-sub">${esc(fu.note || t("Supervisor requested a re-visit."))}</div>
+        <div class="report-actions fu-banner-actions">
+          <button class="btn btn-primary" id="fu-case-open">${esc(t("Open case"))}</button>
+          <button class="btn btn-outline" id="fu-revisit">${esc(t("Start Re-visit"))}</button>
         </div>`;
       const openBtn = $("#fu-case-open");
       if (openBtn) openBtn.addEventListener("click", () => { if (fuEntry.runId) openFollowupCase(fuEntry.runId, "result"); });
@@ -1492,20 +1853,20 @@ function renderSummary(data) {
   $("#sum-thumb").innerHTML = firstImg
     ? `<img src="${firstImg.annotated_url}" alt="Product thumbnail">`
     : ICONS.image;
-  $("#sum-product-name").textContent = (fields.product_name && fields.product_name.value) || "Product name not detected";
+  $("#sum-product-name").textContent = (fields.product_name && fields.product_name.value) || t("Product name not detected");
 
   const rowsEl = $("#sum-prod-rows");
   rowsEl.innerHTML = "";
   const prodRows = [
-    { k: "Manufacturer", f: fields.manufacturer },
-    { k: "Net Quantity", f: fields.net_quantity },
-    { k: "MRP", f: fields.mrp, money: true },
+    { k: t("Manufacturer"), f: fields.manufacturer },
+    { k: t("Net Quantity"), f: fields.net_quantity },
+    { k: t("MRP"), f: fields.mrp, money: true },
   ];
   const extraRows = [
-    { k: "Address", f: fields.address },
-    { k: "Packing date", f: fields.date },
-    { k: "Consumer care", f: fields.consumer_care },
-    { k: "Country of origin", f: fields.country_of_origin },
+    { k: t("Address"), f: fields.address },
+    { k: t("Packing date"), f: fields.date },
+    { k: t("Consumer care"), f: fields.consumer_care },
+    { k: t("Country of origin"), f: fields.country_of_origin },
   ];
   prodRows.forEach((r) => rowsEl.appendChild(buildProdRow(r.k, r.f, r.money)));
   const extraWrap = document.createElement("div");
@@ -1515,7 +1876,7 @@ function renderSummary(data) {
   rowsEl.appendChild(extraWrap);
   const moreBtn = $("#sum-view-more");
   moreBtn.classList.remove("open");
-  moreBtn.firstChild.textContent = "View more ";
+  moreBtn.firstChild.textContent = `${t("View more")} `;
 
   // Scan quality
   const qualities = images.map((img) => img.quality).filter(Boolean);
@@ -1533,29 +1894,29 @@ function renderSummary(data) {
   const chip = $("#sum-quality-chip");
   if (meanQ >= 75) {
     chip.className = "mini-chip";
-    chip.textContent = "Good";
-    $("#sum-quality-sub").textContent = "Images are clear and readable";
+    chip.textContent = t("Good");
+    $("#sum-quality-sub").textContent = t("Images are clear and readable");
   } else if (meanQ >= 50) {
     chip.className = "mini-chip amber";
-    chip.textContent = "Fair";
-    $("#sum-quality-sub").textContent = "Most images are readable, some could be clearer";
+    chip.textContent = t("Fair");
+    $("#sum-quality-sub").textContent = t("Most images are readable, some could be clearer");
   } else {
     chip.className = "mini-chip red";
-    chip.textContent = "Poor";
-    $("#sum-quality-sub").textContent = "Images are unclear — consider retaking";
+    chip.textContent = t("Poor");
+    $("#sum-quality-sub").textContent = t("Images are unclear — consider retaking");
   }
   const glareQ = avg((q) => q.glare_score || 0);
   let tip;
   if (qualities.length && glareQ < 60) {
-    tip = "Tip: Avoid glare and shadows on the package for cleaner extraction.";
+    tip = t("Tip: Avoid glare and shadows on the package for cleaner extraction.");
   } else if (imgQ <= textQ && imgQ <= ocrQ) {
-    tip = "Tip: Hold the camera steady and fill the frame with the package.";
+    tip = t("Tip: Hold the camera steady and fill the frame with the package.");
   } else if (ocrQ <= textQ) {
-    tip = "Tip: Capture right and top views to improve detection of MRP and net quantity.";
+    tip = t("Tip: Capture right and top views to improve detection of MRP and net quantity.");
   } else {
-    tip = "Tip: Front and back covers are enough when all declarations are visible.";
+    tip = t("Tip: Front and back covers are enough when all declarations are visible.");
   }
-  $("#sum-tip").innerHTML = `${ICONS.warn}<span><b>${esc(tip.split(":")[0])}:</b>${esc(tip.split(":").slice(1).join(":"))}</span>`;
+  $("#sum-tip").innerHTML = `${ICONS.warn}<span>${esc(tip)}</span>`;
 
   // Coverage
   const captured = new Set(images.map(imageSide).filter(Boolean));
@@ -1563,12 +1924,12 @@ function renderSummary(data) {
   covGrid.innerHTML = "";
   if (captured.size === 0 && images.length) {
     // Bulk/casual photos carry no side tags — show the photos themselves.
-    $("#sum-cov-chip").textContent = `${images.length} photo${images.length > 1 ? "s" : ""}`;
+    $("#sum-cov-chip").textContent = `${images.length} ${t(images.length > 1 ? "photos" : "photo")}`;
     $("#sum-cov-chip").className = "mini-chip blue";
     images.forEach((img, i) => {
       const cell = document.createElement("div");
       cell.className = "cov-side";
-      cell.innerHTML = `<div class="cov-photo"><img src="${img.annotated_url}" alt="Photo ${i + 1}"></div><span>Photo ${i + 1}</span>`;
+      cell.innerHTML = `<div class="cov-photo"><img src="${img.annotated_url}" alt="${esc(t("Photo"))} ${i + 1}"></div><span>${esc(t("Photo"))} ${i + 1}</span>`;
       covGrid.appendChild(cell);
     });
   } else {
@@ -1578,7 +1939,7 @@ function renderSummary(data) {
       const hit = captured.has(side);
       const cell = document.createElement("div");
       cell.className = "cov-side";
-      cell.innerHTML = `<div class="cov-dot ${hit ? "hit" : "miss"}">${hit ? ICONS.check : ICONS.cross}</div><span>${SIDE_LABELS[side]}</span>`;
+      cell.innerHTML = `<div class="cov-dot ${hit ? "hit" : "miss"}">${hit ? ICONS.check : ICONS.cross}</div><span>${esc(t(SIDE_LABELS[side]))}</span>`;
       covGrid.appendChild(cell);
     });
   }
@@ -1592,9 +1953,9 @@ function buildProdRow(label, f, money) {
   const row = document.createElement("div");
   row.className = "kv-row";
   if (!f || !f.detected || f.value == null) {
-    row.innerHTML = `<span class="k">${esc(label)}</span><span class="v missing">Not detected</span>`;
+    row.innerHTML = `<span class="k">${esc(label)}</span><span class="v missing">${esc(t("Not detected"))}</span>`;
   } else if (money && (f.confidence || 0) < 0.6) {
-    row.innerHTML = `<span class="k">${esc(label)}</span><span class="v unconfirmed">₹${esc(f.value)} (not confirmed)</span>`;
+    row.innerHTML = `<span class="k">${esc(label)}</span><span class="v unconfirmed">₹${esc(f.value)} (${esc(t("not confirmed"))})</span>`;
   } else {
     row.innerHTML = `<span class="k">${esc(label)}</span><span class="v">${money ? "₹" : ""}${esc(f.value)}</span>`;
   }
@@ -1638,22 +1999,22 @@ function renderFindings(c) {
     const total = attention.length + reviews.length + verified.length;
     const bar = document.createElement("div");
     bar.className = "assist-bar";
-    bar.innerHTML = `Assisted check — confirm each value, correct where wrong. <b id="assist-count"></b>`;
+    bar.innerHTML = `${esc(t("Assisted check — confirm each value, correct where wrong."))} <b id="assist-count"></b>`;
     el.appendChild(bar);
     bar.dataset.total = String(total);
   }
 
   if (attention.length) {
-    el.appendChild(buildFindGroup("bad", "Needs Attention", attention.length,
-      isAssisted() ? "" : "Review and resolve these issues", attention));
+    el.appendChild(buildFindGroup("bad", t("Needs Attention"), attention.length,
+      isAssisted() ? "" : t("Review and resolve these issues"), attention));
   }
   if (reviews.length) {
-    el.appendChild(buildFindGroup("warn", "Needs Review", reviews.length,
-      isAssisted() ? "" : "Detected with low confidence — officer verification recommended", reviews));
+    el.appendChild(buildFindGroup("warn", t("Needs Review"), reviews.length,
+      isAssisted() ? "" : t("Detected with low confidence — officer verification recommended"), reviews));
   }
   if (verified.length) {
-    el.appendChild(buildFindGroup("ok", "Verified", verified.length,
-      isAssisted() ? "" : "Extracted with sufficient confidence", verified));
+    el.appendChild(buildFindGroup("ok", t("Verified"), verified.length,
+      isAssisted() ? "" : t("Extracted with sufficient confidence"), verified));
   }
   updateAssistProgress();
 }
@@ -1665,7 +2026,7 @@ function updateAssistProgress() {
   if (!data || !data.compliance) { slot.textContent = ""; return; }
   const all = [...(data.compliance.checks || [])];
   const done = all.filter((r) => r.field && r.field.officer_verified).length;
-  slot.textContent = `${done} of ${all.length} checked`;
+  slot.textContent = t("{n} of {total} checked").replace("{n}", done).replace("{total}", all.length);
 }
 
 function buildFindGroup(tone, title, count, sub, items) {
@@ -1687,7 +2048,7 @@ function buildFindGroup(tone, title, count, sub, items) {
 function buildFindCard(row) {
   const assisted = isAssisted();
   const tone = row.status === "FAIL" ? "bad" : (row.status === "REVIEW" || row.status === "NOT_ASSESSABLE") ? "warn" : "ok";
-  const chip = row.status === "FAIL" ? "Required" : row.status === "NOT_ASSESSABLE" ? "Capture needed" : row.status === "REVIEW" ? "Unclear" : "Verified";
+  const chip = row.status === "FAIL" ? t("Required") : row.status === "NOT_ASSESSABLE" ? t("Capture needed") : row.status === "REVIEW" ? t("Unclear") : t("Verified");
   const f = row.field || {};
   const confPct = f.confidence == null ? null : Math.round(f.confidence * 100);
   // Readability-style checks carry a score, not a correctable declaration.
@@ -1698,7 +2059,7 @@ function buildFindCard(row) {
   card.className = "find-card";
   card.dataset.findId = row.id;
   const hasValue = f.detected && f.value != null;
-  const shortVal = !hasValue ? "Not detected" : (row.id === "mrp" ? "₹" + f.value : String(f.value));
+  const shortVal = !hasValue ? t("Not detected") : (row.id === "mrp" ? "₹" + f.value : String(f.value));
   card.innerHTML = `
     <button class="find-row" type="button">
       <div class="find-ic ${tone}">${findIconFor(row.id)}</div>
@@ -1707,22 +2068,22 @@ function buildFindCard(row) {
           <div class="find-label">${esc(row.label)}</div>
           <span class="find-chip ${tone}">${chip}</span>
         </div>
-        <div class="find-val">${esc(shortVal)}${checked ? ` <span class="verify-tag">${ICONS.check} checked</span>` : ""}</div>
+        <div class="find-val">${esc(shortVal)}${checked ? ` <span class="verify-tag">${ICONS.check} ${esc(t("checked"))}</span>` : ""}</div>
         ${assisted ? "" : `<div class="find-reason">${esc(row.reason)}</div>`}
       </div>
       <svg class="find-chev" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     <div class="find-detail">
-      ${confPct == null ? "" : `<div class="find-conf">Confidence: ${confPct}%${f.officer_verified ? " · officer-checked" : ""}</div>`}
+      ${confPct == null ? "" : `<div class="find-conf">${esc(t("Confidence"))}: ${confPct}%${f.officer_verified ? ` · ${esc(t("officer-checked"))}` : ""}</div>`}
       ${assisted ? "" : (hasValue
-        ? `<div>Detected value:</div><div class="detected"><b>${esc(row.id === "mrp" ? "₹" + f.value : f.value)}</b>${confPct == null ? "" : ` · ${confPct}% confidence`}</div>`
-        : `<div>No value was extracted from the provided images.</div>`)}
+        ? `<div>${esc(t("Detected value:"))}<div class="detected"><b>${esc(row.id === "mrp" ? "₹" + f.value : f.value)}</b>${confPct == null ? "" : ` · ${confPct}% ${esc(t("OCR confidence"))}`}</div>`
+        : `<div>${esc(t("No value was extracted from the provided images."))}</div>`)}
       ${assisted ? `
       <div class="verify-block">
-        ${confirmOnly ? "" : `<input class="verify-input" value="${esc(hasValue ? String(f.value) : "")}" placeholder="Enter correct value" aria-label="Correct value for ${esc(row.label)}">`}
+        ${confirmOnly ? "" : `<input class="verify-input" value="${esc(hasValue ? String(f.value) : "")}" placeholder="${esc(t("Enter correct value"))}" aria-label="Correct value for ${esc(row.label)}">`}
         <button class="verify-btn${checked ? " done" : ""}" type="button" title="Confirm value" aria-label="Confirm value"${checked ? " disabled" : ""}>${ICONS.check}</button>
       </div>
-      <div class="verify-state">${checked ? `${ICONS.check} Officer-checked` : ""}</div>`
+      <div class="verify-state">${checked ? `${ICONS.check} ${esc(t("Officer-checked"))}` : ""}</div>`
       : ""}
     </div>
   `;
@@ -1797,17 +2158,17 @@ async function confirmFinding(row, card) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) throw new Error(data.error || "Save failed");
     } catch (e) {
-      toast("Saved on device — server sync failed");
+      toast(t("Saved on device — server sync failed"));
     }
   }
   if (vbtn) { vbtn.innerHTML = ICONS.check; vbtn.classList.add("done"); }
   const headVal = card.querySelector(".find-val");
-  if (headVal) headVal.innerHTML = `${esc(row.id === "mrp" && f.value != null ? "₹" + f.value : (f.value != null ? String(f.value) : "Not detected"))} <span class="verify-tag">${ICONS.check} checked</span>`;
-  if (vstate) vstate.innerHTML = `${ICONS.check} Officer-checked`;
+  if (headVal) headVal.innerHTML = `${esc(row.id === "mrp" && f.value != null ? "₹" + f.value : (f.value != null ? String(f.value) : t("Not detected")))} <span class="verify-tag">${ICONS.check} ${esc(t("checked"))}</span>`;
+  if (vstate) vstate.innerHTML = `${ICONS.check} ${esc(t("Officer-checked"))}`;
   if (input && !input._reverifyWired) { wireReverify(card, f); input._reverifyWired = true; }
   updateAssistProgress();
   relocateVerifiedCard(card);
-  toast("Value confirmed");
+  toast(t("Value confirmed"));
 }
 
 function wireReverify(card, f) {
@@ -1825,7 +2186,7 @@ function wireReverify(card, f) {
     } else {
       vbtn.disabled = true;
       vbtn.classList.add("done");
-      if (vstate) vstate.innerHTML = `${ICONS.check} Officer-checked`;
+      if (vstate) vstate.innerHTML = `${ICONS.check} ${esc(t("Officer-checked"))}`;
     }
   });
 }
@@ -1863,7 +2224,7 @@ function relocateVerifiedCard(card) {
     const ic = card.querySelector(".find-ic");
     if (ic) { ic.classList.remove("bad", "warn"); ic.classList.add("ok"); }
     const chip = card.querySelector(".find-chip");
-    if (chip) { chip.classList.remove("bad", "warn"); chip.classList.add("ok"); chip.textContent = "Verified"; }
+    if (chip) { chip.classList.remove("bad", "warn"); chip.classList.add("ok"); chip.textContent = t("Verified"); }
     card.classList.add("just-verified");
     setTimeout(() => card.classList.remove("just-verified"), 1200);
     refreshFindGroup(okGroup);
@@ -1892,14 +2253,14 @@ function renderEvidence(images) {
   const overlay = $("#ev-overlay");
 
   if (!images.length) {
-    select.innerHTML = `<option>No images</option>`;
+    select.innerHTML = `<option>${esc(t("No images"))}</option>`;
     $("#ev-count").textContent = "0 / 0";
     viewer.removeAttribute("src");
     overlay.innerHTML = "";
-    extracted.innerHTML = `<div class="empty-note">No annotated images available.</div>`;
+    extracted.innerHTML = `<div class="empty-note">${esc(t("No annotated images available."))}</div>`;
     grid.innerHTML = "";
     const subEmpty = $("#ev-extract-sub");
-    if (subEmpty) subEmpty.textContent = "No image";
+    if (subEmpty) subEmpty.textContent = t("No image");
     const accEmpty = $("#ev-accuracy");
     if (accEmpty) accEmpty.textContent = "AI OCR • —";
     return;
@@ -1942,7 +2303,7 @@ function renderEvidence(images) {
   const accuracyEl = $("#ev-accuracy");
   if (accuracyEl) {
     accuracyEl.textContent = detectedConfs.length
-      ? `AI OCR • ${Math.round(detectedConfs.reduce((a, b) => a + b, 0) / detectedConfs.length)}% accuracy`
+      ? `AI OCR • ${Math.round(detectedConfs.reduce((a, b) => a + b, 0) / detectedConfs.length)}% ${t("accuracy")}`
       : "AI OCR • —";
   }
   const EV_CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.18"/><path d="m8 12.5 2.7 2.7L16 9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -1973,9 +2334,9 @@ function renderEvidence(images) {
       pill = `<span class="ev-conf low">${EV_WARN}<b>${confPct}%</b></span>`;
     }
     const val = !f.detected || f.value == null || String(f.value).trim() === ""
-      ? `<span class="v not-detected">Not detected</span>`
+      ? `<span class="v not-detected">${esc(t("Not detected"))}</span>`
       : `<span class="v">${formatVal(key, f.value)}</span>`;
-    row.innerHTML = `<span class="k">${esc(FIELD_LABELS[key])}</span>${val}${pill}`;
+    row.innerHTML = `<span class="k">${esc(t(FIELD_LABELS[key]))}</span>${val}${pill}`;
     if (f.detected && f.bbox) {
       row.tabIndex = 0;
       row.setAttribute("role", "button");
@@ -1986,13 +2347,13 @@ function renderEvidence(images) {
     }
     extracted.appendChild(row);
   });
-  if (!shown) extracted.innerHTML = `<div class="empty-note">No text extracted from this image.</div>`;
+  if (!shown) extracted.innerHTML = `<div class="empty-note">${esc(t("No text extracted from this image."))}</div>`;
 
   renderEvidenceOverlay(img, imgFields, overlay);
 
   const captured = new Set(images.map(imageSide).filter(Boolean));
-  $("#ev-all-title").textContent = `All Images (${images.length})`;
-  $("#ev-all-chip").textContent = captured.size ? `${captured.size} / 6 captured` : `${images.length} photo${images.length === 1 ? "" : "s"}`;
+  $("#ev-all-title").textContent = `${t("All Images")} (${images.length})`;
+  $("#ev-all-chip").textContent = captured.size ? `${captured.size} / 6 ${t("captured")}` : `${images.length} ${t(images.length === 1 ? "photo" : "photos")}`;
   grid.innerHTML = "";
   images.forEach((im, i) => {
     const side = imageSide(im);
@@ -2002,7 +2363,7 @@ function renderEvidence(images) {
     tile.innerHTML = `
       <img src="${im.annotated_url}" alt="${esc(imageLabel(im, i))}">
       <span class="ev-tick">${ICONS.check}</span>
-      <span class="ev-tag">${side ? esc(SIDE_LABELS[side]) : `#${i + 1}`}</span>`;
+      <span class="ev-tag">${side ? esc(t(SIDE_LABELS[side])) : `#${i + 1}`}</span>`;
     tile.addEventListener("click", () => { state.evidenceIdx = i; renderEvidence(images); });
     grid.appendChild(tile);
   });
@@ -2011,8 +2372,8 @@ function renderEvidence(images) {
     const tile = document.createElement("button");
     tile.type = "button";
     tile.className = "ev-add";
-    tile.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>${SIDE_LABELS[side]}</span>`;
-    tile.addEventListener("click", () => retakeFlow(SIDE_LABELS[side]));
+    tile.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>${esc(t(SIDE_LABELS[side]))}</span>`;
+    tile.addEventListener("click", () => retakeFlow(side));
     grid.appendChild(tile);
   });
 }
@@ -2076,9 +2437,9 @@ function renderReport() {
   $("#rp-date").textContent = fmtDate(entry ? entry.date : new Date().toISOString());
   $("#rp-location").textContent = state.location
     ? `${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)}`
-    : "Location unavailable";
-  $("#rp-product").textContent = (fields.product_name && fields.product_name.value) || "Not detected";
-  $("#rp-manufacturer").textContent = (fields.manufacturer && fields.manufacturer.value) || "Not declared";
+    : t("Location unavailable");
+  $("#rp-product").textContent = (fields.product_name && fields.product_name.value) || t("Not detected");
+  $("#rp-manufacturer").textContent = (fields.manufacturer && fields.manufacturer.value) || t("Not declared");
   $("#rp-officer").textContent = state.officer ? `${state.officer.name} (${state.officer.id})` : "—";
   $("#rp-status").innerHTML = `<span class="status-chip ${c.overall_status}"><span class="status-dot"></span>${statusLabel(c.overall_status)}</span>`;
 
@@ -2087,8 +2448,8 @@ function renderReport() {
   $("#rp-review").textContent = c.summary.review;
 
   $("#rp-submit-note").textContent = entry && entry.submitted
-    ? "Already submitted to supervisor."
-    : "Not yet submitted to your supervisor.";
+    ? t("Already submitted to supervisor.")
+    : t("Not yet submitted to your supervisor.");
 }
 
 function submitToSupervisor() {
@@ -2098,8 +2459,8 @@ function submitToSupervisor() {
   try { localStorage.setItem(historyKey(), JSON.stringify(state.history.map((h) => ({ ...h, raw: null })))); } catch (e) {}
   // Mirror to the shared database so the case shows as submitted on the dashboard.
   if (entry.runId) authFetch(`/api/inspection/${entry.runId}/submit`, { method: "POST" }).then(() => syncHistoryFromServer()).catch(() => {});
-  $("#rp-submit-note").textContent = "Submitted to supervisor.";
-  toast("Report submitted to supervisor");
+  $("#rp-submit-note").textContent = t("Submitted to supervisor.");
+  toast(t("Report submitted to supervisor"));
   renderHome();
 }
 
@@ -2117,7 +2478,7 @@ async function urlToBase64(url) {
 async function downloadPdf() {
   const data = state.currentRun;
   if (!data) return;
-  if (!window.jspdf) { toast("PDF library unavailable — check your connection."); return; }
+  if (!window.jspdf) { toast(t("PDF library unavailable — check your connection.")); return; }
 
   const entry = currentEntry();
   const { jsPDF } = window.jspdf;
@@ -2137,6 +2498,8 @@ async function downloadPdf() {
 
   const c = data.compliance;
   const fields = c.fields || {};
+  // PDF is rendered with built-in Helvetica — keep its strings English.
+  const enStatus = (s) => (s === "COMPLIANT" ? "Compliant" : s === "NON-COMPLIANT" ? "Flagged" : s === "REVIEW" ? "Review" : s);
 
   const kv = [
     ["Inspection ID", data.inspection_id],
@@ -2145,7 +2508,7 @@ async function downloadPdf() {
     ["Officer", state.officer ? `${state.officer.name} (${state.officer.id})` : "—"],
     ["Product", (fields.product_name && fields.product_name.value) || "Not detected"],
     ["Manufacturer", (fields.manufacturer && fields.manufacturer.value) || "Not declared"],
-    ["Overall status", statusLabel(c.overall_status)],
+    ["Overall status", enStatus(c.overall_status)],
   ];
 
   doc.setFontSize(10.5);
@@ -2260,7 +2623,7 @@ async function downloadPdf() {
   }
 
   doc.save(`${data.inspection_id}.pdf`);
-  toast("PDF downloaded");
+  toast(t("PDF downloaded"));
 }
 
 /* ============================================================
@@ -2291,9 +2654,9 @@ async function renderHistory(filter = "all") {
 
   listEl.innerHTML = "";
   emptyEl.classList.toggle("hidden", items.length > 0);
-  emptyEl.textContent = filter === "all" ? "No scans yet — your inspections will appear here."
-    : filter === "FOLLOWUP" ? "No follow-ups assigned — you're all clear."
-    : "No scans match this filter.";
+  emptyEl.textContent = filter === "all" ? t("No scans yet — your inspections will appear here.")
+    : filter === "FOLLOWUP" ? t("No follow-ups assigned — you're all clear.")
+    : t("No scans match this filter.");
 
   items.forEach((h) => {
     const fu = h.followUp || {};
@@ -2303,12 +2666,12 @@ async function renderHistory(filter = "all") {
     row.innerHTML = `
       <div class="hist-thumb">${fuOpen ? ICONS.warn : ICONS.image}</div>
       <div class="hist-info">
-        <div class="hn">${esc(h.product || "Unnamed product")}</div>
+        <div class="hn">${esc(h.product || t("Unnamed product"))}</div>
         <div class="hd">${[h.brand, fmtDate(h.date)].filter(Boolean).map((v) => esc(v)).join(" · ")}</div>
         ${fuOpen ? fuMetaBits(h) : ""}
       </div>
       <div class="hist-right">
-        ${fuOpen ? `<button class="mini-btn" data-revisit="${esc(h.runId)}">Re-visit</button>`
+        ${fuOpen ? `<button class="mini-btn" data-revisit="${esc(h.runId)}">${esc(t("Re-visit"))}</button>`
                  : `<span class="status-chip ${esc(h.status)}"><span class="status-dot"></span>${esc(statusLabel(h.status))}</span>`}
       </div>
     `;
@@ -2369,8 +2732,8 @@ async function renderReports(filter) {
   listEl.innerHTML = "";
   emptyEl.classList.toggle("hidden", items.length > 0);
   emptyEl.textContent = _revisitFilter === "all"
-    ? "No re-visit cases — you're all clear."
-    : _revisitFilter === "resolved" ? "No resolved cases yet." : "No cases in this stage.";
+    ? t("No re-visit cases — you're all clear.")
+    : _revisitFilter === "resolved" ? t("No resolved cases yet.") : t("No cases in this stage.");
 
   items.forEach((h) => {
     const resolved = String((h.followUp || {}).status || "").toUpperCase() === "RESOLVED";
@@ -2379,7 +2742,7 @@ async function renderReports(filter) {
     row.innerHTML = `
       <div class="hist-thumb">${ICONS.camera}</div>
       <div class="hist-info">
-        <div class="hn">${esc(h.product || "Unnamed product")}</div>
+        <div class="hn">${esc(h.product || t("Unnamed product"))}</div>
         <div class="hd">${[h.brand, fmtDate(h.date)].filter(Boolean).map((v) => esc(v)).join(" · ")}</div>
         ${fuMetaBits(h)}
       </div>
@@ -2398,18 +2761,19 @@ function renderProfile() {
   const initials = state.officer.name.trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   $("#profile-avatar").textContent = initials || "O";
   $("#profile-name").textContent = state.officer.name;
-  $("#profile-role").textContent = `Officer ID: ${state.officer.id}`;
+  $("#profile-role").textContent = `${t("Officer ID:")} ${state.officer.id}`;
   $("#profile-dept").textContent = state.officer.dept;
   $("#profile-sync-time").textContent = state.settings.lastSync
-    ? `Last synced ${fmtDate(state.settings.lastSync)}`
-    : "Not synced yet";
+    ? `${t("Last synced")} ${fmtDate(state.settings.lastSync)}`
+    : t("Not synced yet");
   paintAssistedSwitch();
   paintSettingsRow();
+  paintLangSwitch();
 }
 
 function paintSettingsRow() {
   const sub = $("#profile-settings-sub");
-  if (sub) sub.textContent = `Default OCR engine: ${(state.settings.defaultBackend || "paddle").toUpperCase()}`;
+  if (sub) sub.textContent = `${t("Default OCR engine")}: ${(state.settings.defaultBackend || "paddle").toUpperCase()}`;
 }
 
 function isAssisted() {
@@ -2422,7 +2786,18 @@ function paintAssistedSwitch() {
   const on = isAssisted();
   sw.classList.toggle("on", on);
   const sub = $("#profile-assisted-sub");
-  if (sub) sub.textContent = on ? "On — simplified findings + manual verification" : "Off — full OCR explanations";
+  if (sub) sub.textContent = on ? t("On — simplified findings + manual verification") : t("Off — full OCR explanations");
+}
+
+function paintLangSwitch() {
+  const sw = $("#lang-switch");
+  if (!sw) return;
+  const hi = LANG === "hi";
+  sw.classList.toggle("on", hi);
+  const lab = sw.querySelector(".lang-lab");
+  if (lab) lab.textContent = hi ? "हि" : "EN";
+  const sub = $("#profile-lang-sub");
+  if (sub) sub.textContent = hi ? "हिन्दी" : "English";
 }
 
 /* ============================================================

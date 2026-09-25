@@ -11,6 +11,22 @@ _session_lifetime = timedelta(days=7)
 DEFAULT_SUPERVISOR_ID = "SUP001"
 DEFAULT_SUPERVISOR_PASSWORD = "admin123"
 
+_data_version = {"v": 0}
+
+
+def bump_version():
+    import time as _t
+    now = int(_t.time())
+    if _data_version.get("ts") == now:
+        return
+    _data_version["ts"] = now
+    _data_version["v"] += 1
+
+
+def data_version() -> int:
+    return _data_version["v"]
+
+
 _mongo_client: Optional[MongoClient] = None
 _mongo_db: Optional = None
 
@@ -26,6 +42,8 @@ def _client() -> MongoClient:
         )
         _mongo_db = _mongo_client[MONGODB_DB_NAME]
         _ensure_indexes()
+        global _data_version
+        _data_version = {"v": 1}
     return _mongo_client
 
 def _get_db():
@@ -94,6 +112,7 @@ def upsert_officer(officer_id: str, name: str, dept: str = "Legal Metrology Depa
     )
 
 def insert_scan(record: dict) -> None:
+    bump_version()
     doc = {k: v for k, v in record.items()}
     doc["_id"] = record["run_id"]
     doc.setdefault("report_generated", 0)
@@ -190,6 +209,7 @@ def with_computed_followup(doc: dict | None) -> dict | None:
 def update_followup(run_id: str, action: str, by_id: str, note: str = "",
                     assignee_id: str | None = None, assignee_name: str | None = None,
                     due_date: str | None = None, priority: str | None = None) -> dict:
+    bump_version()
     row = _scans().find_one({"_id": run_id})
     if not row:
         raise RuntimeError("Inspection not found")
@@ -336,6 +356,7 @@ def _adopt_fu(fu: dict, row: dict, now: str) -> None:
 
 def case_action(run_id: str, action: str, by_id: str, by_name: str = "",
                 result: str = "", amount: float = 0.0, note: str = "") -> dict:
+    bump_version()
     """One stage-driven step of the investigation pipeline.
 
     Follow-ups are owned by the officer who raised the report — the
@@ -491,6 +512,7 @@ def case_action(run_id: str, action: str, by_id: str, by_name: str = "",
 
 
 def mark_parent_in_progress(parent_run_id: str, child_run_id: str, by_id: str) -> None:
+    bump_version()
     row = _scans().find_one({"_id": parent_run_id})
     if not row:
         return
@@ -628,6 +650,7 @@ def session_identity(user_id: str, role: str) -> dict | None:
     identity = {"id": row["_id"], "name": row["name"]}
     if role == "officer":
         identity["dept"] = row.get("dept", "Legal Metrology Department")
+    identity["prefs"] = row.get("prefs") or {}
     return identity
 
 def delete_session(token: str) -> None:
@@ -644,6 +667,7 @@ def change_supervisor_password(supervisor_id: str, current: str, new: str) -> bo
 def flag_scan(run_id: str, column: str) -> dict:
     if column not in ("report_generated", "submitted"):
         raise ValueError("Unknown flag")
+    bump_version()
     result = _scans().update_one({"_id": run_id}, {"$set": {column: 1}})
     if result.matched_count == 0:
         raise RuntimeError("Inspection not found")
@@ -651,6 +675,7 @@ def flag_scan(run_id: str, column: str) -> dict:
 
 
 def update_result_field(run_id: str, field_name: str, patch: dict) -> bool:
+    bump_version()
     """Mirror an officer field verification into the Mongo-persisted result so the
     supervisor dashboard (and redeploys without local files) sees corrections."""
     if not field_name or "/" in field_name or field_name.startswith("$"):
@@ -661,6 +686,7 @@ def update_result_field(run_id: str, field_name: str, patch: dict) -> bool:
         return False
     sets = {f"result.compliance.fields.{field_name}.{k}": v for k, v in allowed.items()}
     try:
+        bump_version()
         res = _scans().update_one({"_id": run_id}, {"$set": sets})
         return res.matched_count > 0
     except Exception:
@@ -754,6 +780,8 @@ def get_map_analytics(days: int = 30) -> dict:
             "violations": {"$sum": {"$cond": [{"$eq": ["$status", "NON-COMPLIANT"]}, 1, 0]}},
             "review": {"$sum": {"$cond": [{"$eq": ["$status", "REVIEW"]}, 1, 0]}},
             "compliant": {"$sum": {"$cond": [{"$eq": ["$status", "COMPLIANT"]}, 1, 0]}},
+            "open_followups": {"$sum": {"$cond": [
+                {"$in": [{"$ifNull": ["$follow_up.status", "NONE"]}, _OPEN_STATUSES]}, 1, 0]}},
             "escalated": {"$sum": {"$cond": [{"$eq": ["$follow_up.status", "ESCALATED"]}, 1, 0]}},
         }},
         {"$sort": {"violations": -1}},
@@ -785,7 +813,7 @@ def get_map_analytics(days: int = 30) -> dict:
         cities.append({
             "city": name, "scans": row["scans"], "violations": row["violations"],
             "review": row["review"], "compliant": row["compliant"],
-            "escalated": row["escalated"],
+            "open_followups": row["open_followups"], "escalated": row["escalated"],
             "rate": round(100 * row["violations"] / row["scans"], 1) if row["scans"] else 0,
             "flags": flags_map.get(name, {}),
         })
@@ -902,6 +930,7 @@ def officer_exists(officer_id: str) -> bool:
 def add_officer(officer_id: str, name: str, dept: str = "Legal Metrology Department",
                 email: str = "", phone: str = "", team_role: str = "Inspector",
                 city: str = "Unknown", status: str = "Active", reporting_to: str = "") -> None:
+    bump_version()
     """Register an officer so ID + full-name sign-in works immediately."""
     oid = (officer_id or "").strip()
     if not oid:
@@ -948,6 +977,7 @@ TEAM_ROLES = ("Inspector", "Supervisor")
 
 
 def update_officer(officer_id: str, patch: dict) -> bool:
+    bump_version()
     """Status / role / city edits from the ... row menu. Returns True if found."""
     oid = (officer_id or "").strip()
     if not oid:
@@ -983,6 +1013,7 @@ def update_officer(officer_id: str, patch: dict) -> bool:
     return res.matched_count > 0
 
 def remove_officer(officer_id: str) -> None:
+    bump_version()
     _officers().delete_one({"_id": officer_id})
     _scans().update_many({"officer_id": officer_id}, {"$set": {"officer_id": None}})
 
@@ -996,12 +1027,36 @@ def get_officer_prefs(officer_id: str) -> dict:
     return dict((row or {}).get("prefs") or {})
 
 
+def set_supervisor_prefs(supervisor_id: str, patch: dict) -> dict:
+    bump_version()
+    allowed = ("lang",)
+    sets = {f"prefs.{k}": patch[k] for k in allowed if k in patch}
+    if sets:
+        _users().update_one({"_id": supervisor_id}, {"$set": sets})
+    row = _users().find_one({"_id": supervisor_id}, {"prefs": 1})
+    return dict((row or {}).get("prefs") or {})
+
+
 def set_officer_prefs(officer_id: str, patch: dict) -> dict:
-    allowed = ("default_backend", "assisted_analysis")
+    bump_version()
+    allowed = ("default_backend", "assisted_analysis", "lang")
     sets = {f"prefs.{k}": patch[k] for k in allowed if k in patch}
     if sets:
         _officers().update_one({"_id": officer_id}, {"$set": sets})
     return get_officer_prefs(officer_id)
+
+
+def get_supervisor_prefs(supervisor_id: str) -> dict:
+    row = _users().find_one({"_id": supervisor_id}, {"prefs": 1})
+    return dict((row or {}).get("prefs") or {})
+
+
+def set_supervisor_prefs(supervisor_id: str, patch: dict) -> dict:
+    allowed = ("lang",)
+    sets = {f"prefs.{k}": patch[k] for k in allowed if k in patch}
+    if sets:
+        _users().update_one({"_id": supervisor_id}, {"$set": sets})
+    return get_supervisor_prefs(supervisor_id)
 
 def get_dashboard_overview() -> dict:
     total = _scans().count_documents({})

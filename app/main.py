@@ -1,9 +1,9 @@
 from __future__ import annotations
-import json, shutil, uuid
+import json, hashlib, shutil, uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from . import db
 from . import storage as cloud_store
@@ -43,6 +43,17 @@ def _db_startup():
         print(f"[db] startup retry failed: {e}")
 
 SUPERVISE_DIR = STATIC_DIR / "supervise"
+
+def _tag(request: Request, obj_or_fn) -> Response:
+    """ETag/304 for heavy list GETs. When the client's cached copy is current
+    (no data mutations since), the expensive query never even runs."""
+    etag = 'W/"' + hashlib.sha1(("" + str(db.data_version()) + request.url.path + request.url.query).encode()).hexdigest()[:24] + '"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "no-cache"})
+    obj = obj_or_fn() if callable(obj_or_fn) else obj_or_fn
+    body = json.dumps(obj, separators=(",", ":"), default=str).encode()
+    return Response(content=body, media_type="application/json", headers={"ETag": etag, "Cache-Control": "no-cache"})
+
 
 @app.get("/", include_in_schema=False)
 def root():
@@ -390,22 +401,24 @@ def api_revisits(run_id: str, sess: dict = Depends(require_roles("officer", "sup
 # Officer — per-officer history synced to MongoDB
 # ============================================================
 @app.get("/api/officer/scans")
-def api_officer_scans(status: str = "all", q: str = "", limit: int = 200, followup: str = "", sess: dict = Depends(require_roles("officer"))):
-    return {"scans": db.get_officer_scans(sess["user_id"], status, q, limit, followup)}
+def api_officer_scans(request: Request, status: str = "all", q: str = "", limit: int = 200, followup: str = "", sess: dict = Depends(require_roles("officer"))):
+    return _tag(request, lambda: {"scans": db.get_officer_scans(sess["user_id"], status, q, limit, followup)})
 
 
 @app.get("/api/officer/followups")
-def api_officer_followups(sess: dict = Depends(require_roles("officer"))):
+def api_officer_followups(request: Request, sess: dict = Depends(require_roles("officer"))):
     """Queue assigned to this officer + own scans needing attention."""
-    assigned = db.list_followups(status="open", assignee=sess["user_id"], limit=200)
-    own_open = [s for s in db.get_officer_scans(sess["user_id"], "all", "", 200)
-                if (s.get("follow_up") or {}).get("status") in ("OPEN", "IN_PROGRESS", "OVERDUE", "ESCALATED")
-                and (s.get("follow_up") or {}).get("assignee_officer_id") != sess["user_id"]]
-    seen = {s["run_id"] for s in assigned}
-    combined = list(assigned) + [s for s in own_open if s["run_id"] not in seen]
-    combined.sort(key=lambda s: ((s.get("follow_up") or {}).get("due_date") or "9999",
-                                 {"high": 0, "medium": 1, "low": 2}.get((s.get("follow_up") or {}).get("priority", "medium"), 1)))
-    return {"followups": combined}
+    def build():
+        assigned = db.list_followups(status="open", assignee=sess["user_id"], limit=200)
+        own_open = [s for s in db.get_officer_scans(sess["user_id"], "all", "", 200)
+                    if (s.get("follow_up") or {}).get("status") in ("OPEN", "IN_PROGRESS", "OVERDUE", "ESCALATED")
+                    and (s.get("follow_up") or {}).get("assignee_officer_id") != sess["user_id"]]
+        seen = {s["run_id"] for s in assigned}
+        combined = list(assigned) + [s for s in own_open if s["run_id"] not in seen]
+        combined.sort(key=lambda s: ((s.get("follow_up") or {}).get("due_date") or "9999",
+                                     {"high": 0, "medium": 1, "low": 2}.get((s.get("follow_up") or {}).get("priority", "medium"), 1)))
+        return {"followups": combined}
+    return _tag(request, build)
 
 @app.get("/api/officer/overview")
 def api_officer_overview(sess: dict = Depends(require_roles("officer"))):
@@ -420,6 +433,14 @@ def api_officer_prefs_get(sess: dict = Depends(require_roles("officer"))):
 @app.post("/api/officer/prefs")
 def api_officer_prefs_set(payload: dict, sess: dict = Depends(require_roles("officer"))):
     return {"prefs": db.set_officer_prefs(sess["user_id"], payload or {})}
+
+
+@app.post("/api/auth/prefs")
+def api_auth_prefs_set(payload: dict, sess: dict = Depends(session_from_header)):
+    """Persist interface prefs (language) for either role."""
+    if sess["role"] == "officer":
+        return {"prefs": db.set_officer_prefs(sess["user_id"], payload or {})}
+    return {"prefs": db.set_supervisor_prefs(sess["user_id"], payload or {})}
 
 @app.get("/api/officer/scans/{run_id}")
 def api_officer_scan_detail(run_id: str, sess: dict = Depends(require_roles("officer"))):
@@ -470,14 +491,14 @@ def api_kpis(days: int = 30, city: str = "all", cities: str = "all", brand: str 
 
 
 @app.get("/api/dashboard/scans")
-def api_scans(status: str = "all", q: str = "", limit: int = 200, followup: str = "", priority: str = "all", _sup: dict = Depends(require_roles("supervisor"))):
-    return {"scans": db.get_scans(status, q, limit, followup, priority)}
+def api_scans(request: Request, status: str = "all", q: str = "", limit: int = 200, followup: str = "", priority: str = "all", _sup: dict = Depends(require_roles("supervisor"))):
+    return _tag(request, lambda: {"scans": db.get_scans(status, q, limit, followup, priority)})
 
 
 @app.get("/api/dashboard/followups")
-def api_followups(status: str = "open", priority: str = "all", assignee: str = "", q: str = "", limit: int = 200, _sup: dict = Depends(require_roles("supervisor"))):
-    return {"followups": db.list_followups(status, priority, assignee, q, limit),
-            "overview": db.get_followup_overview()}
+def api_followups(request: Request, status: str = "open", priority: str = "all", assignee: str = "", q: str = "", limit: int = 200, _sup: dict = Depends(require_roles("supervisor"))):
+    return _tag(request, {"followups": db.list_followups(status, priority, assignee, q, limit),
+                          "overview": db.get_followup_overview()})
 
 
 @app.get("/api/dashboard/scans/{run_id}")
@@ -517,8 +538,8 @@ def api_scan_detail(run_id: str, _sup: dict = Depends(require_roles("supervisor"
 
 
 @app.get("/api/dashboard/map-pins")
-def api_map_pins(_sup: dict = Depends(require_roles("supervisor"))):
-    return {"pins": db.get_map_pins()}
+def api_map_pins(request: Request, _sup: dict = Depends(require_roles("supervisor"))):
+    return _tag(request, lambda: {"pins": db.get_map_pins()})
 
 
 @app.get("/api/dashboard/map-analytics")
