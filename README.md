@@ -104,6 +104,23 @@ Open the UI and upload these files from `sample_images/`:
 
 You can upload multiple images in one scan to simulate front/back/side inspection.
 
+### Reproduce the multi-photo evidence checks
+
+After installing `requirements.txt`, run these commands from the repository root.
+They use synthetic OCR boxes and the project's rules. No OCR service, API key,
+database or real product photos are needed.
+
+```bash
+python scripts/smoke_test.py
+python -m unittest discover -s tests -v
+```
+
+In one test the front photo contains only `MRP` and the back reads `NET WT 70G`.
+The expected result is a quantity of `70 g` and an MRP of `NOT_ASSESSABLE` in
+either upload order. A split `MRP` and `Rs 120` on the **same** photo should
+still yield 120. If two photos show different prices, the report keeps the
+stronger detection with its source box and flags both prices for review.
+
 ## API
 
 ### Health

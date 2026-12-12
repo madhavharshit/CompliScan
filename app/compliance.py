@@ -5,7 +5,6 @@ from pathlib import Path
 
 from .declarations.extractor import extract_fields
 from .evidence_coverage import apply_coverage, capture_recommendation
-from .ocr import OCRBox
 
 
 def load_rules(path: Path) -> dict:
@@ -19,11 +18,34 @@ def readability_score(quality_by_image: list[dict]) -> float:
     return round(sum(vals) / len(vals), 1)
 
 
+def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]:
+    """Join nearby text within one photo only, then compare complete fields."""
+    if not image_results:
+        return extract_fields([]), []
+
+    fields = {}
+    mrp_values = []
+    for image in image_results:
+        # Display fields can include optional semantic hints. Keep verdicts
+        # deterministic and leave those fields untouched when adding coverage.
+        extracted = extract_fields(image["boxes"])
+        display = image.get("fields") or {}
+        mrp_values.extend(display.get("_mrp_values", extracted["_mrp_values"]))
+        for key, candidate in extracted.items():
+            if key.startswith("_"):
+                continue
+            current = fields.get(key)
+            # Keep the first photo on ties, including its box and source text.
+            if current is None or (candidate["detected"], candidate["confidence"]) > (
+                current["detected"], current["confidence"]
+            ):
+                fields[key] = candidate
+    return fields, mrp_values
+
+
 def evaluate(image_results: list[dict], rules: dict) -> dict:
-    merged_boxes: list[OCRBox] = []
-    for image_result in image_results:
-        merged_boxes.extend(image_result["boxes"])
-    fields = apply_coverage(extract_fields(merged_boxes), image_results)
+    fields, mrp_values = _collect_declarations(image_results)
+    fields = apply_coverage(fields, image_results)
     readability = readability_score([x["quality"] for x in image_results])
     fields["readability"] = {"value": readability, "detected": True, "confidence": round(readability/100.0, 3), "bbox": None}
 
@@ -43,10 +65,6 @@ def evaluate(image_results: list[dict], rules: dict) -> dict:
             status, reason = "PASS", "Declaration extracted with sufficient OCR confidence for this prototype."
         checks.append({"id": key, "label": rule["label"], "status": status, "reason": reason, "field": field})
 
-    mrp_values = []
-    for image_result in image_results:
-        image_fields = image_result.get("fields") or extract_fields(image_result.get("boxes", []))
-        mrp_values.extend(image_fields.get("_mrp_values", []))
     unique_mrp = sorted({round(v, 2) for v in mrp_values})
     conflicts = []
     if len(unique_mrp) > 1:
