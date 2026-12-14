@@ -1,0 +1,5 @@
+[
+  {"images":["sample_compliant.png"], "expected":{"mrp":299,"date":"08/2026","net_quantity":"150 ml","consumer_care":"1800-123-4567","product_name":"PureSip Face Wash","conflicts":[]}},
+  {"images":["sample_conflicting_mrp.png"], "expected":{"date":"08/2026","net_quantity":"500 ml","product_name":"Heritage Milk","conflicts":[99,109]}},
+  {"images":["sample_missing_fields.png"], "expected":{"mrp":249,"date":"07/2026","net_quantity":"200 ml","consumer_care":null,"product_name":"FreshGlow Shampoo","conflicts":[]}}
+]

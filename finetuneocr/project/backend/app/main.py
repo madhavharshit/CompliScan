@@ -77,6 +77,8 @@ async def _prewarm_ocr():
 
 @app.get("/health", response_model=HealthResponse)
 async def health_check():
+    if not ocr_engine.available:
+        raise HTTPException(503, "OCR model unavailable")
     return HealthResponse(
         status="healthy",
         service="CompliScan API",
@@ -106,6 +108,8 @@ async def _ocr_single_image(original: np.ndarray, tag: str, processing_steps: Li
     Returns (ocr_results, quality, ocr_errors). All bboxes are in the
     original image's pixel space.
     """
+    if not ocr_engine.available:
+        raise HTTPException(503, "OCR model unavailable")
     h0, w0 = original.shape[:2]
     original, ocr_variants = build_ocr_variants(original)
 
@@ -126,7 +130,9 @@ async def _ocr_single_image(original: np.ndarray, tag: str, processing_steps: Li
             processing_steps.append(message)
             logger.warning(message)
 
-    ocr_results = merge_ocr_results(*ocr_groups) if ocr_groups else []
+    if not ocr_groups:
+        raise HTTPException(503, "All OCR passes failed")
+    ocr_results = merge_ocr_results(*ocr_groups)
     quality = assess_quality(original, ocr_results)
 
     readable = [r for r in ocr_results if r.get("text", "").strip()]

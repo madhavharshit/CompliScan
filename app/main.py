@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, hashlib, shutil, uuid
+import json, hashlib, shutil, uuid, re
 from datetime import datetime, timezone
 from pathlib import Path
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
@@ -7,13 +7,13 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSON
 from fastapi.staticfiles import StaticFiles
 from . import db
 from . import storage as cloud_store
-from .compliance import evaluate, load_rules
+from .compliance import correct_declaration, evaluate, load_rules
 from .config import RULES_PATH, RUN_DIR, STATIC_DIR, UPLOAD_DIR
 from .evidence import annotate
 from .declarations.extractor import extract_fields
 from .declarations.gemini import GeminiSemanticResolver
 from .finetuneocr import PROVIDER_NAME as OCR_PROVIDER_NAME, recognize_image as recognize_via_ocr_service, service_health as ocr_service_health
-from .ocr import image_quality, prepare_upload, assess_readability
+from .ocr import MAX_UPLOAD_BYTES, image_quality, prepare_upload, assess_readability
 
 app = FastAPI(title="CompliScan", version="0.2.0")
 # Render/Vercel origins + local dev — allow the deployed frontend to call this API.
@@ -34,17 +34,6 @@ class NoCacheStaticFiles(StaticFiles):
         return resp
 
 app.mount("/static", NoCacheStaticFiles(directory=str(STATIC_DIR)), name="static")
-app.mount("/files", StaticFiles(directory=str(RUN_DIR)), name="files")
-
-# DB is lazy — don't crash Render startup if Atlas is temporarily unreachable / IP not whitelisted.
-# First request will retry.
-try:
-    db.init_db()
-    db.backfill_runs()
-    if db.ensure_default_supervisor():
-        print(f"[auth] default supervisor login: SUP001 / admin123  (change after first login)")
-except Exception as _e:
-    print(f"[db] Atlas not reachable at startup (will retry on first request): {_e}")
 
 @app.on_event("startup")
 def _db_startup():
@@ -58,12 +47,12 @@ SUPERVISE_DIR = STATIC_DIR / "supervise"
 def _tag(request: Request, obj_or_fn) -> Response:
     """ETag/304 for heavy list GETs. When the client's cached copy is current
     (no data mutations since), the expensive query never even runs."""
-    etag = 'W/"' + hashlib.sha1(("" + str(db.data_version()) + request.url.path + request.url.query).encode()).hexdigest()[:24] + '"'
+    etag = 'W/"' + hashlib.sha1((request.headers.get("authorization", "") + str(db.data_version()) + request.url.path + request.url.query).encode()).hexdigest()[:24] + '"'
     if request.headers.get("if-none-match") == etag:
-        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "no-cache"})
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Authorization"})
     obj = obj_or_fn() if callable(obj_or_fn) else obj_or_fn
     body = json.dumps(obj, separators=(",", ":"), default=str).encode()
-    return Response(content=body, media_type="application/json", headers={"ETag": etag, "Cache-Control": "no-cache"})
+    return Response(content=body, media_type="application/json", headers={"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Authorization"})
 
 
 def _no_cache(resp):
@@ -111,7 +100,7 @@ def require_roles(*roles: str):
     return dep
 
 @app.post("/api/auth/login")
-def api_login(payload: dict):
+def api_login(payload: dict, request: Request, response: Response):
     role = str(payload.get("role", "")).strip()
     user_id = str(payload.get("id", "")).strip()
     secret = str(payload.get("secret", ""))
@@ -128,19 +117,22 @@ def api_login(payload: dict):
         else:
             raise HTTPException(status_code=400, detail="Unknown role")
         token = db.create_session(identity["id"], role)
+        _evidence_cookie(response, request, token)
         return {"status": "ok", "token": token, "role": role, **identity}
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Database unreachable — allow 0.0.0.0/0 in Atlas Network Access and redeploy. ({exc.__class__.__name__})")
+        raise HTTPException(status_code=503, detail="Sign-in service unavailable") from exc
 
 @app.get("/api/auth/me")
-def api_me(sess: dict = Depends(session_from_header)):
+def api_me(request: Request, response: Response, sess: dict = Depends(session_from_header)):
+    _evidence_cookie(response, request, request.headers["authorization"][7:].strip())
     return {"status": "ok", **sess}
 
 @app.post("/api/auth/logout")
-def api_logout(sess: dict = Depends(session_from_header), authorization: str = Header("")):
+def api_logout(response: Response, sess: dict = Depends(session_from_header), authorization: str = Header("")):
     db.delete_session(authorization[7:].strip())
+    response.delete_cookie("inspection_session", path="/files")
     return {"status": "ok"}
 
 @app.post("/api/auth/change-password")
@@ -153,7 +145,7 @@ def api_change_password(payload: dict, sess: dict = Depends(require_roles("super
     return {"status": "ok"}
 
 @app.post("/api/scan")
-async def scan(
+def scan(
     files: list[UploadFile] = File(...),
     backend: str = Form("paddle"),
     city: str = Form("Unknown"),
@@ -162,6 +154,11 @@ async def scan(
     parent_run_id: str = Form(""),
     sess: dict = Depends(require_roles("officer", "supervisor")),
 ):
+    # FastAPI dispatches a sync handler to its worker pool. OCR uses blocking HTTP.
+    if len(files) > 6:
+        raise HTTPException(422, "At most six photos per inspection")
+    if parent_run_id.strip():
+        _inspection(parent_run_id.strip(), sess, allow_assignee=True)
     run_id = uuid.uuid4().hex[:12]
     upload_dir, out_dir = UPLOAD_DIR/run_id, RUN_DIR/run_id
     upload_dir.mkdir(parents=True, exist_ok=True); out_dir.mkdir(parents=True, exist_ok=True)
@@ -170,7 +167,7 @@ async def scan(
         try:
             # Single decode point: EXIF orientation, HEIC and size validation
             # happen here so every later stage sees normalized pixels.
-            source_path, image = prepare_upload(await upload.read(), upload.filename or ".jpg", upload_dir, idx)
+            source_path, image = prepare_upload(upload.file.read(MAX_UPLOAD_BYTES + 1), upload.filename or ".jpg", upload_dir, idx)
         except ValueError as exc:
             warnings.append(f"{upload.filename}: {exc}"); continue
         # Keep an immutable source copy beside the rendered evidence. This lets
@@ -205,11 +202,11 @@ async def scan(
     compliance = evaluate(image_results, rules)
     response = {"inspection_id":f"LM-DEMO-{run_id.upper()}", "backend_requested":backend, "rule_set_id":rules["rule_set_id"], "disclaimer":rules["disclaimer"], "legal_notice":rules.get("legal_notice"), "warnings":warnings, "images":[], "compliance":compliance}
     for item in image_results:
-        response["images"].append({"filename":item["filename"], "backend":item["backend"], "quality":item["quality"], "boxes":[b.to_dict() for b in item["boxes"]], "fields":{k:v for k,v in item["fields"].items() if not k.startswith("_")}, "original_url":item["original_url"], "annotated_url":item["annotated_url"]})
+        response["images"].append({"image_id":item["image_id"], "filename":item["filename"], "backend":item["backend"], "quality":item["quality"], "boxes":[b.to_dict() for b in item["boxes"]], "fields":{k:v for k,v in item["fields"].items() if not k.startswith("_")}, "original_url":item["original_url"], "annotated_url":item["annotated_url"]})
     (out_dir/"result.json").write_text(json.dumps(response, indent=2, ensure_ascii=False))
-    # Mirror result.json to Cloudinary when enabled (survives ephemeral disk)
-    if cloud_store.is_cloudinary_enabled():
-        cloud_store.upload_result_json(out_dir / "result.json", run_id)
+    # Raw OCR snapshots stay local. MongoDB holds the authoritative assessment.
+    response["revision"] = 0
+    response["run_id"] = run_id
     response["result_file"] = f"/files/{run_id}/result.json"
 
     # ---- shared database: attribution comes from the signed-in session ----
@@ -243,7 +240,7 @@ async def scan(
     # Auto-priority follow-up: NON-COMPLIANT always opens, REVIEW opens low.
     auto_fu = db.auto_followup_for_scan(
         overall_status, failed=summary.get("failed", 0),
-        review=summary.get("review", 0), has_conflict=has_conflict,
+        review=summary["review"] + summary["not_assessable"], has_conflict=has_conflict,
         officer_id=officer_id, officer_name=officer_name)
     parent_clean = (parent_run_id or "").strip() or None
     db.insert_scan({
@@ -260,18 +257,21 @@ async def scan(
         "status": overall_status,
         "passed": summary.get("passed", 0),
         "failed": summary.get("failed", 0),
-        "review": summary.get("review", 0),
+        "review": summary["review"] + summary["not_assessable"],
+        "not_assessable": summary.get("not_assessable", 0),
         "image_count": len(response["images"]),
         "parent_run_id": parent_clean,
         "follow_up": auto_fu,
         # Persist slim result in MongoDB so Cloudinary images survive ephemeral disk
         "result": {
+            "revision": 0, "corrections": [], "rule_set_id": rules["rule_set_id"],
+            "run_id": run_id, "result_file": response["result_file"],
             "inspection_id": response["inspection_id"],
             "disclaimer": response["disclaimer"],
             "legal_notice": response.get("legal_notice"),
             "warnings": response["warnings"],
             "compliance": compliance,
-            "images": [{"filename": im["filename"], "backend": im["backend"], "quality": im["quality"], "annotated_url": im["annotated_url"], "original_url": im["original_url"], "fields": im["fields"]} for im in response["images"]],
+            "images": [{"image_id": im["image_id"], "filename": im["filename"], "backend": im["backend"], "quality": im["quality"], "annotated_url": im["annotated_url"], "original_url": im["original_url"], "fields": im["fields"]} for im in response["images"]],
         },
         "has_result": 1,
     })
@@ -285,40 +285,84 @@ async def scan(
     response["parent_run_id"] = parent_clean
     return response
 
+def _inspection(run_id: str, sess: dict, allow_assignee: bool = False) -> dict:
+    row = db.get_scan(run_id)
+    if not row:
+        raise HTTPException(404, "Inspection not found")
+    assigned = (row.get("follow_up") or {}).get("assignee_officer_id")
+    if (sess["role"] != "supervisor" and row.get("officer_id") != sess["user_id"]
+            and not (allow_assignee and assigned == sess["user_id"])):
+        raise HTTPException(403, "Inspection access denied")
+    return row
+
+
+def _evidence_cookie(response, request, token):
+    # Same-origin <img> requests cannot set the normal Authorization header.
+    response.set_cookie("inspection_session", token, path="/files", httponly=True,
+                        secure=request.url.scheme == "https", samesite="strict")
+
+
+def _current_result(row):
+    result = row.get("result")
+    if not result:
+        raise HTTPException(404, "Inspection result unavailable")
+    return result
+
+
+@app.get("/files/{run_id}/{filename}")
+def local_evidence(run_id: str, filename: str, request: Request):
+    token = request.cookies.get("inspection_session", "")
+    auth = request.headers.get("authorization") or ("Bearer " + token if token else "")
+    sess = session_from_header(auth)
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
+        raise HTTPException(404, "Invalid inspection")
+    row = _inspection(run_id, sess, allow_assignee=True)
+    if filename == "result.json":
+        return _no_cache(JSONResponse(_current_result(row)))
+    if not re.fullmatch(r"(?:original|annotated)_\d+\.(?:jpg|jpeg|png|webp|bmp)", filename):
+        raise HTTPException(404, "Invalid evidence")
+    url = f"/files/{run_id}/{filename}"
+    images = _current_result(row).get("images", [])
+    path = RUN_DIR / run_id / filename
+    if not any(url in (im.get("original_url"), im.get("annotated_url")) for im in images) or not path.is_file():
+        raise HTTPException(404, "Evidence unavailable")
+    return _no_cache(FileResponse(path))
+
+
 @app.post("/api/inspection/{run_id}/verify-field")
 def verify_field(run_id: str, payload: dict, sess: dict = Depends(require_roles("officer", "supervisor"))):
-    """Preserve AI evidence and attach an officer correction; never overwrite it."""
-    result_path = RUN_DIR / run_id / "result.json"
-    if not result_path.exists(): return {"error": "Inspection not found"}
-    data = json.loads(result_path.read_text())
-    field_name = str(payload.get("field", "")).strip()
-    field = data.get("compliance", {}).get("fields", {}).get(field_name)
-    if not field: return {"error": "Declaration field not found"}
-    field["ai_value"] = field.get("value")
-    field["officer_value"] = payload.get("value")
-    field["officer_verified"] = True
-    field["officer_id"] = sess["user_id"]
-    field["verified_at"] = datetime.now(timezone.utc).isoformat()
-    result_path.write_text(json.dumps(data, indent=2, ensure_ascii=False))
-    # Mirror into MongoDB so corrections survive ephemeral disk and appear
-    # on the supervisor dashboard even when result.json is unavailable.
+    row = _inspection(run_id, sess)
+    result = _current_result(row)
+    revision = result.get("revision", 0)
+    if row.get("submitted") or payload.get("revision") != revision:
+        raise HTTPException(409, "Inspection submitted or changed. Reload the inspection.")
+    key = str(payload.get("field", "")).strip()
     try:
-        db.update_result_field(run_id, field_name, {
-            "ai_value": field.get("ai_value"),
-            "officer_value": field.get("officer_value"),
-            "officer_verified": True,
-            "officer_id": sess["user_id"],
-            "verified_at": field.get("verified_at"),
-            "value": payload.get("value") if payload.get("value") not in (None, "") else field.get("value"),
-            "detected": True,
-        })
-    except Exception:
-        pass
-    return {"status": "ok", "field": field}
+        assessment, event = correct_declaration(
+            result, load_rules(RULES_PATH), key, payload.get("value"), sess["user_id"], db.now_iso())
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if not db.save_assessment(row, assessment, event):
+        raise HTTPException(409, "Inspection changed. Reload before editing.")
+    return {"status": "ok", "revision": revision + 1, "compliance": assessment,
+            "field": assessment["fields"][key]}
+
 
 @app.get("/api/result/{run_id}")
 def get_result(run_id: str, sess: dict = Depends(require_roles("officer", "supervisor"))):
-    return FileResponse(RUN_DIR/run_id/"result.json")
+    row = _inspection(run_id, sess, allow_assignee=True)
+    result = dict(_current_result(row))
+    # Supply optional raw OCR boxes, never a stale on-disk verdict.
+    if re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
+        try:
+            raw = json.loads((RUN_DIR / run_id / "result.json").read_text())
+            if raw.get("inspection_id") == result.get("inspection_id"):
+                for image, source in zip(result.get("images", []), raw.get("images", [])):
+                    image["boxes"] = source.get("boxes", [])
+        except (OSError, ValueError):
+            pass
+    return _no_cache(JSONResponse(result))
+
 
 def _flag_scan(run_id: str, sess: dict, column: str) -> dict:
     if column not in ("report_generated", "submitted"):
@@ -356,7 +400,7 @@ def _check_followup_permission(row: dict, sess: dict, action: str) -> None:
     # Officer rules: case work happens on their own / assigned reports only.
     fu = row.get("follow_up") or {}
     if action in ("accept", "note", "record_outcome", "add_note"):
-        if fu.get("assignee_officer_id") not in (None, sess["user_id"]) and row.get("officer_id") != sess["user_id"]:
+        if fu.get("assignee_officer_id") != sess["user_id"] and row.get("officer_id") != sess["user_id"]:
             raise HTTPException(status_code=403, detail="Not assigned to you")
         return
     if action in ("resolve",):
@@ -412,6 +456,7 @@ def api_followup(run_id: str, payload: dict, sess: dict = Depends(require_roles(
 
 @app.get("/api/inspection/{run_id}/revisits")
 def api_revisits(run_id: str, sess: dict = Depends(require_roles("officer", "supervisor"))):
+    _inspection(run_id, sess, allow_assignee=True)
     return {"revisits": db.get_revisits(run_id)}
 
 
@@ -462,30 +507,7 @@ def api_auth_prefs_set(payload: dict, sess: dict = Depends(session_from_header))
 
 @app.get("/api/officer/scans/{run_id}")
 def api_officer_scan_detail(run_id: str, sess: dict = Depends(require_roles("officer"))):
-    row = db.get_scan(run_id)
-    if not row or row.get("officer_id") != sess["user_id"]:
-        raise HTTPException(status_code=404, detail="Scan not found")
-    detail = db.get_scan_detail(run_id)
-    if not detail:
-        return {"error": "Scan not found"}
-    result_file = RUN_DIR / run_id / "result.json"
-    if result_file.exists():
-        try:
-            full = json.loads(result_file.read_text())
-            detail["result"] = {
-                "inspection_id": full.get("inspection_id"),
-                "disclaimer": full.get("disclaimer"),
-                "legal_notice": full.get("legal_notice"),
-                "warnings": full.get("warnings", []),
-                "compliance": full.get("compliance"),
-                "images": [{k: img.get(k) for k in ("filename", "backend", "quality", "annotated_url", "original_url", "fields")} for img in full.get("images", [])],
-            }
-        except Exception:
-            detail["result"] = detail.get("result")
-    else:
-        # Fallback to MongoDB-persisted result (survives Cloudinary/ephemeral disk)
-        detail["result"] = detail.get("result")
-    return detail
+    return _inspection(run_id, sess, allow_assignee=True)
 
 # ============================================================
 # Supervisor dashboard APIs — same database the officers write to
@@ -524,25 +546,6 @@ def api_scan_detail(run_id: str, _sup: dict = Depends(require_roles("supervisor"
     detail = db.get_scan_detail(run_id)
     if not detail:
         return {"error": "Scan not found"}
-    result_file = RUN_DIR / run_id / "result.json"
-    if result_file.exists():
-        try:
-            full = json.loads(result_file.read_text())
-            detail["result"] = {
-                "inspection_id": full.get("inspection_id"),
-                "disclaimer": full.get("disclaimer"),
-                "legal_notice": full.get("legal_notice"),
-                "warnings": full.get("warnings", []),
-                "compliance": full.get("compliance"),
-                "images": [
-                    {k: img.get(k) for k in ("filename", "backend", "quality", "annotated_url", "original_url", "fields")}
-                    for img in full.get("images", [])
-                ],
-            }
-        except Exception:
-            detail["result"] = detail.get("result")
-    else:
-        detail["result"] = detail.get("result")
     # Always compute similar from MongoDB (works even when file missing)
     try:
         detail["similar"] = [s for s in db.get_scans("NON-COMPLIANT") if s.get("brand") == detail.get("brand") and s.get("run_id") != run_id][:5]

@@ -7,12 +7,7 @@ logger = logging.getLogger(__name__)
 
 
 class RapidOCREngine:
-    """Second OCR opinion via PP-OCRv4 ONNX (lightweight, no torch).
-
-    Optional by design: if the package/models are unavailable the engine
-    reports unavailable and the pipeline continues with PaddleOCR only.
-    Output format matches PaddleOCREngine: text/bbox/confidence dicts.
-    """
+    """PP-OCRv4 inference through ONNX Runtime for the scanning service."""
 
     def __init__(self):
         self.available = False
@@ -23,7 +18,7 @@ class RapidOCREngine:
             self.available = True
             logger.info("RapidOCR initialized")
         except Exception as e:
-            logger.warning(f"RapidOCR unavailable, continuing without it: {e}")
+            logger.warning(f"RapidOCR unavailable: {e}")
 
     @staticmethod
     def _poly_to_bbox(box) -> List[int]:
@@ -58,8 +53,7 @@ class RapidOCREngine:
             logger.info(f"RapidOCR detected {len(parsed)} text regions")
             return parsed
         except Exception as e:
-            logger.warning(f"RapidOCR pass failed: {e}")
-            return []
+            raise RuntimeError("RapidOCR inference failed") from e
 
 
 def get_rapid_engine() -> RapidOCREngine:

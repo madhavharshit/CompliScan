@@ -2565,7 +2565,7 @@ async function vReport(el, runId) {
   const images = r.images || [];
   const fu = d.follow_up || { status: "NONE" };
   const verified = Object.entries(fields).filter(([, f]) => f && f.officer_verified);
-  const failChecks = checks.filter((c) => c.status === "FAIL" || c.status === "REVIEW");
+  const failChecks = checks.filter((c) => c.status !== "PASS");
   const conflicts = comp.conflicts || [];
   el.innerHTML = `
     <button class="back-link no-print" id="rep-back">${I("arrowLeft", 14)} Back to details</button>
@@ -2584,6 +2584,7 @@ async function vReport(el, runId) {
           <tr><th>Follow-up</th><td>${esc((fu.status || "NONE").toLowerCase())}${fu.priority ? ` · ${esc(fu.priority)}` : ""}</td><th>Report</th><td>${d.submitted ? "Submitted" : d.report_generated ? "Generated" : "Not generated"}</td></tr>
         </tbody>
       </table>
+      <p class="sub">Screening version ${esc(comp.rule_set_id || "legacy")} · Revision ${esc(String(r.revision || 0))}</p>
       <h2>Findings</h2>
       <table class="data">
         <thead><tr><th>Declaration</th><th>Rule</th><th>Status</th><th>AI value</th><th>Officer value</th></tr></thead>
@@ -2591,13 +2592,13 @@ async function vReport(el, runId) {
           ${checks.map((c) => {
             const f = c.field || {};
             return `<tr><td><b>${esc(c.label)}</b></td><td class="rule-ref-cell">${esc(ruleRefOf(c.id) || "—")}</td><td>${esc(c.status)}</td>
-              <td>${esc(f.ai_value ?? f.value ?? "—")}</td>
+              <td>${esc((f.officer_verified ? f.ai_value : f.value) ?? "—")}</td>
               <td>${f.officer_verified ? esc(f.officer_value ?? "—") : `<span class="muted">—</span>`}</td></tr>`;
           }).join("") || `<tr><td colspan="5"><div class="empty">No checks recorded.</div></td></tr>`}
         </tbody>
       </table>
       ${(failChecks.length || conflicts.length) ? `
-        <h2>Violations — Legal Basis</h2>
+        <h2>Findings requiring review or recapture</h2>
         <ol class="pr-vio">
           ${failChecks.map((c) => `<li><b>${esc(c.label)}</b> <span class="vio-rule">${esc(ruleRefOf(c.id) ? `(${ruleRefOf(c.id)})` : "")}</span> — ${esc(c.reason || "Declaration non-compliant.")}</li>`).join("")}
           ${conflicts.map((cf) => `<li><b>MRP consistency</b> <span class="vio-rule">(Rule 6(1)(e))</span> — ${esc(cf.message || "Conflicting MRP values")} (${(cf.values || []).map((v) => "₹" + v).join(", ")})</li>`).join("")}
@@ -2611,7 +2612,7 @@ async function vReport(el, runId) {
             <figcaption>${esc(im.filename || `Image ${i + 1}`)}${im.quality && im.quality.decision ? ` · ${esc(im.quality.decision)}` : ""}</figcaption>
           </figure>`).join("")}
         </div>` : ""}
-      ${verified.length ? `<p class="sub">Officer-confirmed values are final for enforcement review; AI values preserved for audit.</p>` : ""}
+      ${verified.length ? `<p class="sub">Officer corrections are shown alongside the original readings. Verify the evidence before taking action.</p>` : ""}
       ${(r.disclaimer || r.legal_notice) ? `<p class="muted pr-disc">${esc(r.disclaimer || "")} ${esc(r.legal_notice || "")}</p>` : ""}
       <div class="row-actions no-print">
         <button class="btn btn-gradient btn-sm" id="rep-print">${I("doc", 14)} Print / Save as PDF</button>
@@ -2685,7 +2686,7 @@ async function vRules(el) {
         </div>
         <input class="search" id="rules-search" placeholder="Search rules…" value="${esc(ruleUI.query)}" autocomplete="off">
       </div>
-      <div class="muted">${total} rules across ${catalog.length} categories · engine checks: manufacturer, address, product_name, net_quantity, mrp (+MRP conflict), date, consumer_care, readability</div>
+      <div class="muted">${total} rules across ${catalog.length} categories · engine checks: manufacturer, address, product_name, net_quantity, mrp (+MRP conflict), date, consumer_care, conditional country_of_origin, readability</div>
     </div>
     <div id="rules-cats"></div>`;
   const paint = () => paintRulesCats($("#rules-cats"));

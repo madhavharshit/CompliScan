@@ -1722,7 +1722,7 @@ async function handleScanSuccess(data, shots) {
 
   const entry = {
     id: data.inspection_id,
-    runId: (data.result_file || "").split("/")[2] || null,
+    runId: data.run_id || (data.result_file || "").split("/")[2] || null,
     date: new Date().toISOString(),
     product: fields.product_name && fields.product_name.value ? fields.product_name.value : t("Unnamed product"),
     manufacturer: fields.manufacturer && fields.manufacturer.value ? fields.manufacturer.value : null,
@@ -1730,7 +1730,7 @@ async function handleScanSuccess(data, shots) {
     status: c.overall_status,
     passed: c.summary.passed,
     failed: c.summary.failed,
-    review: c.summary.review,
+    review: (c.summary.review + (c.summary.not_assessable || 0)),
     submitted: false,
     reportGenerated: false,
     imageCount: (data.images || []).length,
@@ -1847,14 +1847,14 @@ function renderSummary(data) {
   $("#sum-id").textContent = data.inspection_id;
   $("#sum-sub").textContent = `${fmtDate(entry ? entry.date : new Date().toISOString())} · ${locText}`;
 
-  const total = c.summary.total_checks || (c.summary.passed + c.summary.failed + c.summary.review);
+  const total = c.summary.total_checks || (c.summary.passed + c.summary.failed + (c.summary.review + (c.summary.not_assessable || 0)));
   const verdict = $("#sum-verdict");
   if (c.overall_status === "NON-COMPLIANT") {
     verdict.className = "verdict bad";
     verdict.innerHTML = `<div class="verdict-ic">${ICONS.warn}</div><div><h2>${esc(t("Action Required"))}</h2><div class="v-sub">${esc(t("{failed} of {total} checks need attention").replace("{failed}", c.summary.failed).replace("{total}", total))}</div></div>`;
   } else if (c.overall_status === "REVIEW") {
     verdict.className = "verdict warn";
-    verdict.innerHTML = `<div class="verdict-ic">${ICONS.warn}</div><div><h2>${esc(t("Needs Review"))}</h2><div class="v-sub">${esc(t("{review} of {total} checks need a second look").replace("{review}", c.summary.review).replace("{total}", total))}</div></div>`;
+    verdict.innerHTML = `<div class="verdict-ic">${ICONS.warn}</div><div><h2>${esc(t("Needs Review"))}</h2><div class="v-sub">${esc(t("{review} of {total} checks need a second look").replace("{review}", (c.summary.review + (c.summary.not_assessable || 0))).replace("{total}", total))}</div></div>`;
   } else {
     verdict.className = "verdict ok";
     verdict.innerHTML = `<div class="verdict-ic">${ICONS.check}</div><div><h2>${esc(t("Compliant"))}</h2><div class="v-sub">${esc(t("All {total} checks passed").replace("{total}", total))}</div></div>`;
@@ -1862,7 +1862,7 @@ function renderSummary(data) {
 
   $("#sum-pass").textContent = c.summary.passed;
   $("#sum-fail").textContent = c.summary.failed;
-  $("#sum-review").textContent = c.summary.review;
+  $("#sum-review").textContent = (c.summary.review + (c.summary.not_assessable || 0));
 
   // Follow-up banner for this entry (assigned by supervisor or auto-opened)
   try {
@@ -2034,8 +2034,7 @@ function renderFindings(c) {
   el.innerHTML = "";
 
   const fails = (c.checks || []).filter((r) => r.status === "FAIL");
-  const mrpVerified = !!(c.fields && c.fields.mrp && c.fields.mrp.officer_verified);
-  const conflicts = mrpVerified ? [] : (c.conflicts || []).map((conf) => ({
+  const conflicts = (c.conflicts || []).map((conf) => ({
     id: "conflict",
     label: "MRP consistency",
     status: "FAIL",
@@ -2047,7 +2046,7 @@ function renderFindings(c) {
   const verified = (c.checks || []).filter((r) => r.status === "PASS");
 
   if (_findingsEditable && isAssisted()) {
-    const total = attention.length + reviews.length + verified.length;
+    const total = (c.checks || []).filter(isEditableDeclaration).length;
     const bar = document.createElement("div");
     bar.className = "assist-bar";
     bar.innerHTML = `${esc(t("Assisted check — confirm each value, correct where wrong."))} <b id="assist-count"></b>`;
@@ -2075,7 +2074,7 @@ function updateAssistProgress() {
   if (!slot) return;
   const data = state.currentRun;
   if (!data || !data.compliance) { slot.textContent = ""; return; }
-  const all = [...(data.compliance.checks || [])];
+  const all = (data.compliance.checks || []).filter(isEditableDeclaration);
   const done = all.filter((r) => r.field && r.field.officer_verified).length;
   slot.textContent = t("{n} of {total} checked").replace("{n}", done).replace("{total}", all.length);
 }
@@ -2096,14 +2095,16 @@ function buildFindGroup(tone, title, count, sub, items) {
   return group;
 }
 
+function isEditableDeclaration(row) {
+  return !["readability", "photo-quality", "conflict"].includes(row.id);
+}
+
 function buildFindCard(row) {
-  const assisted = isAssisted() && _findingsEditable;
+  const assisted = isAssisted() && _findingsEditable && isEditableDeclaration(row);
   const tone = row.status === "FAIL" ? "bad" : (row.status === "REVIEW" || row.status === "NOT_ASSESSABLE") ? "warn" : "ok";
   const chip = row.status === "FAIL" ? t("Required") : row.status === "NOT_ASSESSABLE" ? t("Capture needed") : row.status === "REVIEW" ? t("Unclear") : t("Verified");
   const f = row.field || {};
   const confPct = f.confidence == null ? null : Math.round(f.confidence * 100);
-  // Readability-style checks carry a score, not a correctable declaration.
-  const confirmOnly = row.id === "readability" || row.id === "photo-quality";
   const checked = !!f.officer_verified;
 
   const card = document.createElement("div");
@@ -2120,7 +2121,7 @@ function buildFindCard(row) {
           <span class="find-chip ${tone}">${chip}</span>
         </div>
         <div class="find-val">${esc(shortVal)}${checked ? ` <span class="verify-tag">${ICONS.check} ${esc(t("checked"))}</span>` : ""}</div>
-        ${assisted ? "" : `<div class="find-reason">${esc(row.reason)}</div>`}
+        <div class="find-reason">${esc(row.reason)}</div>
       </div>
       <svg class="find-chev" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
@@ -2131,7 +2132,7 @@ function buildFindCard(row) {
         : `<div>${esc(t("No value was extracted from the provided images."))}</div>`)}
       ${assisted ? `
       <div class="verify-block">
-        ${confirmOnly ? "" : `<input class="verify-input" value="${esc(hasValue ? String(f.value) : "")}" placeholder="${esc(t("Enter correct value"))}" aria-label="Correct value for ${esc(row.label)}">`}
+        <input class="verify-input" value="${esc(hasValue ? String(f.value) : "")}" placeholder="${esc(t("Enter correct value"))}" aria-label="Correct value for ${esc(row.label)}">
         <button class="verify-btn${checked ? " done" : ""}" type="button" title="Confirm value" aria-label="Confirm value"${checked ? " disabled" : ""}>${ICONS.check}</button>
       </div>
       <div class="verify-state">${checked ? `${ICONS.check} ${esc(t("Officer-checked"))}` : ""}</div>`
@@ -2163,62 +2164,63 @@ function buildFindCard(row) {
 }
 
 async function confirmFinding(row, card) {
+  const run = state.currentRun;
   const entry = currentEntry();
-  const runId = entry ? entry.runId : null;
-  // MRP-consistency conflicts resolve against the MRP declaration field.
-  const fieldKey = row.id === "conflict" ? "mrp" : row.id;
   const input = card.querySelector(".verify-input");
-  const typed = input ? input.value.trim().replace(/^(₹|Rs\.?\s*)/i, "") : "";
-  const f = row.field || {};
-  const aiVal = f.ai_value != null ? String(f.ai_value) : (f.value != null ? String(f.value) : "");
-  const vbtn = card.querySelector(".verify-btn");
-  const vstate = card.querySelector(".verify-state");
-  if (vbtn) { vbtn.disabled = true; vbtn.textContent = "…"; }
-  if (input) input._reverifyWired = false;
-  // Update the local run first so summary / report / PDF all use the
-  // officer-confirmed value and the rest of the flow is unchanged.
-  if (f.ai_value == null) f.ai_value = f.value != null ? f.value : null;
-  f.officer_verified = true;
-  f.officer_id = state.officer ? state.officer.id : null;
-  f.officer_value = typed || f.ai_value;
-  if (typed && typed !== aiVal) {
-    f.value = typed;
-    f.detected = true;
-    if (input) input.value = typed;
+  if (!entry?.runId || !run || !input || entry.submitted) {
+    toast(t("Reopen the inspection before editing."));
+    return;
   }
-  const c = state.currentRun && state.currentRun.compliance;
-  if (row.id === "conflict" && c && c.fields && c.fields.mrp) {
-    const mf = c.fields.mrp;
-    if (mf.ai_value == null) mf.ai_value = mf.value != null ? mf.value : null;
-    mf.officer_verified = true;
-    mf.officer_id = f.officer_id;
-    mf.officer_value = f.officer_value;
+  const value = input.value.trim();
+  if (!value) { toast(t("Enter correct value")); return; }
+  const button = card.querySelector(".verify-btn");
+  button.disabled = true;
+  input.disabled = true;
+  let saved;
+  try {
+    const response = await authFetch('/api/inspection/' + entry.runId + '/verify-field', {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ field: row.id, value, revision: run.revision ?? 0 }),
+    });
+    saved = await response.json();
+    if (!response.ok || !saved.compliance) throw new Error(saved.detail || "Could not save correction");
+  } catch (error) {
+    input.disabled = false;
+    button.disabled = false;
+    toast(error.message || t("Could not save correction"));
+    return;
   }
-  // A verified check settles into the "Verified" group.
-  if (c && c.checks) {
-    const chk = c.checks.find((r) => r === row || r.id === row.id);
-    if (chk && chk.status !== "PASS") chk.status = "PASS";
+
+  const c = saved.compliance;
+  run.compliance = c;
+  run.revision = saved.revision;
+  const cached = state.history.find((item) => item.runId === entry.runId);
+  if (cached) {
+    Object.assign(cached, {
+      raw: run, status: c.overall_status, passed: c.summary.passed, failed: c.summary.failed,
+      review: c.summary.review + (c.summary.not_assessable || 0),
+      product: c.fields.product_name?.value || cached.product,
+      manufacturer: c.fields.manufacturer?.value || cached.manufacturer,
+      netQuantity: c.fields.net_quantity?.value || cached.netQuantity,
+    });
   }
-  updateAssistProgress();
-  if (runId) {
-    try {
-      const res = await authFetch(`/api/inspection/${runId}/verify-field`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ field: fieldKey, value: f.officer_value }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.error) throw new Error(data.error || "Save failed");
-    } catch (e) {
-      toast(t("Saved on device — server sync failed"));
+  if (state.currentRun !== run) return;
+  const drafts = new Map();
+  for (const other of document.querySelectorAll("#findings-list .find-card")) {
+    const edit = other.querySelector(".verify-input");
+    if (other !== card && edit && edit.value !== edit.defaultValue) {
+      drafts.set(other.dataset.findId, edit.value);
     }
   }
-  if (vbtn) { vbtn.innerHTML = ICONS.check; vbtn.classList.add("done"); }
-  const headVal = card.querySelector(".find-val");
-  if (headVal) headVal.innerHTML = `${esc(row.id === "mrp" && f.value != null ? "₹" + f.value : (f.value != null ? String(f.value) : t("Not detected")))} <span class="verify-tag">${ICONS.check} ${esc(t("checked"))}</span>`;
-  if (vstate) vstate.innerHTML = `${ICONS.check} ${esc(t("Officer-checked"))}`;
-  if (input && !input._reverifyWired) { wireReverify(card, f); input._reverifyWired = true; }
-  updateAssistProgress();
-  relocateVerifiedCard(card);
+  renderSummary(run);
+  renderFindings(c);
+  for (const other of document.querySelectorAll("#findings-list .find-card")) {
+    const edit = other.querySelector(".verify-input");
+    if (edit && drafts.has(other.dataset.findId)) {
+      edit.value = drafts.get(other.dataset.findId);
+      edit.dispatchEvent(new Event("input"));
+    }
+  }
   toast(t("Value confirmed"));
 }
 
@@ -2240,59 +2242,6 @@ function wireReverify(card, f) {
       if (vstate) vstate.innerHTML = `${ICONS.check} ${esc(t("Officer-checked"))}`;
     }
   });
-}
-
-function relocateVerifiedCard(card) {
-  const list = $("#findings-list");
-  if (!list) return;
-  if (!card.closest("#findings-list")) { renderFindings(state.currentRun.compliance); return; }
-  const group = card.parentElement;
-  let okGroup = $$(".find-group", list).find((g) => g.dataset.tone === "ok");
-  if (okGroup && okGroup.contains(card)) {
-    refreshFindGroup(okGroup);
-    refreshFindGroup(group);
-    return;
-  }
-  card.classList.add("verifying-out");
-  const detail = card.querySelector(".find-detail");
-  const rowBtn = card.querySelector(".find-row");
-  if (detail) detail.classList.remove("open");
-  if (rowBtn) rowBtn.classList.remove("open");
-  card.style.maxHeight = card.scrollHeight + "px";
-  requestAnimationFrame(() => {
-    card.style.maxHeight = "0px";
-    card.style.opacity = "0";
-    card.style.marginBottom = "0px";
-  });
-  setTimeout(() => {
-    card.classList.remove("verifying-out");
-    card.style.cssText = "";
-    if (!okGroup) {
-      okGroup = buildFindGroup("ok", "Verified", 0, "", []);
-      list.appendChild(okGroup);
-    }
-    okGroup.appendChild(card);
-    const ic = card.querySelector(".find-ic");
-    if (ic) { ic.classList.remove("bad", "warn"); ic.classList.add("ok"); }
-    const chip = card.querySelector(".find-chip");
-    if (chip) { chip.classList.remove("bad", "warn"); chip.classList.add("ok"); chip.textContent = t("Verified"); }
-    card.classList.add("just-verified");
-    setTimeout(() => card.classList.remove("just-verified"), 1200);
-    refreshFindGroup(okGroup);
-    refreshFindGroup(group);
-  }, 320);
-}
-
-function refreshFindGroup(group) {
-  if (!group) return;
-  const n = group.querySelectorAll(".find-card").length;
-  const h3 = group.querySelector(".find-group-head h3");
-  if (h3) {
-    const title = h3.textContent.replace(/\(\d+\)\s*$/, "").trim();
-    h3.textContent = `${title} (${n})`;
-  }
-  if (group.dataset.tone !== "ok" && n === 0) group.classList.add("find-group-empty");
-  else group.classList.remove("find-group-empty");
 }
 
 /* ---------------- Evidence ---------------- */
@@ -2507,7 +2456,7 @@ function renderReport() {
 
   $("#rp-pass").textContent = c.summary.passed;
   $("#rp-fail").textContent = c.summary.failed;
-  $("#rp-review").textContent = c.summary.review;
+  $("#rp-review").textContent = (c.summary.review + (c.summary.not_assessable || 0));
 
   $("#rp-submit-note").textContent = entry && entry.submitted
     ? t("Already submitted to supervisor.")
@@ -2590,7 +2539,7 @@ async function downloadPdf() {
   y += 6;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.text(`Findings — ${c.summary.passed} compliant, ${c.summary.failed} violations, ${c.summary.review} needing review`, margin, y);
+  doc.text(`Findings — ${c.summary.passed} compliant, ${c.summary.failed} violations, ${(c.summary.review + (c.summary.not_assessable || 0))} needing review`, margin, y);
   y += 18;
 
   doc.setFontSize(10);
@@ -2598,14 +2547,15 @@ async function downloadPdf() {
     if (y > 760) { doc.addPage(); y = 56; }
     const ref = ruleRefOf(row.id);
     doc.setFont("helvetica", "bold");
-    doc.text(`[${row.status}]`, margin, y);
+    doc.text(row.status === "NOT_ASSESSABLE" ? "[RETAKE]" : "[" + row.status + "]", margin, y);
     doc.setFont("helvetica", "normal");
     doc.text(row.label + (ref ? ` (${ref})` : ""), margin + 62, y, { maxWidth: pageWidth - margin * 2 - 62 });
     y += 14;
     doc.setTextColor(107, 119, 135);
-    doc.text(row.reason, margin + 62, y, { maxWidth: pageWidth - margin * 2 - 62 });
+    const reasonLines = doc.splitTextToSize(row.reason, pageWidth - margin * 2 - 62);
+    doc.text(reasonLines, margin + 62, y);
     doc.setTextColor(20, 33, 47);
-    y += 18;
+    y += 12 * reasonLines.length + 6;
   });
 
   (c.conflicts || []).forEach((conf) => {
@@ -2617,13 +2567,13 @@ async function downloadPdf() {
     y += 18;
   });
 
-  const violationRows = c.checks.filter((r) => r.status === "FAIL" || r.status === "REVIEW");
+  const violationRows = c.checks.filter((r) => r.status === "FAIL" || r.status === "REVIEW" || r.status === "NOT_ASSESSABLE");
   if (violationRows.length || (c.conflicts || []).length) {
     y += 10;
     if (y > 700) { doc.addPage(); y = 56; }
     doc.setFont("helvetica", "bold");
     doc.setFontSize(12);
-    doc.text("Violations — Legal Basis (PCR 2011)", margin, y);
+    doc.text("Findings requiring review or recapture", margin, y);
     y += 16;
     doc.setFontSize(10);
     violationRows.forEach((row) => {

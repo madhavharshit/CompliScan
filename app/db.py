@@ -15,11 +15,6 @@ _data_version = {"v": 0}
 
 
 def bump_version():
-    import time as _t
-    now = int(_t.time())
-    if _data_version.get("ts") == now:
-        return
-    _data_version["ts"] = now
     _data_version["v"] += 1
 
 
@@ -37,7 +32,7 @@ def _client() -> MongoClient:
         _mongo_client = MongoClient(
             MONGODB_URI,
             serverSelectionTimeoutMS=10000,
-            tlsCAFile=certifi.where(),
+            **({"tlsCAFile": certifi.where()} if MONGODB_URI.startswith("mongodb+srv://") else {}),
             retryWrites=True,
         )
         _mongo_db = _mongo_client[MONGODB_DB_NAME]
@@ -640,7 +635,7 @@ def ensure_default_supervisor() -> bool:
 
 def verify_officer(officer_id: str, name: str) -> dict | None:
     row = _officers().find_one({"_id": officer_id})
-    if not row or row["name"].strip().lower() != (name or "").strip().lower():
+    if not row or row.get("status", "Active") != "Active" or row["name"].strip().lower() != (name or "").strip().lower():
         return None
     return {"id": row["_id"], "name": row["name"], "dept": row.get("dept", "Legal Metrology Department")}
 
@@ -680,6 +675,8 @@ def get_session(token: str) -> dict | None:
 def session_identity(user_id: str, role: str) -> dict | None:
     if role == "officer":
         row = _officers().find_one({"_id": user_id})
+        if row and row.get("status", "Active") != "Active":
+            return None
     else:
         row = _users().find_one({"_id": user_id, "role": "supervisor"})
     if not row:
@@ -711,23 +708,27 @@ def flag_scan(run_id: str, column: str) -> dict:
     return {"status": "ok", column: 1}
 
 
-def update_result_field(run_id: str, field_name: str, patch: dict) -> bool:
-    bump_version()
-    """Mirror an officer field verification into the Mongo-persisted result so the
-    supervisor dashboard (and redeploys without local files) sees corrections."""
-    if not field_name or "/" in field_name or field_name.startswith("$"):
-        return False
-    allowed = {k: v for k, v in (patch or {}).items()
-               if k in ("ai_value", "officer_value", "officer_verified", "officer_id", "verified_at", "value", "detected")}
-    if not allowed:
-        return False
-    sets = {f"result.compliance.fields.{field_name}.{k}": v for k, v in allowed.items()}
-    try:
+def save_assessment(row: dict, assessment: dict, event: dict) -> bool:
+    """Compare-and-set one document. Never modify raw image fields or close a case."""
+    summary = assessment["summary"]
+    changes = {
+        "result.compliance": assessment, "status": assessment["overall_status"],
+        "passed": summary["passed"], "failed": summary["failed"], "review": summary["review"] + summary["not_assessable"],
+        "not_assessable": summary["not_assessable"],
+    }
+    if event["field"] in ("manufacturer", "product_name"):
+        changes["brand" if event["field"] == "manufacturer" else "product"] = event["after"]
+    revision = row["result"].get("revision", 0)
+    updated = _scans().update_one(
+        {"_id": row["run_id"], "officer_id": row["officer_id"],
+         "result.revision": revision, "submitted": {"$ne": 1}},
+        {"$set": changes, "$inc": {"result.revision": 1},
+         "$push": {"result.corrections": {**event, "revision": revision + 1}}},
+    )
+    if updated.matched_count:
         bump_version()
-        res = _scans().update_one({"_id": run_id}, {"$set": sets})
-        return res.matched_count > 0
-    except Exception:
-        return False
+    return bool(updated.matched_count)
+
 
 def get_scan(run_id: str) -> dict | None:
     row = _scans().find_one({"_id": run_id})
@@ -742,7 +743,7 @@ def scan_exists(run_id: str) -> bool:
 
 # Heavy nested blobs excluded from list payloads (big Atlas-latency win).
 # Full results are lazy-loaded per case from the detail endpoints instead.
-_SLIM_RESULT = {"result.images": 0, "result.compliance.fields": 0,
+_SLIM_RESULT = {"result.corrections": 0, "result.images": 0, "result.compliance.fields": 0,
                 "result.compliance.checks.field": 0}
 # Officer list: nothing in the row views touches `result`, and openHistoryEntry
 # lazy-fetches detail when raw is null — so drop the blob entirely.

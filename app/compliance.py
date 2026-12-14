@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import json
+import re
+from copy import deepcopy
+
+from .declarations.validation import invalid_reason
 from pathlib import Path
 
 from .declarations.extractor import extract_fields
@@ -29,8 +33,7 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
         # Display fields can include optional semantic hints. Keep verdicts
         # deterministic and leave those fields untouched when adding coverage.
         extracted = extract_fields(image["boxes"])
-        display = image.get("fields") or {}
-        mrp_values.extend(display.get("_mrp_values", extracted["_mrp_values"]))
+        mrp_values.extend(extracted["_mrp_values"])
         for key, candidate in extracted.items():
             if key.startswith("_"):
                 continue
@@ -49,43 +52,91 @@ def evaluate(image_results: list[dict], rules: dict) -> dict:
     readability = readability_score([x["quality"] for x in image_results])
     fields["readability"] = {"value": readability, "detected": True, "confidence": round(readability/100.0, 3), "bbox": None}
 
+    prices = sorted({round(v, 2) for v in mrp_values})
+    conflicts = []
+    if len(prices) > 1:
+        conflicts.append({"type": "MRP_CONFLICT", "values": prices, "severity": "HIGH",
+                          "message": "Different MRP values detected. Review the original photographs."})
+    importer = any(re.search(r"\bimport(?:ed\s+by|er)\b", b.text, re.I)
+                   for image in image_results for b in image["boxes"])
+    return _screen(fields, image_results, rules, conflicts, importer)
+
+
+def _screen(fields, images, rules, conflicts, importer):
+    manufacturer = fields.get("manufacturer", {}).get("value") or ""
+    importer = importer or bool(re.search(r"\bimport(?:ed\s+by|er)\b", manufacturer, re.I))
+    weak_photo = any(
+        (image.get("quality", {}).get("readability") or {}).get(flag)
+        for image in images for flag in ("blurry", "tiny_text")
+    )
     checks = []
     for rule in rules["checks"]:
-        key = rule["id"]
-        if key == "readability":
-            status = "PASS" if readability >= 65 else "REVIEW" if readability >= 45 else "FAIL"
-            checks.append({"id": key, "label": rule["label"], "status": status, "reason": f"Composite image-quality/readability score: {readability}/100 (prototype threshold).", "field": fields[key]})
+        if rule.get("when") == "import_evidence" and not importer:
             continue
-        field = fields.get(key, {"detected": False, "confidence": 0, "value": None, "bbox": None})
-        if not field["detected"]:
-            status, reason = ("NOT_ASSESSABLE", "Required visual evidence has not been captured clearly enough; request a targeted close-up.") if field.get("coverage", 0) < .65 else ("REVIEW", "The declaration area appears captured, but text interpretation is uncertain.")
-        elif field["confidence"] < 0.55:
-            status, reason = "REVIEW", "Declaration was detected, but OCR confidence is low; officer verification recommended."
+        key = rule["id"]
+        field = fields.get(key) or {"detected": False, "value": None, "confidence": 0}
+        if key == "readability":
+            score = field.get("value") or 0
+            status = "NOT_ASSESSABLE" if weak_photo or score < 65 else "PASS"
+            reason = (f"Photo readability score {score}/100. " +
+                      ("Retake the small print in focus." if status != "PASS" else "Image quality sufficient for screening."))
+        elif not field.get("detected"):
+            status, reason = "NOT_ASSESSABLE", "Capture the declaration clearly before assessing it."
+        elif (problem := invalid_reason(key, field.get("value"))):
+            status, reason = "REVIEW", problem
+        elif field.get("officer_verified"):
+            status, reason = "PASS", "Officer confirmed the value and it passed the screening checks."
+        elif field.get("confidence", 0) < .55:
+            status, reason = "REVIEW", "Low confidence. Officer verification required."
         else:
-            status, reason = "PASS", "Declaration extracted with sufficient OCR confidence for this prototype."
+            status, reason = "PASS", "Declaration detected and passed the available screening checks."
         checks.append({"id": key, "label": rule["label"], "status": status, "reason": reason, "field": field})
 
-    unique_mrp = sorted({round(v, 2) for v in mrp_values})
-    conflicts = []
-    if len(unique_mrp) > 1:
-        conflicts.append({"type": "MRP_CONFLICT", "values": unique_mrp, "severity": "HIGH", "message": "Different MRP values were extracted across provided package images. Officer verification required."})
+    summary = {status.lower(): sum(c["status"] == status for c in checks)
+               for status in ("PASS", "FAIL", "REVIEW", "NOT_ASSESSABLE")}
+    summary["passed"] = summary.pop("pass")
+    summary["failed"] = summary.pop("fail") + len(conflicts)
+    summary["total_checks"] = len(checks) + len(conflicts)
+    overall = ("NON-COMPLIANT" if summary["failed"] else
+               "REVIEW" if summary["review"] or summary["not_assessable"] else "COMPLIANT")
+    recommendation = capture_recommendation(checks, images)
+    return {
+        "rule_set_id": rules["rule_set_id"], "import_evidence": importer,
+        "overall_status": overall, "summary": summary, "checks": checks,
+        "conflicts": conflicts, "fields": {k: v for k, v in fields.items() if not k.startswith("_")},
+        "capture_recommendation": recommendation, "inspection_ready": recommendation["inspection_ready"],
+    }
 
-    failed = sum(1 for c in checks if c["status"] == "FAIL") + len(conflicts)
-    review = sum(1 for c in checks if c["status"] == "REVIEW")
-    passed = sum(1 for c in checks if c["status"] == "PASS")
-    not_assessable = sum(1 for c in checks if c["status"] == "NOT_ASSESSABLE")
-    overall = "NON-COMPLIANT" if failed else "REVIEW" if review or not_assessable else "COMPLIANT"
-    # Photo-quality gate: never certify COMPLIANT on blurry/tiny-print evidence.
-    # Every check passed but the text itself is unreliable → human review.
-    if overall == "COMPLIANT":
-        weak = [r for r in image_results if (r.get("quality") or {}).get("readability", {}).get("blurry") or (r.get("quality") or {}).get("readability", {}).get("tiny_text")]
-        if weak and image_results:
-            readability_field = dict(fields.get("readability", {}))
-            readability_field["confidence"] = min(readability_field.get("confidence", 1), 0.5)
-            checks.append({"id": "photo-quality", "label": "Photo quality for small print", "status": "REVIEW",
-                           "reason": "All declarations read, but the photo evidence is blurry or the print is tiny; officer verification recommended.",
-                           "field": readability_field})
-            review += 1
-            overall = "REVIEW"
-    recommendation = capture_recommendation(fields, image_results)
-    return {"overall_status": overall, "summary": {"passed": passed, "failed": failed, "review": review, "not_assessable": not_assessable, "total_checks": len(checks)+len(conflicts)}, "checks": checks, "conflicts": conflicts, "fields": {k:v for k,v in fields.items() if not k.startswith("_")}, "capture_recommendation": recommendation, "inspection_ready": recommendation["inspection_ready"]}
+
+def correct_declaration(result, rules, key, value, user_id, timestamp):
+    """Return a new assessment and audit event without modifying original evidence."""
+    previous = result["compliance"]
+    if previous.get("rule_set_id") != rules["rule_set_id"]:
+        raise ValueError("This inspection uses a different screening version. Rescan before editing.")
+    editable = {c["id"] for c in previous["checks"] if c["id"] != "readability"}
+    if key not in editable or key not in previous["fields"]:
+        raise ValueError("Select an active declaration field.")
+    if not isinstance(value, str) or len(value) > 500:
+        raise ValueError("Provide a text value of up to 500 characters.")
+    value = value.strip()
+    if key == "mrp":
+        value = re.sub(r"^(?:₹|Rs\.?|INR)\s*", "", value, flags=re.I)
+    problem = invalid_reason(key, value)
+    if problem:
+        raise ValueError(problem)
+    if key == "mrp":
+        value = value.replace(",", "")
+    fields = deepcopy(previous["fields"])
+    field = fields[key]
+    old = field.get("value")
+    field.setdefault("ai_value", old)
+    field.update(value=value, normalized_value=float(value) if key == "mrp" else value,
+                 officer_value=value, officer_verified=True, officer_id=user_id,
+                 verified_at=timestamp, detected=True, coverage=1.0)
+    # A typed price cannot silently dispose of conflicting photographs.
+    current = _screen(fields, result.get("images", []), rules, previous["conflicts"],
+                      previous.get("import_evidence", False))
+    event = {"field": key, "before": old, "after": value, "by": user_id, "at": timestamp,
+             "previous_status": previous["overall_status"], "status": current["overall_status"],
+             "rule_set_id": current["rule_set_id"]}
+    return current, event

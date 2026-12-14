@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-PANEL_FIELDS = ["manufacturer", "address", "net_quantity", "mrp", "date", "consumer_care", "country_of_origin"]
-
 def apply_coverage(fields: dict, image_results: list[dict]) -> dict:
     # Seeing declarations establishes field coverage; otherwise quality/text density is only weak evidence.
     quality = max((item["quality"].get("quality_score", 0) for item in image_results), default=0) / 100
@@ -15,13 +13,16 @@ def apply_coverage(fields: dict, image_results: list[dict]) -> dict:
             field["coverage"] = round(quality*.32, 3)
     return fields
 
-def capture_recommendation(fields: dict, image_results: list[dict]) -> dict:
-    unresolved = [key for key in PANEL_FIELDS if fields.get(key, {}).get("coverage", 0) < .65]
+def capture_recommendation(checks: list[dict], image_results: list[dict]) -> dict:
+    unresolved = [c["id"] for c in checks if c["status"] == "NOT_ASSESSABLE"]
     if not unresolved:
         return {"capture_required": False, "inspection_ready": True, "reason": "Enough evidence has been captured for the current screening assessment.", "expected_fields": []}
-    candidate = max(image_results, key=lambda r: r["quality"].get("text_visibility_score", 0), default=None)
-    if candidate and candidate["quality"].get("width") and candidate["quality"].get("height"):
-        width, height = candidate["quality"]["width"], candidate["quality"]["height"]
-        bbox, target = [int(width*.08), int(height*.40), int(width*.92), int(height*.92)], candidate.get("image_id", "")
-    else: bbox, target = None, None
-    return {"capture_required": True, "inspection_ready": False, "target_image_id": target, "target_bbox": bbox, "reason": "The small-print declaration panel is not sufficiently evidenced yet.", "expected_fields": unresolved, "capture_instruction": "Move closer to the highlighted small-print information panel; keep the text flat, sharp and glare-free."}
+    target = min(image_results, key=lambda r: r.get("quality", {}).get("quality_score", 0), default={})
+    labels = [c["label"] for c in checks if c["id"] in unresolved]
+    return {
+        "capture_required": True, "inspection_ready": False,
+        "target_image_id": target.get("image_id"), "target_bbox": None,
+        "reason": "A clearer view is needed for " + ", ".join(labels) + ".",
+        "expected_fields": unresolved,
+        "capture_instruction": "Retake a sharp, glare-free close-up showing " + ", ".join(labels) + "."
+    }

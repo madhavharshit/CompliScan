@@ -1,6 +1,7 @@
 from __future__ import annotations
 import re
 from ..ocr import OCRBox
+from .validation import PRICE
 from .normalizer import normalize, normalize_for_match
 
 # Window-join guards: lines farther apart than this are never one declaration.
@@ -63,33 +64,18 @@ def _match_windows(entries: list[tuple[str, OCRBox]], pattern: str) -> tuple[str
             if width > 1 and _gap([entries[i + width - 2][1]], [box]) > MAX_WINDOW_GAP: break
             joined = " ".join(entries[i + k][0] for k in range(width))
             match = re.search(pattern, joined, re.I)
-            if not match: continue
+            if not match or match.start() >= len(entries[i][0]):
+                continue
             conf = sum(b.confidence for b in window_boxes) / len(window_boxes)
             score = conf - 0.03 * (width - 1) + min(len(joined), 30) * 0.001
             if best is None or score > best[0]:
-                best = (score, match.group(1).strip(), window_boxes[0])
-    return (best[1], best[2]) if best else (None, None)
-
-
-def _nearby_value(entries: list[tuple[str, OCRBox]], label_re: str, value_re: str) -> tuple[str | None, OCRBox | None]:
-    """Label on one line, value on a nearby line (handles split MRP/qty)."""
-    best: tuple[float, str, OCRBox] | None = None
-    for i, (text, box) in enumerate(entries):
-        if not re.search(label_re, text, re.I): continue
-        window = [box]
-        for width in range(1, 5):
-            if i + width >= len(entries): break
-            nxt = entries[i + width][1]
-            if nxt.confidence < MIN_WINDOW_CONFIDENCE: break
-            if _gap(window, [nxt]) > MAX_VALUE_GAP: break
-            window.append(nxt)
-            joined = " ".join(entries[i + k][0] for k in range(width + 1))
-            hit = re.search(value_re, joined, re.I)
-            if not hit: continue
-            conf = sum(b.confidence for b in window) / len(window)
-            score = conf - 0.02 * width + min(len(hit.group(1)), 30) * 0.002
-            if best is None or score > best[0]:
-                best = (score, hit.group(1).strip(), box)
+                source = window_boxes[0]
+                if width > 1:
+                    source = OCRBox(joined, conf, _union_box(window_boxes), image_id=source.image_id,
+                                    original_text=" ".join(b.original_text or b.text for b in window_boxes),
+                                    normalized_text=joined)
+                best = (score, match.group(1).strip(), source)
+            break  # Keep the shortest complete match for this starting line.
     return (best[1], best[2]) if best else (None, None)
 
 
@@ -106,7 +92,7 @@ def _manufacturer_block(entries: list[tuple[str, OCRBox]]) -> tuple[str | None, 
             nxt_text, nxt_box = entries[j]
             if nxt_box.confidence < MIN_WINDOW_CONFIDENCE: break
             if _gap([entries[j - 1][1]], [nxt_box]) > MAX_VALUE_GAP: break
-            if MFR_STOP.search(nxt_text) or len(" ".join(collected)) > 200: break
+            if re.match(r"(?:address|registered office)\b", nxt_text, re.I) or MFR_STOP.search(nxt_text) or len(" ".join(collected)) > 200: break
             collected.append(nxt_text)
         return " ".join(collected), box
     return None, None
@@ -121,6 +107,7 @@ def _product_name(entries: list[tuple[str, OCRBox]]) -> tuple[str | None, OCRBox
         low = text.lower()
         letters = re.findall(r"[A-Za-z]", text)
         if len(letters) < 3 or len(text.strip()) < 4: continue
+        if re.match(r"^(?:batch|lot|exp|best before|imported by|importer)\b", low): continue
         if box.confidence < 0.4 or any(x in low for x in labels): continue
         if len(text.strip()) > 60: continue  # descriptions/addresses, not names
         if re.match(r"^\d", text.strip()): continue  # house numbers, quantities
@@ -137,22 +124,52 @@ def _product_name(entries: list[tuple[str, OCRBox]]) -> tuple[str | None, OCRBox
     return (best[1], best[2]) if best else (None, None)
 
 
+def _prices(entries):
+    """Only join adjacent label/value fragments, keeping their full evidence."""
+    for start, (text, box) in enumerate(entries):
+        if not re.search(r"\b(?:MRP|maximum retail price)\b", text, re.I):
+            continue
+        parts = []
+        boxes = []
+        for line, item in entries[start:start + MAX_WINDOW_WIDTH]:
+            if boxes and (_gap(boxes, [item]) > MAX_WINDOW_GAP or item.image_id != box.image_id):
+                break
+            if parts and re.search(r"\b(?:MRP|maximum retail price)\b", line, re.I):
+                break
+            parts.append(line)
+            boxes.append(item)
+            joined = " ".join(parts)
+            matches = list(PRICE.finditer(joined))
+            if matches:
+                evidence = OCRBox(joined, min(b.confidence for b in boxes),
+                                  _union_box(boxes), image_id=box.image_id,
+                                  original_text=" ".join(b.original_text or b.text for b in boxes))
+                for match in matches:
+                    yield match[1].replace(",", ""), evidence
+                break
+
+
+def _row_entry(line):
+    if len(line) == 1:
+        return normalize_for_match(_line_text(line)), line[0]
+    text = _line_text(line)
+    return normalize_for_match(text), OCRBox(
+        text, _line_conf(line), _union_box(line), image_id=line[0].image_id,
+        original_text=" ".join(b.original_text or b.text for b in line), normalized_text=text)
+
+
 def extract_fields(boxes: list[OCRBox], semantic_resolver=None) -> dict:
     for box in boxes: box.normalized_text = normalize(box.text)
     lines = _lines(boxes)
-    entries = [(normalize_for_match(_line_text(line)), line[0]) for line in lines if line]
-
-    mrp, mrp_box = _match_windows(entries, r"(?:MRP|maximum retail price)\s*[:\-]?\s*₹?\s*(\d+(?:\.\d{1,2})?)")
-    if not mrp:
-        mrp, mrp_box = _nearby_value(entries, r"MRP|maximum retail price", r"(?:₹|Rs\.?|INR)?\s*(\d+(?:\.\d{1,2})?)")
-    qty, qty_box = _match_windows(entries, r"(?:net\s*(?:quantity|qty|wt|weight|contents?)|net)\s*[:\-]?\s*(\d+(?:\.\d+)?)\s*(kg|g|mg|l|ml|cl|pcs?|pieces?)\b")
-    if not qty:
-        qty, qty_box = _nearby_value(entries, r"net\s*(?:quantity|qty|wt|weight|contents?)?", r"(\d+(?:\.\d+)?)\s*(kg|g|mg|l|ml|cl|pcs?|pieces?)\b")
-    if qty and qty_box:
-        unit_match = re.search(r"(kg|g|mg|l|ml|cl|pcs?|pieces?)\b", qty_box.normalized_text, re.I)
-        if unit_match and unit_match.group(1).lower() not in qty.lower():
-            qty = f"{qty} {unit_match.group(1).lower()}"
-    date, date_box = _match_windows(entries, r"\b(?:mfd|mfg|manufacturing date|packed on|packing date|date of packing)\s*[:\-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{1,2}[/-]\d{2,4}|\d{2,4}[/-]\d{1,2})")
+    entries = [_row_entry(line) for line in lines if line]
+    prices = list(_prices(entries))
+    mrp, mrp_box = max(prices, key=lambda p: p[1].confidence, default=(None, None))
+    qty, qty_box = _match_windows(
+        entries, r"\bnet\s*(?:quantity|qty|wt|weight|contents?)?\s*[:\-]?\s*"
+                 r"(\d+(?:\.\d+)?\s*(?:kg|mg|g|ml|cl|l|pcs?|pieces?))\b")
+    if qty:
+        qty = re.sub(r"\s*([a-z]+)$", r" \1", qty.lower())
+    date, date_box = _match_windows(entries, r"\b(?:mfd|mfg|manufacturing date|packed on|packing date|date of packing)\s*[:\-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2})(?![\d/-])")
     manufacturer, manufacturer_box = _manufacturer_block(entries)
     if not manufacturer:
         manufacturer, manufacturer_box = _match_windows(entries, r"(?:manufactured\s*(?:by|and\s*packed\s*by)|packed\s*by|imported\s*by|mfd\s+by)\s*[:\-]?\s*(.+)")
@@ -171,6 +188,5 @@ def extract_fields(boxes: list[OCRBox], semantic_resolver=None) -> dict:
     consumer, consumer_box = _match_windows(entries, r"(?:customer\s*care|consumer\s*care|care\s*line|helpline|toll\s*free)\s*[:\-]?\s*(.+)")
     origin, origin_box = _match_windows(entries, r"(?:country\s+of\s+origin|made\s+in)\s*[:\-]?\s*(.+)")
     product, product_box = _product_name(entries)
-    merged = "\n".join(text for text, _ in entries)
-    mrp_values = [float(m) for m in re.findall(r"(?:MRP|maximum retail price)\s*[:\-]?\s*₹?\s*(\d+(?:\.\d{1,2})?)", merged, re.I)]
+    mrp_values = [float(value) for value, _ in prices]
     return {"product_name": _field(product, product_box, .70), "manufacturer": _field(manufacturer, manufacturer_box, .90), "address": _field(address, address_box, .78), "net_quantity": _field(qty, qty_box, .95), "mrp": _field(mrp, mrp_box, .97, float(mrp) if mrp else None), "date": _field(date, date_box, .92), "consumer_care": _field(consumer, consumer_box, .88), "country_of_origin": _field(origin, origin_box, .90), "_mrp_values": mrp_values}
