@@ -198,6 +198,11 @@ const I18N = {
     "Preview label text": "लेबल का पाठ पहले पढ़ें",
     "Compare OCR readings": "OCR रीडिंग की तुलना करें",
     "Reread label regions": "लेबल के हिस्से दोबारा पढ़ें",
+    "Find missing fields with YOLO (experimental)": "YOLO से छूटे हुए विवरण खोजें (प्रायोगिक)",
+    "Look for unread declarations on the scan server. OCR checks the suggested areas within the four-region limit. Review recovered values.": "स्कैन सर्वर पर छूटे हुए विवरण खोजें। OCR सुझाए गए हिस्सों को चार हिस्सों की सीमा के भीतर पढ़ता है। मिले हुए मान जाँचें।",
+    "YOLO region OCR": "YOLO के सुझाए हिस्से की OCR",
+    "YOLO unavailable": "YOLO उपलब्ध नहीं है",
+    "No YOLO region used": "YOLO का कोई सुझाव इस्तेमाल नहीं हुआ",
     "Correct photos for OCR": "OCR के लिए फ़ोटो सुधारें",
     "Check perspective, glare, contrast and text direction on a copy. Extra processing can take longer. The original stays unchanged.": "एक प्रति पर कोण, चमक, कंट्रास्ट और पाठ की दिशा जाँचें। इसमें अधिक समय लग सकता है। मूल फ़ोटो सुरक्षित रहती है।",
     "Photo corrections": "फ़ोटो में सुधार",
@@ -1843,6 +1848,7 @@ function startCaptureFlow(origin, addition = null, parentRun = null) {
   state.photos = [];
   if (!addition) $("#adaptive-ocr").checked = true;
   if (!addition) $("#region-ocr").checked = true;
+  if (!addition) $("#detector-ocr").checked = false;
   if (!addition) $("#preprocess-ocr").checked = true;
   $("#compare-food").checked = false;
   const prior = addition && state.currentRun.compliance;
@@ -2184,6 +2190,7 @@ async function runAnalysis(shots) {
     const formData = new FormData();
     if ($("#adaptive-ocr").checked) formData.append("adaptive_ocr", "true");
     if ($("#region-ocr").checked) formData.append("region_ocr", "true");
+    if ($("#detector-ocr").checked) formData.append("detector_ocr", "true");
     if ($("#preprocess-ocr").checked) formData.append("preprocess_ocr", "true");
     shots.forEach(shot => {
       formData.append("files", shot.file, shot.name);
@@ -2372,12 +2379,16 @@ function renderReadings(images, kind) {
       const applied = audit.steps.map(step => t(steps[step]) + (step === "orientation" ? " " + audit.rotation_degrees + "°" : ""));
       title += `<p>${esc(applied.join(" · "))}</p>`;
     }
+    if (regional && image.detector && !Object.values(audit).some(pair => pair.proposal)) {
+      title += `<p>${esc(t(image.detector.status === "unavailable" ? "YOLO unavailable" : "No YOLO region used"))}</p>`;
+    }
     const rows = Object.entries(regional ? audit : audit.fields).map(([key, pair]) => {
       if (pair.status === "disagree") differences++;
       if (pair.status === "unavailable") unavailable++;
       if (["preview_only", "region_only", "corrected_only"].includes(pair.status)) single++;
       const caution = ["disagree", "preview_only", "region_only", "corrected_only", "weak", "unavailable"].includes(pair.status);
-      const labels = regional || corrected ? {prior: "Earlier reading", candidate: corrected ? "Corrected copy" : "Region OCR"}
+      const cropLabel = pair.proposal ? "YOLO region OCR" : "Region OCR";
+      const labels = regional || corrected ? {prior: "Earlier reading", candidate: corrected ? "Corrected copy" : cropLabel}
         : {full: "Full photo", preview: "Preview copy"};
       const superseded = !corrected && image.preprocessing?.fields?.[key]?.selected;
       const chosen = regional || corrected ? (pair.selected ? "candidate" : "prior")
@@ -3038,7 +3049,7 @@ function renderEvidenceOverlay(img, fields, overlay) {
   };
   if (state.showOcrBoxes) (img.boxes || []).slice(0, 200).forEach((box) => addBox(box.bbox, "ocr", `${box.text || "OCR text"} (${Math.round((box.confidence || 0) * 100)}%)`));
   if (state.activeEvidenceField && fields[state.activeEvidenceField]?.bbox) {
-    if (region?.size) addBox(region.bbox, "region", t("Region OCR"));
+    if (region?.size) addBox(region.bbox, "region", t(region.proposal ? "YOLO region OCR" : "Region OCR"));
     addBox(fields[state.activeEvidenceField].bbox, "field", `${FIELD_LABELS[state.activeEvidenceField]} evidence`);
   }
 }

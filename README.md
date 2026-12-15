@@ -93,6 +93,14 @@ Open **Region OCR** on the summary to compare earlier values with the crop readi
 
 Select a declaration in **Evidence** to see its original-photo position. The dashed rectangle marks the crop and the solid rectangle marks the selected text. The `regions` record retains geometry, prior readings, candidates and selection decisions. Local snapshots also retain crop-local `region_boxes` by image ID and field. Corrections and recaptures preserve these records. No extra image files are saved.
 
+## Experimental YOLO detection
+
+Select **Find missing fields with YOLO (experimental)** on capture, or send `detector_ocr=true` on scan or recapture. It starts off. The scan server runs a [local YOLO11n model](models/README.md) on each new accepted photo. It suggests locations for a missing name, MRP, quantity, manufacturing or packing date, or manufacturer. Existing contextual anchors take priority when **Reread label regions** is enabled. The two options share the four-region limit.
+
+Open **Region OCR** to see which crops came from YOLO. Their readings follow the same review rules as other region readings. The `detector` audit retains the model digest, threshold, original-pixel boxes and scores. Each YOLO-assisted region links to its `proposal`. Detector scores never count toward OCR confidence. Missing or damaged weights leave other OCR passes available. No training packages or model downloads are needed at runtime.
+
+On [18 held-out photographs](benchmarks/india/detector.md), the detector localized nine product names and missed every small-print target at the runtime threshold. Exact OCR matches stayed at 4 of 18 values. Use a targeted retake for unreadable declarations.
+
 ## Photo corrections before OCR
 
 **Correct photos for OCR** starts enabled in the officer app. API clients opt in with multipart `preprocess_ocr=true` on scan or recapture. The app keeps the original full OCR path and sends a separate JPEG copy to the internal `POST /api/corrected` endpoint. Update both services together. This adds one request per accepted photo, limited to 1280 pixels on the longest edge and 1 MiB. It shares preview capacity and the eight-second socket timeout. A busy or older service leaves the existing readings intact.

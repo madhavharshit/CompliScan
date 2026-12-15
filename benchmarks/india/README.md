@@ -19,7 +19,9 @@ Six fields went unread and seven product names were wrong after revision. Both r
 
 The single-pass Tesseract 5.5.3 comparison with page segmentation mode 6 matched 0/32 visible targets in both runs. It uses word boxes and different preprocessing. This compares the two configured pipelines only. The [aggregate results](results.json) record engine versions, counts and the manifest digest.
 
-### Should we train a detector now?
+### Earlier crop probe
+
+The subsequent [Phase 5.6 detector experiment](detector.md) expands this pilot to 91 products and evaluates a trained five-class model. The original pilot measurements below remain unchanged.
 
 On the same 17 annotated targets, the full photographs yielded 12 matches. Supplying manually drawn crops with a 16-pixel white border to RapidOCR yielded 8 matches, 7 misses and 2 wrong readings. On photo 11-4, a 22 g declaration became 220 g in the crop. A crop can lose useful context. This experiment measured extraction with known boxes. It did not train or evaluate a detector.
 

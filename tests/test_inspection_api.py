@@ -187,6 +187,47 @@ class InspectionAPI(unittest.TestCase):
             restored = main._with_boxes(self.run, dict(result, images=stored))
         self.assertEqual(restored["images"][0]["regions"], first["images"][0]["regions"])
 
+    def test_detector_only_replays_crop_without_replacing_prior_evidence(self):
+        box = {"bbox": [100, 300, 500, 410], "score": .91}
+        proposal = {"status": "ok", "detections": {"date": box}}
+        with patch.object(main, "detect", return_value=proposal) as detect, \
+                patch("app.preview.recognize_preview", return_value=photo("MFD 05/2026")["boxes"]):
+            first = self.prepare_recapture(detector_ocr="true")
+            response = self.append(self.first, self.second, detector_ocr="true")
+        self.assertEqual(response.status_code, 200, response.text[:150])
+        self.assertEqual(detect.call_count, 2)
+        result = response.json()
+        self.assertEqual(result["images"][0], first["images"][0])
+        self.assertEqual(result["recaptures"][0]["previous_assessment"], first["compliance"])
+        for image in result["images"]:
+            self.assertEqual(image["detector"], proposal)
+            region = image["regions"]["date"]
+            self.assertEqual(region["proposal"], box)
+            self.assertEqual(region["status"], "region_only")
+            self.assertEqual(region["candidate"]["value"], "05/2026")
+            self.assertNotEqual(region["candidate"]["confidence"], box["score"])
+            self.assertEqual(image["region_boxes"]["date"][0]["image_id"], image["image_id"])
+            self.assertNotEqual(image["boxes"][0]["text"], "MFD 05/2026")
+        for name, content in self.original_files.items():
+            self.assertEqual((self.path / name).read_bytes(), content)
+        update = self.collection.update_one.call_args.args[1]
+        stored = self.row["result"]["images"] + update["$push"]["result.images"]["$each"]
+        restored = main._with_boxes(self.run, dict(result, images=stored))
+        self.assertEqual(restored["images"], result["images"])
+
+    def test_detector_disabled_by_default_and_outage_preserves_context(self):
+        with patch.object(main, "detect", return_value=dict(status="unavailable", detections={})) as detect:
+            first = self.prepare_recapture()
+            detect.assert_not_called()
+            self.assertNotIn("detector", first["images"][0])
+            with patch("app.preview.recognize_preview", return_value=photo("NET WT 70 g")["boxes"]):
+                response = self.append(self.second, detector_ocr="true", region_ocr="true")
+        self.assertEqual(response.status_code, 200, response.text[:150])
+        image = response.json()["images"][1]
+        self.assertEqual(image["detector"]["status"], "unavailable")
+        self.assertEqual(image["regions"]["net_quantity"]["status"], "agree")
+        self.assertEqual(image["fields"]["net_quantity"]["value"], "70 g")
+
     def test_region_outage_keeps_preview_and_full_readings(self):
         with patch("app.regions.recognize_reduced", side_effect=RuntimeError("private detail")), \
                 patch("app.preview.recognize_preview", return_value=photo("MRP 25")["boxes"]):

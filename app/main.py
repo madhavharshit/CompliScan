@@ -13,6 +13,7 @@ from .catalogue_comparison import compare_catalogue, compare_recapture
 from .open_food_facts import Catalogue
 from .adaptive import readings
 from .regions import apply_regions, capture_regions
+from .detector import detect
 from .preprocessing import apply_corrected, capture_corrected
 from .preview import preview_declarations, recognize_reduced
 from . import storage as cloud_store
@@ -171,7 +172,7 @@ def _validate_photos(files, views):
 
 
 def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", previous=(),
-                    adaptive_ocr=False, region_ocr=False, preprocess_ocr=False):
+                    adaptive_ocr=False, region_ocr=False, preprocess_ocr=False, detector_ocr=False):
     prefix = f"{batch}_" if batch else ""
     seen = {im.get("sha256") for im in previous}
     codes = {code for im in previous for code in im.get("barcodes", {}).get("ean13", [])}
@@ -216,13 +217,17 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
                 warnings.append(f"Photo {idx}: preview unavailable. Used full OCR.")
         resolver = GeminiSemanticResolver()
         view = views[idx - 1] if views else None
-        if "preview_boxes" in extra or "corrected_boxes" in extra or region_ocr:
+        if detector_ocr:
+            extra["detector"] = detect(image)
+            if extra["detector"]["status"] == "unavailable":
+                warnings.append(f"Photo {idx}: YOLO unavailable. Earlier readings retained.")
+        if "preview_boxes" in extra or "corrected_boxes" in extra or region_ocr or detector_ocr:
             photo = dict(boxes=boxes, quality=quality, image_id=image_id, view=view, **extra)
             fields, comparison = readings(photo)
             if comparison:
                 extra["adaptive_ocr"] = comparison
-            if region_ocr:
-                plans, raw = capture_regions(image, photo, fields)
+            if region_ocr or detector_ocr:
+                plans, raw = capture_regions(image, photo, fields, use_context=region_ocr)
                 fields, audit = apply_regions(fields, dict(regions=plans, region_boxes=raw))
                 extra.update(regions=audit, region_boxes=raw)
                 if any(region["status"] == "unavailable" for region in audit.values()):
@@ -287,6 +292,7 @@ def scan(
     compare_food: bool = Form(False),
     adaptive_ocr: bool = Form(False),
     region_ocr: bool = Form(False),
+    detector_ocr: bool = Form(False),
     preprocess_ocr: bool = Form(False),
     backend: str = Form("paddle"),
     city: str = Form("Unknown"),
@@ -304,7 +310,7 @@ def scan(
     upload_dir.mkdir(parents=True, exist_ok=True); out_dir.mkdir(parents=True, exist_ok=True)
     image_results, warnings = _process_photos(files, views, run_id, upload_dir, out_dir,
                                               adaptive_ocr=adaptive_ocr, region_ocr=region_ocr,
-                                              preprocess_ocr=preprocess_ocr)
+                                              preprocess_ocr=preprocess_ocr, detector_ocr=detector_ocr)
     if not image_results:
         return {"error": "No readable images were uploaded.", "warnings": warnings}
     rules = load_rules(RULES_PATH)
@@ -491,6 +497,7 @@ def recapture(run_id: str, revision: int = Form(...), target: str = Form(...),
               files: list[UploadFile] = File(...), views: list[str] | None = Form(None),
               adaptive_ocr: bool = Form(False),
               region_ocr: bool = Form(False),
+              detector_ocr: bool = Form(False),
               preprocess_ocr: bool = Form(False),
               sess: dict = Depends(require_roles("officer"))):
     row = _inspection(run_id, sess)
@@ -517,7 +524,8 @@ def recapture(run_id: str, revision: int = Form(...), target: str = Form(...),
         work = Path(staging)
         additions, warnings = _process_photos(files, views, run_id, work / "uploads", work,
                                               batch=batch, previous=images, adaptive_ocr=adaptive_ocr,
-                                              region_ocr=region_ocr, preprocess_ocr=preprocess_ocr)
+                                              region_ocr=region_ocr, preprocess_ocr=preprocess_ocr,
+                                              detector_ocr=detector_ocr)
         if not additions:
             raise HTTPException(422, warnings[0] if warnings else "No readable photos.")
         assessment = reassess(previous, images, additions, rules, target)

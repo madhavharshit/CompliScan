@@ -1,0 +1,92 @@
+{
+  "model_sha256": "91b7f0ee0c6c788c645d388094d76144b744c9f419251fe24c749c6ff4ecadb4",
+  "manifest_sha256": "c8afeabc84db379d9bc4919647ac8374080f953e0efec8e6c68bbee6b311af2c",
+  "threshold": 0.25,
+  "photos": 18,
+  "detector_median_ms": 20.22,
+  "detection_iou50": {
+    "mrp": {
+      "targets": 2,
+      "proposals": 0,
+      "matched": 0
+    },
+    "net_quantity": {
+      "targets": 2,
+      "proposals": 0,
+      "matched": 0
+    },
+    "date": {
+      "targets": 1,
+      "proposals": 0,
+      "matched": 0
+    },
+    "product_name": {
+      "targets": 12,
+      "proposals": 11,
+      "matched": 9
+    },
+    "manufacturer": {
+      "targets": 2,
+      "proposals": 3,
+      "matched": 0
+    }
+  },
+  "ocr": {
+    "full": {
+      "wrong": 11,
+      "exact": 4,
+      "missed": 3,
+      "correct_absence": 4
+    },
+    "context": {
+      "proposed_crops_read": 0,
+      "proposed_crops_selected": 0,
+      "wrong": 11,
+      "exact": 4,
+      "missed": 3,
+      "correct_absence": 4
+    },
+    "yolo": {
+      "proposed_crops_read": 2,
+      "proposed_crops_selected": 0,
+      "wrong": 11,
+      "exact": 4,
+      "missed": 3,
+      "correct_absence": 4
+    },
+    "context_and_yolo": {
+      "proposed_crops_read": 1,
+      "proposed_crops_selected": 0,
+      "wrong": 11,
+      "exact": 4,
+      "missed": 3,
+      "correct_absence": 4
+    }
+  },
+  "ultralytics": {
+    "map50": 0.17561130688342239,
+    "map50_95": 0.08824306524891129,
+    "per_class": {
+      "mrp": {
+        "map50": 0.021954369349978478,
+        "map50_95": 0.0074007470873314555
+      },
+      "net_quantity": {
+        "map50": 0.0026490066225165554,
+        "map50_95": 0.0003545899153687967
+      },
+      "date": {
+        "map50": 0,
+        "map50_95": 0
+      },
+      "product_name": {
+        "map50": 0.8307009272355805,
+        "map50_95": 0.43047356824060123
+      },
+      "manufacturer": {
+        "map50": 0.022752231209036397,
+        "map50_95": 0.0029864210012550555
+      }
+    }
+  }
+}

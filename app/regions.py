@@ -28,19 +28,26 @@ def _anchor(key, boxes):
     return best.bbox if best else None
 
 
-def plan_regions(photo, fields):
+def _plans(photo, fields, use_context):
     """Include adjacent rows and space for a value to the right of a bare label."""
     width, height = photo["quality"]["width"], photo["quality"]["height"]
     size = (width, height)
     view = photo.get("view")
     regions = {}
-    for key in CUES:
+    detections = photo.get("detector", {}).get("detections", {})
+    for key in (*CUES, "manufacturer"):
+        if len(regions) >= 4:
+            break
+        contextual = use_context and key in CUES
+        if not contextual and key not in detections:
+            continue
         field = fields[key]
-        box = field["bbox"] or _anchor(key, photo["boxes"])
-        if not box and photo.get("preview_boxes"):
+        box = (field["bbox"] or _anchor(key, photo["boxes"])) if contextual else None
+        if contextual and not box and photo.get("preview_boxes"):
             small = _anchor(key, photo["preview_boxes"])
             if small:
                 box = project(small, size, photo["preview_size"])
+        proposal = None
         if box:
             x, y, r, b = box
             if not (0 <= x < r <= width and 0 <= y < b <= height):
@@ -52,6 +59,14 @@ def plan_regions(photo, fields):
                 rect = [x-pad, y-2*h, r+pad, b+2*h]
             else:
                 rect = [x-2*h, y-h, r+max(8*h, width//5), b+2*h]
+        elif key in detections and not field["detected"]:
+            # A proposal can locate missing text, never supply a declaration.
+            proposal = detections[key]
+            x, y, r, b = proposal["bbox"]
+            dx, dy = max(16, (r-x)//4), max(16, (b-y)//2)
+            rect = [x-dx, y-dy, r+dx, b+dy]
+        elif not contextual:
+            continue
         elif key == "product_name" and view == "front":
             rect = [0, 0, width, height * 3 // 4]
         elif key != "product_name" and view in ("back", "bottom"):
@@ -61,15 +76,22 @@ def plan_regions(photo, fields):
             continue
         rect = [max(0, rect[0]), max(0, rect[1]), min(width, rect[2]), min(height, rect[3])]
         if rect != [0, 0, width, height]:
-            regions[key] = rect
+            regions[key] = {"bbox": rect}
+            if proposal:
+                regions[key]["proposal"] = proposal
     return regions
 
 
-def capture_regions(image, photo, fields):
+def plan_regions(photo, fields):
+    return {key: plan["bbox"] for key, plan in _plans(photo, fields, True).items()}
+
+
+def capture_regions(image, photo, fields, *, use_context=True):
     """Return crop geometry and raw, crop-local OCR. Never store derived photos."""
     plans, raw, cache = {}, {}, {}
     unavailable = False
-    for key, rect in plan_regions(photo, fields).items():
+    for key, plan in _plans(photo, fields, use_context).items():
+        rect = plan["bbox"]
         x, y, r, b = rect
         ref = tuple(rect)
         if ref not in cache and not unavailable:
@@ -86,10 +108,10 @@ def capture_regions(image, photo, fields):
                 cache[ref] = None
         result = cache.get(ref)
         if result is None:
-            plans[key] = {"bbox": rect, "status": "unavailable"}
+            plans[key] = dict(plan, status="unavailable")
             continue
         boxes, size = result
-        plans[key] = {"bbox": rect, "size": list(size)}
+        plans[key] = dict(plan, size=list(size))
         raw[key] = boxes
     return plans, raw
 
@@ -177,6 +199,8 @@ def apply_regions(fields, photo):
         current = fields[key]
         info = audit[key] = dict(bbox=plan["bbox"], prior=current if current["detected"] else None,
                                  selected=False)
+        if "proposal" in plan:
+            info["proposal"] = plan["proposal"]
         boxes = photo.get("region_boxes", {}).get(key)
         if boxes is None:
             info["status"] = "unavailable"
