@@ -2,15 +2,16 @@ from __future__ import annotations
 import json, hashlib, shutil, uuid, re
 from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from . import db
 from .barcodes import read_codes
-from .catalogue_comparison import compare_catalogue
+from .catalogue_comparison import compare_catalogue, compare_recapture
 from .open_food_facts import Catalogue
 from . import storage as cloud_store
-from .compliance import correct_declaration, evaluate, load_rules
+from .compliance import correct_declaration, evaluate, load_rules, reassess
 from .config import RULES_PATH, RUN_DIR, STATIC_DIR, UPLOAD_DIR, OFF_CACHE, OFF_MODE
 from .evidence import annotate
 from .declarations.extractor import extract_fields
@@ -148,6 +149,80 @@ def api_change_password(payload: dict, sess: dict = Depends(require_roles("super
         raise HTTPException(status_code=401, detail="Current password is incorrect")
     return {"status": "ok"}
 
+def _validate_photos(files, views):
+    if len(files) > 6:
+        raise HTTPException(422, "At most six photos per upload")
+    if views is not None and (len(views) != len(files) or any(
+        view not in {"front", "back", "left", "right", "top", "bottom", "unknown"}
+        for view in views
+    )):
+        raise HTTPException(422, "Supply one valid package view per photo")
+
+
+def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", previous=()):
+    prefix = f"{batch}_" if batch else ""
+    seen = {im.get("sha256") for im in previous}
+    codes = {code for im in previous for code in im.get("barcodes", {}).get("ean13", [])}
+    image_results, warnings = [], []
+    for idx, upload in enumerate(files, start=1):
+        try:
+            # Single decode point: EXIF orientation, HEIC and size validation
+            # happen here so every later stage sees normalized pixels.
+            contents = upload.file.read(MAX_UPLOAD_BYTES + 1)
+            digest = hashlib.sha256(contents).hexdigest()
+            if batch and digest in seen:
+                warnings.append("Duplicate photo skipped.")
+                continue
+            source_path, image = prepare_upload(contents, upload.filename or ".jpg", upload_dir, idx)
+        except ValueError as exc:
+            warnings.append(f"{upload.filename}: {exc}"); continue
+        quality = image_quality(image)
+        if quality["decision"] == "RETAKE_REQUIRED":
+            warnings.append(f"{upload.filename}: {quality['guidance']}")
+            continue
+        barcodes = read_codes(image)
+        codes.update(barcodes.get("ean13", []))
+        if batch and len(codes) > 1:
+            raise HTTPException(422, "Different EAN-13 detected. Use photos of the same package.")
+        try:
+            boxes = recognize_via_ocr_service(image, upload.filename or ".jpg", f"image_{prefix}{idx}")
+        except RuntimeError as exc:
+            warnings.append(f"{upload.filename}: {exc}"); continue
+        used_backend = OCR_PROVIDER_NAME
+        fields = extract_fields(boxes, GeminiSemanticResolver())
+        quality["readability"] = assess_readability(image, boxes)
+        seen.add(digest)
+        original_name = f"original_{prefix}{idx}{source_path.suffix}"
+        shutil.copy2(source_path, out_dir / original_name)
+        annotated_name = f"annotated_{prefix}{idx}.jpg"
+        annotate(source_path, boxes, out_dir/annotated_name, fields)
+        if not (out_dir / annotated_name).is_file():
+            raise HTTPException(500, "Could not save annotated photo.")
+        image_results.append({"filename": upload.filename, "image_id": f"image_{prefix}{idx}",
+                              "backend": used_backend, "quality": quality, "boxes": boxes,
+                              "fields": fields, "original_url": f"/files/{run_id}/{original_name}",
+                              "annotated_url": f"/files/{run_id}/{annotated_name}",
+                              "view": views[idx - 1] if views else None,
+                              "barcodes": barcodes, "sha256": digest})
+    # Validate the entire batch before sending any photos to shared storage.
+    if cloud_store.is_cloudinary_enabled():
+        for item in image_results:
+            for key in ("original_url", "annotated_url"):
+                name = Path(item[key]).name
+                item[key] = cloud_store.upload_image(out_dir / name, run_id, name) or item[key]
+    return image_results, warnings
+
+
+def _serialize_images(image_results):
+    serialized = []
+    for item in image_results:
+        serialized.append({
+            **item, "boxes": [b.to_dict() for b in item["boxes"]],
+            "fields": {k: v for k, v in item["fields"].items() if not k.startswith("_")},
+        })
+    return serialized
+
+
 @app.post("/api/scan")
 def scan(
     files: list[UploadFile] = File(...),
@@ -161,66 +236,19 @@ def scan(
     sess: dict = Depends(require_roles("officer", "supervisor")),
 ):
     # FastAPI dispatches a sync handler to its worker pool. OCR uses blocking HTTP.
-    if len(files) > 6:
-        raise HTTPException(422, "At most six photos per inspection")
-    if views is not None and (len(views) != len(files) or any(
-        view not in {"front", "back", "left", "right", "top", "bottom", "unknown"}
-        for view in views
-    )):
-        raise HTTPException(422, "Supply one valid package view per photo")
+    _validate_photos(files, views)
     if parent_run_id.strip():
         _inspection(parent_run_id.strip(), sess, allow_assignee=True)
     run_id = uuid.uuid4().hex[:12]
     upload_dir, out_dir = UPLOAD_DIR/run_id, RUN_DIR/run_id
     upload_dir.mkdir(parents=True, exist_ok=True); out_dir.mkdir(parents=True, exist_ok=True)
-    image_results, warnings = [], []
-    for idx, upload in enumerate(files, start=1):
-        try:
-            # Single decode point: EXIF orientation, HEIC and size validation
-            # happen here so every later stage sees normalized pixels.
-            source_path, image = prepare_upload(upload.file.read(MAX_UPLOAD_BYTES + 1), upload.filename or ".jpg", upload_dir, idx)
-        except ValueError as exc:
-            warnings.append(f"{upload.filename}: {exc}"); continue
-        # Keep an immutable source copy beside the rendered evidence. This lets
-        # the mobile viewer switch overlays on and off without altering evidence.
-        original_name = f"original_{idx}{source_path.suffix}"
-        shutil.copy2(source_path, out_dir / original_name)
-        quality = image_quality(image)
-        if quality["decision"] == "RETAKE_REQUIRED":
-            warnings.append(f"{upload.filename}: {quality['guidance']}")
-            continue
-        try:
-            boxes = recognize_via_ocr_service(image, upload.filename or ".jpg", f"image_{idx}")
-        except RuntimeError as exc:
-            warnings.append(f"{upload.filename}: {exc}"); continue
-        used_backend = OCR_PROVIDER_NAME
-        fields = extract_fields(boxes, GeminiSemanticResolver())
-        quality["readability"] = assess_readability(image, boxes)
-        annotated_name = f"annotated_{idx}.jpg"
-        annotate(source_path, boxes, out_dir/annotated_name, fields)
-        # Cloudinary (web deployment) — upload evidence so every device can see it.
-        # Local disk stays as fallback when CLOUDINARY_URL is not set.
-        if cloud_store.is_cloudinary_enabled():
-            orig_url = cloud_store.upload_image(out_dir / original_name, run_id, original_name) or f"/files/{run_id}/{original_name}"
-            ann_url = cloud_store.upload_image(out_dir / annotated_name, run_id, annotated_name) or f"/files/{run_id}/{annotated_name}"
-        else:
-            orig_url = f"/files/{run_id}/{original_name}"
-            ann_url = f"/files/{run_id}/{annotated_name}"
-        image_results.append({"filename": upload.filename, "image_id": f"image_{idx}",
-                              "backend": used_backend, "quality": quality, "boxes": boxes,
-                              "fields": fields, "original_url": orig_url, "annotated_url": ann_url,
-                              "view": views[idx - 1] if views else None,
-                              "barcodes": read_codes(image)})
+    image_results, warnings = _process_photos(files, views, run_id, upload_dir, out_dir)
     if not image_results:
         return {"error": "No readable images were uploaded.", "warnings": warnings}
     rules = load_rules(RULES_PATH)
     compliance = evaluate(image_results, rules)
     response = {"inspection_id":f"LM-DEMO-{run_id.upper()}", "backend_requested":backend, "rule_set_id":rules["rule_set_id"], "disclaimer":rules["disclaimer"], "legal_notice":rules.get("legal_notice"), "warnings":warnings, "images":[], "compliance":compliance}
-    for item in image_results:
-        response["images"].append({
-            **item, "boxes": [b.to_dict() for b in item["boxes"]],
-            "fields": {k: v for k, v in item["fields"].items() if not k.startswith("_")},
-        })
+    response["images"] = _serialize_images(image_results)
     if len({code for im in image_results for code in im["barcodes"].get("ean13", [])}) > 1:
         warnings.append("Different EAN-13 codes detected. Check that all photos show the same product.")
     (out_dir/"result.json").write_text(json.dumps(response, indent=2, ensure_ascii=False))
@@ -342,7 +370,7 @@ def local_evidence(run_id: str, filename: str, request: Request):
     row = _inspection(run_id, sess, allow_assignee=True)
     if filename == "result.json":
         return _no_cache(JSONResponse(_current_result(row)))
-    if not re.fullmatch(r"(?:original|annotated)_\d+\.(?:jpg|jpeg|png|webp|bmp)", filename):
+    if not re.fullmatch(r"(?:original|annotated)_(?:[0-9a-f]{32}_)?\d+\.(?:jpg|jpeg|png|webp|bmp)", filename):
         raise HTTPException(404, "Invalid evidence")
     url = f"/files/{run_id}/{filename}"
     images = _current_result(row).get("images", [])
@@ -371,20 +399,92 @@ def verify_field(run_id: str, payload: dict, sess: dict = Depends(require_roles(
             "field": assessment["fields"][key]}
 
 
+def _with_boxes(run_id, result):
+    """Restore optional OCR overlays by photo ID, never by upload position."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
+        return result
+    files = ["result.json"]
+    for event in result.get("recaptures", []):
+        batch = event["batch"]
+        if re.fullmatch(r"[0-9a-f]{32}", batch):
+            files.append(f"result_{batch}.json")
+    boxes = {}
+    for filename in files:
+        try:
+            raw = json.loads((RUN_DIR / run_id / filename).read_text())
+            if raw.get("inspection_id") == result.get("inspection_id"):
+                for image in raw.get("images", []):
+                    boxes[image["image_id"]] = image.get("boxes", [])
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    return {**result, "images": [{**im, "boxes": boxes.get(im.get("image_id"), [])}
+                                 for im in result.get("images", [])]}
+
+
 @app.get("/api/result/{run_id}")
 def get_result(run_id: str, sess: dict = Depends(require_roles("officer", "supervisor"))):
     row = _inspection(run_id, sess, allow_assignee=True)
-    result = dict(_current_result(row))
-    # Supply optional raw OCR boxes, never a stale on-disk verdict.
-    if re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
-        try:
-            raw = json.loads((RUN_DIR / run_id / "result.json").read_text())
-            if raw.get("inspection_id") == result.get("inspection_id"):
-                for image, source in zip(result.get("images", []), raw.get("images", [])):
-                    image["boxes"] = source.get("boxes", [])
-        except (OSError, ValueError):
-            pass
-    return _no_cache(JSONResponse(result))
+    return _no_cache(JSONResponse(_with_boxes(run_id, _current_result(row))))
+
+
+@app.post("/api/inspection/{run_id}/recapture")
+def recapture(run_id: str, revision: int = Form(...), target: str = Form(...),
+              files: list[UploadFile] = File(...), views: list[str] | None = Form(None),
+              sess: dict = Depends(require_roles("officer"))):
+    row = _inspection(run_id, sess)
+    result = _current_result(row)
+    rules = load_rules(RULES_PATH)
+    previous = result.get("compliance", {})
+    images = result.get("images", [])
+    if row.get("submitted") or result.get("revision") != revision:
+        raise HTTPException(409, "Inspection submitted or changed. Reopen it from History.")
+    if (not re.fullmatch(r"[A-Za-z0-9_-]+", run_id) or result.get("run_id") != run_id
+            or previous.get("rule_set_id") != rules["rule_set_id"] or not images):
+        raise HTTPException(409, "This inspection requires a fresh scan.")
+    if target != "package" and target not in {check["id"] for check in previous["checks"]}:
+        raise HTTPException(422, "Unknown recapture target.")
+    _validate_photos(files, views)
+    if len(images) + len(files) > 12:
+        raise HTTPException(422, "At most twelve photos including recaptures.")
+
+    # Distinct filenames even if two requests race for the same revision.
+    batch = uuid.uuid4().hex
+    folder = RUN_DIR / run_id
+    folder.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=folder) as staging:
+        work = Path(staging)
+        additions, warnings = _process_photos(files, views, run_id, work / "uploads", work,
+                                              batch=batch, previous=images)
+        if not additions:
+            raise HTTPException(422, warnings[0] if warnings else "No readable photos.")
+        assessment = reassess(previous, images, additions, rules, target)
+        serialized = _serialize_images(additions)
+        extra = [{k: v for k, v in im.items() if k != "boxes"} for im in serialized]
+        event = {
+            "batch": batch, "by": sess["user_id"], "at": db.now_iso(), "revision": revision + 1,
+            "target": target, "image_ids": [im["image_id"] for im in extra],
+            "previous_assessment": previous, "status": assessment["overall_status"],
+            "warnings": warnings,
+        }
+        if (result.get("catalogue") or {}).get("status") == "found":
+            event["comparisons"] = compare_recapture(result, additions)
+        raw = {"inspection_id": result["inspection_id"], "images": serialized}
+        (work / f"result_{batch}.json").write_text(json.dumps(raw, ensure_ascii=False))
+        paths = []
+        for path in work.iterdir():
+            if path.is_file():
+                paths.append(path.rename(folder / path.name))
+
+    if not db.save_recapture(row, assessment, extra, warnings, event):
+        # Only these unreferenced files belong to the losing request.
+        for path in paths:
+            path.unlink(missing_ok=True)
+        raise HTTPException(409, "Inspection changed. Reopen it from History.")
+    updated = {**result, "images": images + extra, "compliance": assessment, "revision": revision + 1,
+               "warnings": result.get("warnings", []) + warnings,
+               "recaptures": result.get("recaptures", []) + [event],
+               "follow_up": row.get("follow_up"), "parent_run_id": row.get("parent_run_id")}
+    return _no_cache(JSONResponse(_with_boxes(run_id, updated)))
 
 
 def _flag_scan(run_id: str, sess: dict, column: str) -> dict:

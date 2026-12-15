@@ -1,7 +1,8 @@
 """Replay synthetic OCR output. This suite does not estimate real image accuracy."""
 import unittest
+from copy import deepcopy
 
-from app.compliance import evaluate, load_rules
+from app.compliance import correct_declaration, evaluate, load_rules, reassess
 from app.config import RULES_PATH
 from app.ocr import OCRBox
 
@@ -28,6 +29,56 @@ def package(price="120", date="08/2026", contact="18001234567"):
 
 def check(result, key):
     return next(c for c in result["checks"] if c["id"] == key)
+
+
+class RecaptureTests(unittest.TestCase):
+    def test_new_readings_fill_gaps_without_joining_lines_across_photos(self):
+        old = [photo("MRP", "MFD 13/2026")]
+        previous = evaluate(old, RULES)
+        original = deepcopy(previous)
+        new = [photo("Rs 80", "MFD 11/2026", "NET WT 70G", face="bottom")]
+        result = reassess(previous, old, new, RULES, "date")
+        self.assertEqual(check(result, "date")["status"], "PASS")
+        self.assertEqual(result["fields"]["date"]["image_id"], "bottom")
+        self.assertFalse(result["fields"]["mrp"]["detected"])
+        self.assertEqual(check(result, "net_quantity")["status"], "PASS")
+        self.assertEqual(previous, original)
+
+    def test_verified_field_and_all_printed_prices_survive_multiple_batches(self):
+        old = [package()]
+        initial = evaluate(old, RULES)
+        verified, _ = correct_declaration({"compliance": initial, "images": old},
+                                          RULES, "mrp", "100", "owner", "today")
+        second = [photo("MRP Rs 80", face="sticker")]
+        revised = reassess(verified, old, second, RULES, "mrp")
+        final = reassess(revised, old + second, [photo("MRP Rs 75")], RULES, "mrp")
+        self.assertEqual(final["fields"]["mrp"], verified["fields"]["mrp"])
+        self.assertEqual(final["conflicts"][0]["values"], [75, 80, 120])
+        self.assertEqual(final["capture_recommendation"]["expected_fields"][0], "mrp")
+        self.assertFalse(final["inspection_ready"])
+
+    def test_quantity_units_conflicts_and_officer_resolution(self):
+        first = [photo("NET WT 1 kg"), photo("NET WT 1000 g", face="back")]
+        initial = evaluate(first, RULES)
+        self.assertEqual(check(initial, "net_quantity")["status"], "PASS")
+        next_view = [photo("NET WT 900 g", face="side")]
+        revised = reassess(initial, first, next_view, RULES, "net_quantity")
+        for result in [revised, evaluate(first + next_view, RULES)]:
+            self.assertEqual(check(result, "net_quantity")["status"], "REVIEW")
+            self.assertEqual(len(result["fields"]["net_quantity"]["alternatives"]), 2)
+            self.assertEqual(result["summary"]["failed"], 0)
+        verified, _ = correct_declaration({"compliance": revised, "images": first + next_view},
+                                          RULES, "net_quantity", "900 g", "owner", "today")
+        final = reassess(verified, first + next_view, [photo("NET WT 1 kg")], RULES, "package")
+        self.assertEqual(check(final, "net_quantity")["status"], "PASS")
+        self.assertEqual(final["fields"]["net_quantity"], verified["fields"]["net_quantity"])
+
+    def test_invalid_closeup_does_not_displace_good_date_and_import_is_retained(self):
+        old = [photo("MFD 09/2026", "Imported by: ABC Ltd")]
+        previous = evaluate(old, RULES)
+        updated = reassess(previous, old, [photo("MFD 13/2026", "Made in Japan")], RULES, "date")
+        self.assertEqual(previous["fields"]["date"], updated["fields"]["date"])
+        self.assertEqual(check(updated, "country_of_origin")["status"], "PASS")
 
 
 class ScreeningTests(unittest.TestCase):

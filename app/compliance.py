@@ -3,11 +3,10 @@ from __future__ import annotations
 import json
 import re
 from copy import deepcopy
-
-from .declarations.validation import invalid_reason
 from pathlib import Path
 
 from .declarations.extractor import extract_fields
+from .declarations.validation import invalid_reason, normalized_quantity
 from .evidence_coverage import apply_coverage, capture_recommendation
 
 
@@ -22,6 +21,21 @@ def readability_score(quality_by_image: list[dict]) -> float:
     return round(sum(vals) / len(vals), 1)
 
 
+def _check_quantities(field, readings):
+    if field.get("officer_verified"):
+        return
+    quantities = {}
+    for reading in readings:
+        if reading.get("confidence", 0) < .55:
+            continue
+        for value in reading.get("alternatives") or [reading.get("value")]:
+            normalized = normalized_quantity(value or "")
+            if normalized:
+                quantities.setdefault(normalized, value)
+    if len(quantities) > 1:
+        field["alternatives"] = list(quantities.values())
+
+
 def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]:
     """Join nearby text within one photo only, then compare complete fields."""
     if not image_results:
@@ -29,11 +43,13 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
 
     fields = {}
     mrp_values = []
+    quantities = []
     for image in image_results:
         # Display fields can include optional semantic hints. Keep verdicts
         # deterministic and leave those fields untouched when adding coverage.
         extracted = extract_fields(image["boxes"])
         mrp_values.extend(extracted["_mrp_values"])
+        quantities.append(extracted["net_quantity"])
         for key, candidate in extracted.items():
             if key.startswith("_"):
                 continue
@@ -43,6 +59,7 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
                 current["detected"], current["confidence"]
             ):
                 fields[key] = candidate
+    _check_quantities(fields["net_quantity"], quantities)
     return fields, mrp_values
 
 
@@ -52,14 +69,63 @@ def evaluate(image_results: list[dict], rules: dict) -> dict:
     readability = readability_score([x["quality"] for x in image_results])
     fields["readability"] = {"value": readability, "detected": True, "confidence": round(readability/100.0, 3), "bbox": None}
 
+    conflicts = _price_conflicts(mrp_values)
+    importer = any(re.search(r"\bimport(?:ed\s+by|er)\b", b.text, re.I)
+                   for image in image_results for b in image["boxes"])
+    return _screen(fields, image_results, rules, conflicts, importer)
+
+
+def _price_conflicts(mrp_values):
     prices = sorted({round(v, 2) for v in mrp_values})
     conflicts = []
     if len(prices) > 1:
         conflicts.append({"type": "MRP_CONFLICT", "values": prices, "severity": "HIGH",
                           "message": "Different MRP values detected. Review the original photographs."})
-    importer = any(re.search(r"\bimport(?:ed\s+by|er)\b", b.text, re.I)
-                   for image in image_results for b in image["boxes"])
-    return _screen(fields, image_results, rules, conflicts, importer)
+    return conflicts
+
+
+def _rank(key, field):
+    return (bool(field.get("detected")), not invalid_reason(key, field.get("value")),
+            field.get("confidence", 0))
+
+
+def reassess(previous, images, additions, rules, target):
+    """Merge only complete declarations. Old photos need no replay or external OCR."""
+    fresh = evaluate(additions, rules)
+    fields = deepcopy(previous["fields"])
+    prices = {p for report in (previous, fresh) for conflict in report["conflicts"]
+              if conflict["type"] == "MRP_CONFLICT" for p in conflict["values"]}
+    for report in [previous, fresh, *images]:
+        mrp = (report.get("fields") or {}).get("mrp") or {}
+        printed = mrp.get("ai_value", mrp.get("value"))
+        if printed is not None and not invalid_reason("mrp", printed):
+            prices.add(float(str(printed).replace(",", "")))
+
+    for key, candidate in fresh["fields"].items():
+        if key == "readability" or not candidate.get("detected"):
+            continue
+        current = fields[key]
+        if current.get("officer_verified"):
+            continue
+        # Keep unrelated reliable fields stable. A close-up can break a tie
+        # for the requested declaration, without replacing stronger evidence.
+        if (not current["detected"] or invalid_reason(key, current["value"])
+                or current["confidence"] < .55 or key == target):
+            new_rank, old_rank = _rank(key, candidate), _rank(key, current)
+            if new_rank > old_rank or (key == target and new_rank == old_rank):
+                fields[key] = candidate
+
+    combined = images + additions
+    # Conflicting quantities need a human check, never an automatic violation.
+    _check_quantities(fields["net_quantity"], [
+        previous["fields"]["net_quantity"], fresh["fields"]["net_quantity"],
+        *((im.get("fields") or {}).get("net_quantity") or {} for im in images),
+    ])
+
+    score = readability_score([im["quality"] for im in combined])
+    fields["readability"].update(value=score, confidence=round(score / 100, 3))
+    return _screen(apply_coverage(fields, combined), combined, rules, _price_conflicts(prices),
+                   previous.get("import_evidence", False) or fresh["import_evidence"])
 
 
 def _screen(fields, images, rules, conflicts, importer):
@@ -86,6 +152,8 @@ def _screen(fields, images, rules, conflicts, importer):
             status, reason = "REVIEW", problem
         elif field.get("officer_verified"):
             status, reason = "PASS", "Officer confirmed the value and it passed the screening checks."
+        elif field.get("alternatives"):
+            status, reason = "REVIEW", "Different quantities found. Check the printed total and unit."
         elif field.get("confidence", 0) < .55:
             status, reason = "REVIEW", "Low confidence. Officer verification required."
         else:
@@ -99,7 +167,7 @@ def _screen(fields, images, rules, conflicts, importer):
     summary["total_checks"] = len(checks) + len(conflicts)
     overall = ("NON-COMPLIANT" if summary["failed"] else
                "REVIEW" if summary["review"] or summary["not_assessable"] else "COMPLIANT")
-    recommendation = capture_recommendation(checks, images)
+    recommendation = capture_recommendation(checks, images, conflicts)
     return {
         "rule_set_id": rules["rule_set_id"], "import_evidence": importer,
         "overall_status": overall, "summary": summary, "checks": checks,

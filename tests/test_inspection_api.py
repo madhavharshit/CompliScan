@@ -79,6 +79,136 @@ class InspectionAPI(unittest.TestCase):
             target.start()
             self.addCleanup(target.stop)
 
+    def prepare_recapture(self):
+        samples = RULES_PATH.parents[1] / "sample_images"
+        self.first = ("front.png", (samples / "sample_compliant.png").read_bytes(), "image/png")
+        self.second = ("side.png", (samples / "sample_missing_fields.png").read_bytes(), "image/png")
+
+        def recognize(image, filename, image_id):
+            boxes = photo("MRP Rs 25" if filename == "front.png" else "NET WT 70 g")["boxes"]
+            for box in boxes:
+                box.image_id = image_id
+            return boxes
+
+        def mock(obj, name, **kwargs):
+            replacement = patch.object(obj, name, **kwargs)
+            self.addCleanup(replacement.stop)
+            return replacement.start()
+
+        self.ocr = mock(main, "recognize_via_ocr_service", side_effect=recognize)
+        self.codes = mock(main, "read_codes", return_value={"ean13": ["8906010502232"]})
+        self.lookup = mock(main.catalogue, "lookup", return_value={
+            "status": "found", "product": {"quantity": "70 g"}})
+        mock(main.cloud_store, "is_cloudinary_enabled", return_value=False)
+        mock(main, "GeminiSemanticResolver", return_value=Mock(enabled=False))
+        mock(db, "upsert_officer")
+        insert = mock(db, "insert_scan")
+        response = self.client.post("/api/scan", headers=self.headers, files={"files": self.first},
+                                    data={"compare_food": "true"})
+        self.assertEqual(response.status_code, 200, response.text[:150])
+        self.row = insert.call_args.args[0]
+        self.run = self.row["run_id"]
+        self.path = self.folder / self.run
+        self.original_files = {p.name: p.read_bytes() for p in self.path.iterdir()}
+        self.ocr.reset_mock()
+        return response.json()
+
+    def append(self, *photos, token="owner", **data):
+        return self.client.post(f"/api/inspection/{self.run}/recapture",
+                                headers={"Authorization": "Bearer " + token},
+                                files=[("files", f) for f in photos or [self.second]],
+                                data={"revision": 0, "target": "net_quantity", **data})
+
+    def test_recapture_appends_only_new_evidence_and_reuses_catalogue(self):
+        first = self.prepare_recapture()
+        response = self.append(self.first, self.second, views=["front", "back"])
+        self.assertEqual(response.status_code, 200, response.text[:150])
+        result = response.json()
+        self.ocr.assert_called_once()
+        self.lookup.assert_called_once()
+        self.assertEqual(result["catalogue"], first["catalogue"])
+        self.assertEqual(result["catalogue"]["comparisons"]["net_quantity"]["status"], "missing")
+        self.assertEqual(result["images"][0], first["images"][0])
+        new = result["images"][1]
+        self.assertEqual(new["view"], "back")
+        self.assertEqual(new["image_id"], result["compliance"]["fields"]["net_quantity"]["image_id"])
+        self.assertTrue(new["boxes"])
+        self.assertEqual(result["revision"], 1)
+        event = result["recaptures"][0]
+        self.assertEqual(event["previous_assessment"], first["compliance"])
+        self.assertEqual(event["comparisons"]["net_quantity"]["status"], "match")
+        self.assertEqual(event["image_ids"], [new["image_id"]])
+        self.assertEqual(event["by"], "owner")
+        self.assertIn("Duplicate", event["warnings"][0])
+        for name, content in self.original_files.items():
+            self.assertEqual((self.path / name).read_bytes(), content)
+        selector, update = self.collection.update_one.call_args.args
+        self.assertEqual(selector["result.revision"], 0)
+        self.assertEqual(selector["submitted"], {"$ne": 1})
+        self.assertEqual(update["$inc"]["result.revision"], 1)
+        self.assertEqual(update["$set"]["image_count"], 2)
+        self.assertTrue({"result.images", "result.catalogue", "follow_up", "result.corrections"}
+                        .isdisjoint(update["$set"]))
+        self.assertEqual(update["$push"]["result.recaptures"], event)
+        self.assertEqual(update["$push"]["result.images"]["$each"],
+                         [{k: v for k, v in new.items() if k != "boxes"}])
+
+    def test_recapture_without_local_original_keeps_correction_separate_from_new_ocr(self):
+        self.prepare_recapture()
+        stored = self.row["result"]
+        verified, edit = main.correct_declaration(stored, RULES, "net_quantity", "80 g", "owner", "now")
+        stored.update(compliance=verified, corrections=[edit], revision=1)
+        # Simulate an ephemeral server restart with the same MongoDB record.
+        with patch.object(main, "RUN_DIR", self.folder / "fresh"):
+            response = self.append(revision=1)
+        self.assertEqual(response.status_code, 200, response.text[:150])
+        result = response.json()
+        self.assertEqual(result["revision"], 2)
+        self.assertEqual(result["corrections"], [edit])
+        self.assertEqual(result["compliance"]["fields"]["net_quantity"], verified["fields"]["net_quantity"])
+        self.assertEqual(result["images"][0]["boxes"], [])
+        self.assertTrue(result["images"][1]["boxes"])
+        comparison = result["recaptures"][0]["comparisons"]["net_quantity"]
+        self.assertEqual(comparison["ocr"], "70 g")
+        self.assertEqual(comparison["status"], "match")
+        self.assertEqual(comparison["image_id"], result["images"][1]["image_id"])
+        self.lookup.assert_called_once()
+
+    def test_recapture_rejects_wrong_owner_stale_submitted_or_unknown_requests_before_ocr(self):
+        self.prepare_recapture()
+        for args, code in [({"token": "other"}, 403), ({"token": "sup"}, 403),
+                           ({"target": "invented"}, 422), ({"views": "diagonal"}, 422),
+                           ({"revision": 1}, 409)]:
+            with self.subTest(args=args):
+                self.assertEqual(self.append(**args).status_code, code)
+        self.row["submitted"] = 1
+        self.assertEqual(self.append().status_code, 409)
+        self.row["submitted"] = 0
+        self.row["result"]["images"] *= 12
+        self.assertEqual(self.append().status_code, 422)
+        self.row["result"]["compliance"]["rule_set_id"] = "old"
+        self.assertEqual(self.append().status_code, 409)
+        self.ocr.assert_not_called()
+        self.collection.update_one.assert_not_called()
+
+    def test_duplicate_unreadable_and_unrelated_photos_leave_no_changes(self):
+        self.prepare_recapture()
+        self.assertEqual(self.append(self.first).status_code, 422)
+        self.assertEqual(self.append(("bad.png", b"invalid", "image/png")).status_code, 422)
+        self.codes.return_value = {"ean13": ["4006381333931"]}
+        self.assertEqual(self.append().status_code, 422)
+        self.ocr.assert_not_called()
+        self.collection.update_one.assert_not_called()
+        self.assertEqual({p.name: p.read_bytes() for p in self.path.iterdir()}, self.original_files)
+
+    def test_recapture_losing_revision_race_discards_only_its_files(self):
+        self.prepare_recapture()
+        self.collection.update_one.return_value.matched_count = 0
+        response = self.append()
+        self.assertEqual(response.status_code, 409, response.text[:150])
+        self.ocr.assert_called_once()
+        self.assertEqual({p.name: p.read_bytes() for p in self.path.iterdir()}, self.original_files)
+
     def test_recompute_without_local_file(self):
         response = self.client.post(self.route, headers=self.headers, json=self.change)
         self.assertEqual(response.status_code, 200, response.text)

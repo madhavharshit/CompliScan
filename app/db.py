@@ -708,14 +708,18 @@ def flag_scan(run_id: str, column: str) -> dict:
     return {"status": "ok", column: 1}
 
 
-def save_assessment(row: dict, assessment: dict, event: dict) -> bool:
-    """Compare-and-set one document. Never modify raw image fields or close a case."""
+def _assessment_changes(assessment):
     summary = assessment["summary"]
-    changes = {
+    return {
         "result.compliance": assessment, "status": assessment["overall_status"],
         "passed": summary["passed"], "failed": summary["failed"], "review": summary["review"] + summary["not_assessable"],
         "not_assessable": summary["not_assessable"],
     }
+
+
+def save_assessment(row: dict, assessment: dict, event: dict) -> bool:
+    """Compare-and-set one document. Never modify raw image fields or close a case."""
+    changes = _assessment_changes(assessment)
     if event["field"] in ("manufacturer", "product_name"):
         changes["brand" if event["field"] == "manufacturer" else "product"] = event["after"]
     revision = row["result"].get("revision", 0)
@@ -725,6 +729,25 @@ def save_assessment(row: dict, assessment: dict, event: dict) -> bool:
         {"$set": changes, "$inc": {"result.revision": 1},
          "$push": {"result.corrections": {**event, "revision": revision + 1}}},
     )
+    if updated.matched_count:
+        bump_version()
+    return bool(updated.matched_count)
+
+
+def save_recapture(row, assessment, additions, warnings, event):
+    """Append to one open inspection, conditional on the officer's last seen revision."""
+    changes = _assessment_changes(assessment)
+    fields = assessment["fields"]
+    changes.update(product=fields["product_name"]["value"] or "Unnamed product",
+                   brand=fields["manufacturer"]["value"] or "Unknown brand",
+                   image_count=len(row["result"]["images"]) + len(additions))
+    selector = {"_id": row["run_id"], "officer_id": row["officer_id"],
+                "result.revision": row["result"]["revision"], "submitted": {"$ne": 1}}
+    updated = _scans().update_one(selector, {
+        "$set": changes, "$inc": {"result.revision": 1},
+        "$push": {"result.images": {"$each": additions}, "result.warnings": {"$each": warnings},
+                  "result.recaptures": event},
+    })
     if updated.matched_count:
         bump_version()
     return bool(updated.matched_count)
@@ -743,7 +766,7 @@ def scan_exists(run_id: str) -> bool:
 
 # Heavy nested blobs excluded from list payloads (big Atlas-latency win).
 # Full results are lazy-loaded per case from the detail endpoints instead.
-_SLIM_RESULT = {"result.corrections": 0, "result.images": 0, "result.catalogue": 0, "result.compliance.fields": 0,
+_SLIM_RESULT = {"result.corrections": 0, "result.recaptures": 0, "result.images": 0, "result.catalogue": 0, "result.compliance.fields": 0,
                 "result.compliance.checks.field": 0}
 # Officer list: nothing in the row views touches `result`, and openHistoryEntry
 # lazy-fetches detail when raw is null — so drop the blob entirely.

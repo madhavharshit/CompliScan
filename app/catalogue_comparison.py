@@ -1,30 +1,10 @@
-"""Advisory comparisons against the initial OCR readings, never officer edits."""
-from decimal import Decimal
+"""Advisory comparisons against photographed readings, never officer edits."""
 import unicodedata
 import re
 
 from .barcodes import valid_ean13
-from .declarations.validation import PLACEHOLDER, QUANTITY
+from .declarations.validation import PLACEHOLDER, normalized_quantity
 from .open_food_facts import Catalogue
-
-# Only convert within a physical dimension. Multipacks and bonus quantities
-# without one explicit total need a human interpretation.
-UNITS = {
-    "mg": ("mass", 1), "g": ("mass", 1000), "kg": ("mass", 1000000),
-    "ml": ("volume", 1), "cl": ("volume", 10), "l": ("volume", 1000),
-    **{unit: ("count", 1) for unit in ("pc", "pcs", "piece", "pieces")},
-}
-
-
-def _quantity(text):
-    match = QUANTITY.fullmatch(text.casefold())
-    if not match:
-        return None
-    dimension, factor = UNITS[match[2]]
-    value = Decimal(match[1]) * factor
-    if value <= 0 or (dimension == "count" and value != value.to_integral_value()):
-        return None
-    return dimension, value
 
 
 def _name(text):
@@ -46,7 +26,7 @@ def _compare(key, field, reference):
     if PLACEHOLDER.fullmatch(value) or PLACEHOLDER.fullmatch(reference):
         return "missing"
     if key == "net_quantity":
-        left, right = _quantity(value), _quantity(reference)
+        left, right = normalized_quantity(value), normalized_quantity(reference)
         if not left or not right or left[0] != right[0]:
             return "incomparable"
     else:
@@ -71,13 +51,30 @@ def compare_catalogue(images: list[dict], fields: dict, catalogue: Catalogue) ->
         **catalogue.lookup(code),
     }
     if result["status"] == "found":
-        comparisons = {}
-        for key, attribute in (("product_name", "product_name"), ("net_quantity", "quantity")):
-            field = fields.get(key) or {}
-            reference = result["product"].get(attribute)
-            comparisons[key] = {
-                "ocr": field.get("value"), "image_id": field.get("image_id"),
-                "catalogue": reference, "status": _compare(key, field, reference),
-            }
-        result["comparisons"] = comparisons
+        result["comparisons"] = compare_fields(fields, result["product"])
     return result
+
+
+def compare_fields(fields, product):
+    comparisons = {}
+    for key, attribute in (("product_name", "product_name"), ("net_quantity", "quantity")):
+        field = fields.get(key) or {}
+        reference = product.get(attribute)
+        comparisons[key] = {
+            "ocr": field.get("value"), "image_id": field.get("image_id"),
+            "catalogue": reference, "status": _compare(key, field, reference),
+        }
+    return comparisons
+
+
+def compare_recapture(result, additions):
+    """Compare new photographic readings locally, retaining prior readings for absent fields."""
+    snapshot = result["catalogue"]
+    previous = (result.get("recaptures") or [{}])[-1].get("comparisons", snapshot["comparisons"])
+    readings = {}
+    for key in previous:
+        candidates = [im["fields"][key] for im in additions if im["fields"][key]["detected"]]
+        if candidates:
+            readings[key] = max(candidates, key=lambda field: field["confidence"])
+    current = compare_fields(readings, snapshot["product"])
+    return {**previous, **{key: current[key] for key in readings}}

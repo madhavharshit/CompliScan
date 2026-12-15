@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from decimal import Decimal
 
 # Include both Indian and international thousands grouping. Limit the size
 # before conversion and never accept a prefix of a malformed number.
@@ -14,6 +15,26 @@ PRICE = re.compile(
     r"(?![\w.,]|\s*(?:/[\s\d]|-\s*\d|\d|%|(?:kg|g|mg|ml|l|cl|pcs?|pieces?)\b))", re.I)
 QUANTITY = re.compile(r"([0-9]{1,10}(?:\.[0-9]{1,6})?)\s*(kg|g|mg|l|ml|cl|pcs?|pieces?)", re.I)
 PLACEHOLDER = re.compile(r"(?:n\s*[/.-]?\s*a|none|null|nil|unknown|not (?:available|applicable)|[-.]+)", re.I)
+
+
+# Only convert within a physical dimension. Multipacks and bonus quantities
+# without one explicit total need a human interpretation.
+UNITS = {
+    "mg": ("mass", 1), "g": ("mass", 1000), "kg": ("mass", 1000000),
+    "ml": ("volume", 1), "cl": ("volume", 10), "l": ("volume", 1000),
+    **{unit: ("count", 1) for unit in ("pc", "pcs", "piece", "pieces")},
+}
+
+
+def normalized_quantity(text):
+    match = QUANTITY.fullmatch(text.casefold())
+    if not match:
+        return None
+    dimension, factor = UNITS[match[2]]
+    value = Decimal(match[1]) * factor
+    if value <= 0 or (dimension == "count" and value != value.to_integral_value()):
+        return None
+    return dimension, value
 
 
 def valid_date(text: str) -> bool:
