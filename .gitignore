@@ -1,5 +1,6 @@
 # Virtual environments
 .venv/
+.venv-detector/
 venv/
 env/
 ENV/
