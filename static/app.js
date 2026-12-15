@@ -159,6 +159,17 @@ const I18N = {
     "Package view": "पैकेज का भाग",
     "Unspecified": "चयन करें",
     "Take photo": "फ़ोटो लें",
+    "Choose the clearest of 3 frames per tap": "हर बार 3 फ़्रेम में से सबसे साफ़ चुनें",
+    "Hold still while we compare frames.": "फ़्रेम की तुलना के दौरान कैमरा स्थिर रखें।",
+    "Saving photo…": "फ़ोटो सहेजी जा रही है…",
+    "Selected from {n} frames": "{n} फ़्रेम में से चयनित",
+    "Clearest preview": "सबसे साफ़ पूर्वावलोकन",
+    "Best for this view": "इस भाग की सबसे साफ़ फ़ोटो",
+    "Image {n} looks clearest.": "फ़ोटो {n} सबसे साफ़ दिखती है।",
+    "Top previews are tied. Check the small print.": "सबसे साफ़ फ़ोटो के अंक बराबर हैं। छोटे अक्षर जाँचें।",
+    "No clear preview. Try another photo.": "कोई साफ़ पूर्वावलोकन नहीं मिला। दूसरी फ़ोटो लें।",
+    "Some photos could not be compared.": "कुछ फ़ोटो की तुलना नहीं हो सकी।",
+    "All selected photos will be sent for analysis.": "सभी चुनी गई फ़ोटो विश्लेषण के लिए भेजी जाएँगी।",
     "Starting camera…": "कैमरा शुरू हो रहा है…",
     "Use device camera": "डिवाइस का कैमरा खोलें",
     "Live preview unavailable. Use your device camera or upload a photo.": "लाइव दृश्य उपलब्ध नहीं है। डिवाइस का कैमरा खोलें या फ़ोटो अपलोड करें।",
@@ -954,7 +965,7 @@ function wireStaticEvents() {
   // Capture
   $("#capture-back").addEventListener("click", () => goBack());
   $("#btn-upload-photos").addEventListener("click", () => $("#bulk-input").click());
-  camera = CaptureGuide.bind($("#live-camera"), t, (file, view) => addPhotoFiles([file], view), () => {
+  camera = CaptureGuide.bind($("#live-camera"), t, (file, view, count) => addPhotoFiles([file], view, count), () => {
     $("#camera-fallback").hidden = false;
     $("#native-camera").focus();
   });
@@ -1693,9 +1704,10 @@ function startCaptureFlow(origin, addition = null, parentRun = null) {
   if (addition) $("#btn-upload-photos").focus({ preventScroll: true });
 }
 
-async function addPhotoFiles(fileList, view = "") {
+async function addPhotoFiles(fileList, view = "", frameCount = 0) {
   if (readingPhotos) return;
   const photos = state.photos;
+  const initialCount = photos.length;
   readingPhotos = true;
   updateCaptureState();
   try {
@@ -1718,7 +1730,7 @@ async function addPhotoFiles(fileList, view = "") {
       const quality = await CaptureGuide.checkPhoto(dataUrl);
       if (photos !== state.photos) return;
       const side = view || imageSide({filename: file.name}) || recapture?.side || "";
-      photos.push({ file, dataUrl, name: file.name, quality, view: side });
+      photos.push({ file, dataUrl, name: file.name, quality, view: side, frameCount });
     }
   } catch {
     toast(t("Could not read photo"));
@@ -1727,13 +1739,46 @@ async function addPhotoFiles(fileList, view = "") {
       readingPhotos = false;
       renderPhotoStrip();
       updateCaptureState();
+      if (photos.length > initialCount && document.activeElement === document.body) {
+        $$("#photo-strip select")[initialCount]?.focus();
+      }
     }
   }
+}
+
+function showFrameAdvice() {
+  const photos = state.photos;
+  const best = CaptureGuide.bestFrame(photos.map(shot => shot.quality));
+  const messages = [];
+  const viewPicks = CaptureGuide.bestPerView(photos);
+  let clearest = -1;
+  if (photos.length > 1) {
+    if (best.count >= 2) {
+      if (photos[best.index].quality.issue !== "ready") {
+        messages.push(t("No clear preview. Try another photo."));
+      } else if (best.tied) {
+        messages.push(t("Top previews are tied. Check the small print."));
+      } else {
+        messages.push(t("Image {n} looks clearest.").replace("{n}", best.index + 1));
+        clearest = best.index;
+      }
+    }
+    if (best.count < photos.length) messages.push(t("Some photos could not be compared."));
+    messages.push(t("All selected photos will be sent for analysis."));
+  }
+  $("#frame-advice").textContent = messages.join(" ");
+  $$("#photo-strip .capture-photo").forEach((tile, index) => {
+    const label = index === clearest ? t("Clearest preview")
+      : viewPicks.has(photos[index]) ? t("Best for this view") : "";
+    tile.querySelector(".frame-pick").textContent = label;
+    tile.classList.toggle("recommended", !!label);
+  });
 }
 
 function renderPhotoStrip() {
   const strip = $("#photo-strip");
   strip.innerHTML = "";
+  $("#frame-advice").textContent = "";
   if (!state.photos.length) {
     strip.innerHTML = `<div class="empty-note">${esc(t("No photos yet — upload or capture up to {n}.").replace("{n}", photoLimit()))}</div>`;
     return;
@@ -1741,21 +1786,29 @@ function renderPhotoStrip() {
   state.photos.forEach((shot, idx) => {
     const tile = document.createElement("div");
     tile.className = "capture-photo";
-    tile.innerHTML = `<img alt=""><div><select></select><p></p></div><button type="button">${ICONS.cross}</button>`;
+    tile.innerHTML = `<div class="frame-thumb"><img alt=""><span></span></div>
+      <div><strong class="frame-pick"></strong><select></select><p></p></div>
+      <button type="button">${ICONS.cross}</button>`;
     tile.querySelector("img").src = shot.dataUrl;
-    tile.querySelector("img").alt = t("Image") + " " + (idx + 1);
+    tile.querySelector(".frame-thumb span").textContent = t("Image") + " " + (idx + 1);
     const select = tile.querySelector("select");
     fillViews(select);
     select.value = shot.view;
     select.setAttribute("aria-label", t("Package view") + " " + (idx + 1));
+    tile.querySelector(".frame-pick").id = "frame-pick-" + idx;
+    tile.querySelector("p").id = "frame-note-" + idx;
+    select.setAttribute("aria-describedby", `frame-pick-${idx} frame-note-${idx}`);
     select.addEventListener("change", () => {
       shot.view = select.value;
+      showFrameAdvice();
       updateCaptureState();
     });
     const q = shot.quality;
-    tile.querySelector("p").textContent = q
+    const note = q
       ? q.score + "/100 · " + t(q.issue === "ready" ? "Check that the print is readable." : CaptureGuide.prompts[q.issue])
       : t("Preview unavailable");
+    tile.querySelector("p").textContent = shot.frameCount > 1
+      ? t("Selected from {n} frames").replace("{n}", shot.frameCount) + "\n" + note : note;
     tile.querySelector("button").setAttribute("aria-label", t("Remove photo") + " " + (idx + 1));
     tile.querySelector("button").addEventListener("click", () => {
       state.photos.splice(idx, 1);
@@ -1765,6 +1818,7 @@ function renderPhotoStrip() {
     });
     strip.appendChild(tile);
   });
+  showFrameAdvice();
 }
 
 function collectAllShots() {

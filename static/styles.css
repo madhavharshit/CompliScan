@@ -561,6 +561,14 @@ a { color: inherit; }
 }
 .camera-heading { margin-bottom: 12px; }
 .camera-reading { min-height: 64px; padding: 8px 0; }
+.camera-auto {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px;
+  font-size: 14px; cursor: pointer;
+}
+.camera-auto input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--blue-600); }
+@media (max-height: 700px) {
+  #live-camera video { height: max(120px, calc(90dvh - 270px)); }
+}
 #camera-score { font-variant-numeric: tabular-nums; color: #ffd69f; }
 #live-camera select, .capture-photo select {
   font: 600 16px var(--font); background: white; color: var(--ink);
@@ -586,7 +594,14 @@ a { color: inherit; }
   align-items: start; gap: 12px; padding: 12px 0; border-top: 1px solid #ccd6e2;
 }
 .capture-photo img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 8px; }
-.capture-photo p { margin: 6px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.45; }
+.capture-photo p { margin: 6px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.45; white-space: pre-line; }
+.frame-thumb { color: var(--ink-2); text-align: center; font: 600 12px/1.5 var(--font); }
+.frame-thumb img { display: block; margin-bottom: 5px; }
+#frame-advice:not(:empty) {
+  margin: 0 0 10px; color: var(--navy-900); font-size: 14px; line-height: 1.5;
+}
+.frame-pick:not(:empty) { display: block; margin-bottom: 6px; color: var(--blue-700); font-size: 14px; }
+.capture-photo.recommended img { outline: 2px solid var(--blue-700); outline-offset: 1px; }
 .capture-photo button {
   width: 40px; height: 40px; border: 1px solid var(--border); background: white;
   border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--ink);

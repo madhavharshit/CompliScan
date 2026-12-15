@@ -45,6 +45,12 @@ Supported browsers can indicate EAN-13 or QR presence in the viewfinder. The ser
 
 The optional multipart `views` field on `POST /api/scan` repeats once per file in upload order. Values are `front`, `back`, `left`, `right`, `top`, `bottom` or `unknown`. Older clients may omit it. Each accepted image includes `view` and `barcodes` (an `ean13` array and `qr_detected` flag, or `unavailable: true` on decoder failure).
 
+### Best frame before OCR
+
+By default, each tap in **Live capture** compares up to three frames on the device, roughly 140 ms apart. Hold the package steady for a moment. The app prefers frames without warnings, then compares preview scores. A tie keeps the earlier frame. Only the chosen frame becomes a full-resolution JPEG in the selection. The other samples stay in temporary camera buffers. Uncheck the option for a single shutter frame. Cancel discards the pending capture.
+
+When two or more photos can be scored, the app highlights a clear winner and compares repeated views separately. Check the print yourself if the scores tie, all frames have warnings or a preview is unavailable. Changing view labels or removing a photo updates the advice. A higher score does not guarantee better OCR. All selected photos, including other views and close-ups, are sent in selection order when you proceed. This also applies to targeted recapture.
+
 ## Targeted recapture
 
 On the summary of an open inspection, **Photograph next** lists unresolved declarations in priority order. Choose a field and select **Add close-up** for framing guidance. **Add more photos** adds a general view. Both keep the same inspection, location and follow-up. A separate **Start Re-visit** still creates a linked inspection.

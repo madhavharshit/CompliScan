@@ -111,6 +111,7 @@
         </label>
 
         <div class="section-title"><span data-i18n>Selected photos</span> <span class="section-sub" id="photo-count-sub"></span></div>
+        <p id="frame-advice" role="status" aria-atomic="true"></p>
         <div id="photo-strip"></div>
 
       </div>
@@ -562,6 +563,10 @@
     <span id="camera-prompt" role="status"></span>
     <span id="camera-score"></span>
   </div>
+  <label class="camera-auto">
+    <input id="camera-auto" type="checkbox" checked>
+    <span data-i18n>Choose the clearest of 3 frames per tap</span>
+  </label>
   <div class="capture-actions">
     <button class="btn btn-outline" id="camera-cancel" data-i18n>Cancel</button>
     <button class="btn btn-primary" id="camera-shutter" disabled data-i18n>Take photo</button>

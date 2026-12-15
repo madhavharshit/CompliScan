@@ -43,9 +43,41 @@ const CaptureGuide = (() => {
     return { issue, score };
   }
 
+  // A warning-free frame wins first. Equal scores keep shutter/upload order.
+  function bestFrame(qualities) {
+    let index = -1, count = 0, tied = false;
+    qualities.forEach((q, i) => {
+      if (!Number.isFinite(q?.score)) return;
+      count++;
+      const best = qualities[index];
+      const readiness = Number(q.issue === "ready") - Number(best?.issue === "ready");
+      const comparison = best ? readiness || q.score - best.score : 1;
+      if (comparison > 0) {
+        index = i;
+        tied = false;
+      } else if (comparison === 0) {
+        tied = true;
+      }
+    });
+    return { index, count, tied };
+  }
+
+  function bestPerView(photos) {
+    const picks = new Set();
+    const views = new Set(photos.map(photo => photo.view).filter(view => view && view !== "unknown"));
+    for (const view of views) {
+      const group = photos.filter(photo => photo.view === view);
+      const pick = bestFrame(group.map(photo => photo.quality));
+      if (pick.count >= 2 && !pick.tied && group[pick.index].quality.issue === "ready") {
+        picks.add(group[pick.index]);
+      }
+    }
+    return picks;
+  }
+
   function preview(source, frame = document.createElement("canvas")) {
-    const w = source.videoWidth || source.naturalWidth;
-    const h = source.videoHeight || source.naturalHeight;
+    const w = source.videoWidth ?? source.naturalWidth ?? source.width;
+    const h = source.videoHeight ?? source.naturalHeight ?? source.height;
     if (!w || !h) return null;
     const scale = 320 / Math.max(w, h);
     const width = Math.max(1, Math.round(w * scale)), height = Math.max(1, Math.round(h * scale));
@@ -53,10 +85,14 @@ const CaptureGuide = (() => {
       frame.width = width;
       frame.height = height;
     }
-    const ctx = frame.getContext("2d", {willReadFrequently: true});
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(source, 0, 0, frame.width, frame.height);
-    return measure(ctx.getImageData(0, 0, frame.width, frame.height).data, frame.width, frame.height);
+    try {
+      const ctx = frame.getContext("2d", {willReadFrequently: true});
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(source, 0, 0, frame.width, frame.height);
+      return measure(ctx.getImageData(0, 0, frame.width, frame.height).data, frame.width, frame.height);
+    } catch {
+      return null;
+    }
   }
 
   async function checkPhoto(url) {
@@ -87,6 +123,7 @@ const CaptureGuide = (() => {
   function bind(dialog, translate, onShot, fallback) {
     const video = dialog.querySelector("video");
     const shutter = dialog.querySelector("#camera-shutter");
+    const automatic = dialog.querySelector("#camera-auto");
     const message = dialog.querySelector("#camera-prompt");
     const score = dialog.querySelector("#camera-score");
     const side = dialog.querySelector("select");
@@ -100,6 +137,7 @@ const CaptureGuide = (() => {
       clearInterval(timer);
       stop(video.srcObject);
       video.srcObject = null;
+      frame.width = 0;
       if (dialog.open) dialog.close();
     }
 
@@ -110,6 +148,7 @@ const CaptureGuide = (() => {
     async function open(nextSide) {
       if (!navigator.mediaDevices?.getUserMedia || !dialog.showModal) return fallback();
       const id = ++generation;
+      side.disabled = automatic.disabled = false;
       side.value = nextSide;
       score.textContent = "";
       codeHint.textContent = "";
@@ -132,6 +171,7 @@ const CaptureGuide = (() => {
         await video.play();
         if (generation !== id) return;
         shutter.disabled = false;
+        hint(prompts.ready);
         let detector, detecting = false;
         liveDetector().then(value => { detector = value; });
         timer = setInterval(async () => {
@@ -144,7 +184,7 @@ const CaptureGuide = (() => {
           detecting = true;
           try {
             const codes = await detector.detect(video);
-            if (id !== generation) return;
+            if (id !== generation || shutter.disabled) return;
             const label = codes.some(code => code.format === "ean_13") ? "EAN-13"
               : codes.some(code => code.format === "qr_code") ? translate("QR code detected") : "";
             if (codeHint.textContent !== label) codeHint.textContent = label;
@@ -162,21 +202,29 @@ const CaptureGuide = (() => {
       }
     }
 
-    shutter.addEventListener("click", () => {
+    shutter.addEventListener("click", async () => {
+      if (shutter.disabled || !dialog.open) return;
       const id = generation;
-      const photo = document.createElement("canvas");
-      photo.width = video.videoWidth;
-      photo.height = video.videoHeight;
-      if (!photo.width || !photo.height) return;
-      shutter.disabled = true;
       const view = side.value;
-      photo.getContext("2d").drawImage(video, 0, 0);
-      photo.toBlob(blob => {
+      const burst = automatic.checked;
+      shutter.disabled = side.disabled = automatic.disabled = true;
+      clearInterval(timer);
+      score.textContent = codeHint.textContent = "";
+      hint(burst ? "Hold still while we compare frames." : "Saving photo…");
+      try {
+        const shot = await captureFrames(video, frame, burst, () => id === generation);
+        if (id !== generation) return;
+        if (!shot) throw new Error("Camera frame unavailable");
+        const blob = await new Promise(resolve => shot.canvas.toBlob(resolve, "image/jpeg", 0.94));
+        if (id !== generation) return;
+        if (!blob) throw new Error("Camera encoding failed");
+        close();
+        onShot(new File([blob], Date.now() + ".jpg", { type: "image/jpeg" }), view, shot.count);
+      } catch {
         if (id !== generation) return;
         close();
-        if (!blob) return fallback();
-        onShot(new File([blob], Date.now() + ".jpg", { type: "image/jpeg" }), view);
-      }, "image/jpeg", 0.94);
+        fallback();
+      }
     });
     dialog.querySelector("#camera-cancel").addEventListener("click", close);
     dialog.addEventListener("cancel", close);
@@ -185,7 +233,35 @@ const CaptureGuide = (() => {
     return { open, close };
   }
 
-  return { bind, checkPhoto, measure, prompts };
+  // Freeze before scoring so the encoded pixels belong to the winning frame.
+  // Reuse two full-size buffers regardless of the number of samples.
+  async function captureFrames(video, frame, automatic, active) {
+    let best = null, candidate = null;
+    const qualities = [];
+    for (let i = 0; i < (automatic ? 3 : 1); i++) {
+      if (i) await new Promise(resolve => setTimeout(resolve, 140));
+      if (!active()) return null;
+      if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) break;
+      try {
+        candidate ??= video.ownerDocument.createElement("canvas");
+        if (candidate.width !== video.videoWidth || candidate.height !== video.videoHeight) {
+          candidate.width = video.videoWidth;
+          candidate.height = video.videoHeight;
+        }
+        candidate.getContext("2d").drawImage(video, 0, 0);
+      } catch {
+        // A later frame may become unavailable. Keep a usable earlier photo.
+        break;
+      }
+      const quality = automatic ? preview(candidate, frame) : null;
+      qualities.push(quality);
+      if (!best || bestFrame(qualities).index === i) [best, candidate] = [candidate, best];
+      if (!quality) break;
+    }
+    return best && { canvas: best, count: bestFrame(qualities).count };
+  }
+
+  return { bind, bestFrame, bestPerView, captureFrames, checkPhoto, measure, prompts };
 })();
 
 if (typeof module !== "undefined") module.exports = CaptureGuide;

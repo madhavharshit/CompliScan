@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { measure } = require("../static/camera.js");
+const { measure, bestFrame, bestPerView, captureFrames } = require("../static/camera.js");
 
 function frame(light) {
   const rgba = new Uint8ClampedArray(128 * 128 * 4);
@@ -27,4 +27,105 @@ test("fine edges score higher than a smooth field with similar brightness", () =
 test("a single sharp edge does not imply a frame full of readable text", () => {
   assert.equal(frame(x => x < 64 ? 15 : 240).issue, "small");
   assert.equal(measure(new Uint8Array(4), 1, 1), null);
+});
+
+const ready = score => ({ issue: "ready", score });
+
+test("a clean frame beats warned frames even when glare creates sharper edges", () => {
+  const scores = [null, { issue: "glare", score: 78 }, ready(57), ready(63), { issue: "dark", score: 65 }];
+  assert.deepEqual(bestFrame(scores), { index: 3, count: 4, tied: false });
+  assert.equal(bestFrame([{ issue: "blur", score: 18 }, { issue: "small", score: 30 }]).index, 1);
+});
+
+test("ties are stable, a later winner breaks them and missing previews never win", () => {
+  assert.deepEqual(bestFrame([null, ready(NaN)]), { index: -1, count: 0, tied: false });
+  assert.deepEqual(bestFrame([ready(0), null]), { index: 0, count: 1, tied: false });
+  const tie = [ready(65), ready(65)];
+  assert.deepEqual(bestFrame(tie), { index: 0, count: 2, tied: true });
+  assert.deepEqual(bestFrame([...tie, ready(68)]), { index: 2, count: 3, tied: false });
+});
+
+test("repeated views are compared independently without changing evidence order or identity", () => {
+  const photos = Object.freeze([
+    { view: "front", quality: ready(63) }, { view: "back", quality: ready(61) },
+    { view: "front", quality: ready(74) }, { view: "back", quality: ready(52) },
+    { view: "", quality: ready(90) }, { view: "", quality: ready(89) },
+  ].map(Object.freeze));
+  const picks = bestPerView(photos);
+  assert.equal(picks.size, 2);
+  assert.ok(picks.has(photos[2]) && picks.has(photos[1]));
+  assert.equal(bestPerView(photos.slice(0, 2)).size, 0);
+  assert.equal(bestPerView([photos[0], { ...photos[2], view: "left" }]).size, 0);
+});
+
+test("a single usable frame, equal scores or warnings alone cannot earn a view badge", () => {
+  for (const pair of [[null, ready(80)], [ready(80), ready(80)],
+    [{ issue: "dark", score: 24 }, { issue: "blur", score: 28 }]]) {
+    assert.equal(bestPerView(pair.map(quality => ({ view: "back", quality }))).size, 0);
+  }
+});
+
+// A tiny canvas stand-in tracks the full-sized frame separately from its preview.
+// Scoring still goes through the production luminance and edge measurements.
+function cameraFixture(frames) {
+  const video = {
+    videoWidth: 1280, videoHeight: 720, readyState: 4, samples: 0, buffers: 0,
+    ownerDocument: {
+      createElement() {
+        video.buffers++;
+        return {
+          getContext() { return this; },
+          drawImage() {
+            if (video.samples >= frames.length) throw new Error("Stream interrupted");
+            this.pixels = frames[video.samples++];
+          },
+        };
+      },
+    },
+  };
+  const preview = {
+    getContext() { return this; },
+    drawImage(source) { this.pixels = source.pixels; },
+    getImageData() {
+      const data = new Uint8ClampedArray(this.width * this.height * 4);
+      for (let i = 0; i < data.length; i += 4) {
+        data[i] = data[i + 1] = data[i + 2] = this.pixels((i / 4) % this.width);
+      }
+      return { data };
+    },
+  };
+  return { video, preview };
+}
+
+test("a burst keeps the sharp middle frame at full resolution using two reusable buffers", async () => {
+  const sharp = x => x % 8 < 4 ? 30 : 210;
+  const { video, preview } = cameraFixture([() => 10, sharp, () => 255]);
+  const result = await captureFrames(video, preview, true, () => true);
+  assert.equal(result.count, 3);
+  assert.equal(result.canvas.pixels, sharp);
+  assert.equal(result.canvas.width, video.videoWidth);
+  assert.equal(result.canvas.height, video.videoHeight);
+  assert.equal(video.buffers, 2);
+});
+
+test("single-shot capture skips the burst and a failed preview retains the shutter frame", async () => {
+  for (const automatic of [false, true]) {
+    const first = () => 100;
+    const { video, preview } = cameraFixture([first]);
+    preview.getContext = () => null;
+    const result = await captureFrames(video, preview, automatic, () => true);
+    assert.equal(result.canvas.pixels, first);
+    assert.equal(result.count, 0);
+    assert.equal(video.samples, 1);
+  }
+});
+
+test("cancelling mid-burst prevents a late selection, while a stalled stream can use its first frame", async () => {
+  const { video, preview } = cameraFixture([() => 120]);
+  const pending = captureFrames(video, preview, true, () => video.samples === 0);
+  assert.equal(await pending, null);
+  assert.equal(video.samples, 1);
+  const stalled = cameraFixture([() => 120]);
+  const shot = await captureFrames(stalled.video, stalled.preview, true, () => true);
+  assert.equal(shot.count, 1);
 });
