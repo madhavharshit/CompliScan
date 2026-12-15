@@ -90,6 +90,12 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(regional["version"], adaptive["version"])
         self.assertEqual(sum(regional["overall"].values()), sum(len(r["expected"]) for r in rows))
         self.assertEqual(sum(regional["title_screening"]["selected"].values()), len(rows))
+        corrected = json.loads((manifest.parent / "corrected-results.json").read_text())
+        self.assertEqual(corrected["manifest_sha256"], regional["manifest_sha256"])
+        self.assertEqual(corrected["version"], regional["version"])
+        counts = corrected["corrections"]
+        self.assertEqual(counts["applied"] + counts["unchanged"], len(rows))
+        self.assertEqual(sum(corrected["title_screening"]["selected"].values()), len(rows))
         screening = adaptive["title_screening"]
         for key in ("selected", "comparison"):
             self.assertEqual(sum(screening[key].values()), len(rows))
@@ -169,6 +175,12 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertEqual(result["title_screening"]["REVIEW"], {"exact": 1})
                 self.assertEqual(result["region_counts"]["product_name"]["selected"], 1)
                 self.assertEqual(service.call_args.args[0].shape[:2], (450, 1200))
+                with patch("scripts.product_benchmark.capture_corrected") as correction:
+                    correction.return_value = {"preprocessing": {"status": "unchanged", "steps": []}}
+                    self.assertEqual(score([row], folder, "corrected")["corrections"], {"unchanged": 1})
+                    correction.return_value = {"preprocessing": {"status": "unavailable"}}
+                    with self.assertRaisesRegex(RuntimeError, "Incomplete corrected inference"):
+                        score([row], folder, "corrected")
                 service.side_effect = RuntimeError("busy")
                 with self.assertRaisesRegex(RuntimeError, "Incomplete region inference"):
                     score([row], folder, "regions")

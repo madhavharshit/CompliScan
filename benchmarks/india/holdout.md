@@ -2,6 +2,23 @@
 
 Both OCR paths matched the printed title on 14 of 50 front photos. A brand alone, a flavour or one line of a stacked name often replaced the title. For instance, both returned “Amul” for a “Pasteurised Butter” pack. The capture screen now asks the officer to compare a suggested name with the original before counting it. Confirmation affects capture guidance only.
 
+## Phase 5.5 corrected copies
+
+The [correction results](corrected-results.json) use the same 50 front photos and unchanged labels. Scoring replayed the cached full and preview passes, ran the region and correction passes on the local service, and evaluated the resulting declarations. The service used RapidOCR 1.4.4 and ONNX Runtime 1.32.0. The correction algorithm uses image geometry, luminance, detected lines and the text direction classifier. It has no access to expected values.
+
+| Title outcome | Phase 5.4 | Phase 5.5 |
+| --- | ---: | ---: |
+| Exact | 21 | 21 |
+| Wrong | 28 | 28 |
+| Missed | 1 | 1 |
+| Wrong and passed screening | 13 | 12 |
+| Correct and sent to review | 6 | 8 |
+| All sent to review | 21 | 24 |
+
+The same 21 titles matched. Three additional titles went to review, one wrong and two correct. Six selected titles came from corrected copies. Fine-print outcomes stayed unchanged. The service applied corrections on 45 photos and skipped recognition on five unchanged copies. Operations overlapped across photos, with contrast adjustment on 40, rotation on 27, glare reduction on eight and perspective correction on one. These counts describe decisions by the algorithm. The dataset lacks independent labels for rotation, glare or panel geometry.
+
+Run the local service with both caches available and use the function below with `holdout score --engine corrected --out data/phase5/corrected.json`. Fresh datasets can use `holdout infer --engine corrected` to generate the underlying caches. Unavailable region or correction calls stop scoring. Repeated runs reproduced the same field outcomes and screening counts. Timings include cached and live measurements and cannot establish inspection latency. A separate set of independently labelled tilted, reflective and low-contrast packaging photos is needed to estimate field performance.
+
 ## Phase 5.4 region OCR
 
 The [region results](region-results.json) use the same 50 images and labels. Phase 5.3 full and preview responses were replayed from cache. New crops were located automatically using those readings and the package view. The local service ran RapidOCR 1.4.4 with ONNX Runtime 1.32.0. No annotated boxes or expected values were supplied to the crop planner.

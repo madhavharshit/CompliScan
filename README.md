@@ -93,6 +93,16 @@ Open **Region OCR** on the summary to compare earlier values with the crop readi
 
 Select a declaration in **Evidence** to see its original-photo position. The dashed rectangle marks the crop and the solid rectangle marks the selected text. The `regions` record retains geometry, prior readings, candidates and selection decisions. Local snapshots also retain crop-local `region_boxes` by image ID and field. Corrections and recaptures preserve these records. No extra image files are saved.
 
+## Photo corrections before OCR
+
+**Correct photos for OCR** starts enabled in the officer app. API clients opt in with multipart `preprocess_ocr=true` on scan or recapture. The app keeps the original full OCR path and sends a separate JPEG copy to the internal `POST /api/corrected` endpoint. Update both services together. This adds one request per accepted photo, limited to 1280 pixels on the longest edge and 1 MiB. It shares preview capacity and the eight-second socket timeout. A busy or older service leaves the existing readings intact.
+
+Before recognizing the copy, the service looks for a large four-sided panel with perspective distortion, compresses isolated highlights relative to their surroundings and applies local contrast enhancement when detailed tiles have weak contrast. RapidOCR detects text lines to estimate skew and sideways rotation. A flip requires at least two high-confidence inverted lines and a majority of the sampled lines. An unchanged copy skips the extra recognition step. Mixed directions, curved packaging and clipped highlights can still require a retake.
+
+Open **Photo corrections** to see the operations and compare readings. The app extracts complete fields in the corrected layout, then maps all four box corners back to the original photograph. A high-confidence matching line can replace an oversized sideways evidence box. Corrected-only declarations and disagreements require officer review. The corrected copy cannot create a second price sticker, clear a prior dispute or change the original quality gate.
+
+The `preprocessing` audit stores the applied steps, rotation in degrees (positive counterclockwise), corrected size, inverse mapping to original pixels and field comparisons. Native `corrected_boxes` stay in the local snapshot. The corrected image exists only in memory. The original photo, barcode checks, full OCR boxes, past assessments and officer edits remain available as before.
+
 ## Targeted recapture
 
 On the summary of an open inspection, **Photograph next** lists unresolved declarations in priority order. Choose a field and select **Add close-up** for framing guidance. **Add more photos** adds a general view. Both keep the same inspection, location and follow-up. A separate **Start Re-visit** still creates a linked inspection.
@@ -115,7 +125,7 @@ Catalogue data © [Open Food Facts contributors](https://world.openfoodfacts.org
 
 The [India pilot](benchmarks/india/README.md) includes 27 photograph references, an offline annotation reviewer, RapidOCR replay, a Tesseract comparison and a two-class YOLO export. Use this development set to diagnose errors. It cannot measure accuracy on unseen packages.
 
-The [front-label evaluation](benchmarks/india/holdout.md) compares four approaches on 50 additional products. Full OCR matched 18 titles, preview matched 22 and adaptive selection matched 21 with or without region OCR. The region pass recovered one more quantity and one manufacturing or packing date. Thirteen wrong titles still passed screening. Check names visually. The labels await independent review. Brand and flavour accuracy remain unmeasured on these photos.
+The [front-label evaluation](benchmarks/india/holdout.md) compares five approaches on 50 additional products. Full OCR matched 18 titles, preview matched 22 and adaptive selection matched 21. The region pass recovered a quantity and a date. Photo corrections left exact matches unchanged and sent three additional titles to review. Twelve wrong titles still passed screening. Check names visually. The labels await independent review. Brand and flavour accuracy remain unmeasured on these photos.
 
 ## Verify a change
 

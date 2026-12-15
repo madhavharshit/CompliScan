@@ -25,6 +25,10 @@ from app.preview import hints_from_boxes, reduced_copy
 from app.adaptive import readings
 from app.finetuneocr import FINETUNEOCR_URL
 from app.regions import apply_regions, capture_regions
+from app.preprocessing import capture_corrected
+
+PAIRED = ("adaptive", "regions", "corrected")
+LIVE = ("regions", "corrected")
 
 FIELDS = ("mrp", "net_quantity", "date", "product_name", "brand", "flavour", "country_of_origin",
           "manufacturer", "address", "consumer_care")
@@ -129,11 +133,12 @@ def score(rows, folder, engine):
     failures, timings, versions = [], [], set()
     title_screening = defaultdict(Counter)
     region_counts = defaultdict(Counter)
-    if engine == "regions" and not re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):[0-9]+", FINETUNEOCR_URL):
-        raise ValueError("Region scoring requires a local OCR service")
+    corrections = Counter()
+    if engine in LIVE and not re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):[0-9]+", FINETUNEOCR_URL):
+        raise ValueError("Live scoring requires a local OCR service")
     for row in rows:
         path = checked_photo(row, folder)
-        if engine in ("rapid", "preview", "adaptive", "regions"):
+        if engine in ("rapid", "preview", *PAIRED):
             boxes, seconds = cached_pass(row, folder, engine == "preview", versions)
             timings.append(seconds)
         else:
@@ -149,11 +154,11 @@ def score(rows, folder, engine):
             quality = image_quality(image)
             quality["readability"] = assess_readability(image, boxes)
             photo = dict(boxes=boxes, quality=quality, image_id=row["id"])
-            if engine in ("adaptive", "regions"):
+            if engine in PAIRED:
                 reduced, seconds = cached_pass(row, folder, True, versions)
                 photo.update(preview_boxes=reduced, preview_size=reduced_copy(image).size)
                 timings[-1] += seconds
-            if engine == "regions":
+            if engine in LIVE:
                 # Use only the view and OCR geometry. Ground-truth boxes and
                 # transcriptions must never participate in crop selection.
                 photo["view"] = row["view"]
@@ -169,12 +174,20 @@ def score(rows, folder, engine):
                     region_counts[key][info["status"]] += 1
                     if info["selected"]:
                         region_counts[key]["selected"] += 1
+            if engine == "corrected":
+                start = perf_counter()
+                photo.update(capture_corrected(image, photo["image_id"]))
+                timings[-1] += round(perf_counter() - start, 3)
+                meta = photo["preprocessing"]
+                if meta["status"] == "unavailable":
+                    raise RuntimeError("Incomplete corrected inference for " + row["id"])
+                corrections.update([meta["status"], *meta["steps"]])
             result = evaluate([photo], rules)
             values = {key: field.get("normalized_value") for key, field in result["fields"].items()}
         for key, expected in row["expected"].items():
             observed = values.get(key)
             label = outcome(key, expected, observed)
-            if engine in ("adaptive", "regions") and key == "product_name":
+            if engine in PAIRED and key == "product_name":
                 title = result["fields"][key]
                 status = next(c["status"] for c in result["checks"] if c["id"] == key)
                 title_screening["selected"][title.get("ocr_source", "missing")] += 1
@@ -192,8 +205,9 @@ def score(rows, folder, engine):
                 photos=len(rows), products=len({r["product"] for r in rows}),
                 splits=sorted({r["split"] for r in rows}), overall=total, by_field=by_field,
                 by_view=by_view, failures=failures, seconds_per_image=timings,
-                **({"title_screening": title_screening} if engine in ("adaptive", "regions") else {}),
-                **({"region_counts": region_counts} if engine == "regions" else {}))
+                **({"title_screening": title_screening} if engine in PAIRED else {}),
+                **({"region_counts": region_counts} if engine in LIVE else {}),
+                **({"corrections": corrections} if engine == "corrected" else {}))
 
 
 def export_yolo(rows, folder, dest):
@@ -275,7 +289,7 @@ def main():
     parser.add_argument("--manifest", type=Path, default=ROOT / "benchmarks/india/pilot.json")
     parser.add_argument("--data", type=Path, default=ROOT / "data/phase3")
     parser.add_argument("--split", choices=SPLITS, default="dev")
-    parser.add_argument("--engine", choices=["rapid", "preview", "adaptive", "regions", "tesseract"], default="rapid")
+    parser.add_argument("--engine", choices=["rapid", "preview", *PAIRED, "tesseract"], default="rapid")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     rows = json.loads(args.manifest.read_text())
@@ -306,7 +320,7 @@ def main():
             if args.engine == "tesseract":
                 parser.error("Tesseract runs directly during scoring")
             infer(files, args.data, preview=args.engine == "preview")
-            if args.engine in ("adaptive", "regions"):
+            if args.engine in PAIRED:
                 infer(files, args.data, preview=True)
 
 

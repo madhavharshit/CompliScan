@@ -1,0 +1,102 @@
+{
+  "engine": "corrected",
+  "version": {
+    "onnxruntime": "1.32.0",
+    "rapidocr-onnxruntime": "1.4.4"
+  },
+  "rules": "PCR-SCREEN-2.0",
+  "photos": 50,
+  "products": 50,
+  "splits": [
+    "test"
+  ],
+  "overall": {
+    "exact": 25,
+    "wrong": 28,
+    "correct_absence": 3,
+    "missed": 6
+  },
+  "by_field": {
+    "product_name": {
+      "exact": 21,
+      "wrong": 28,
+      "missed": 1
+    },
+    "net_quantity": {
+      "exact": 2,
+      "missed": 3
+    },
+    "mrp": {
+      "correct_absence": 3,
+      "exact": 1
+    },
+    "country_of_origin": {
+      "missed": 2
+    },
+    "date": {
+      "exact": 1
+    }
+  },
+  "by_view": {
+    "front": {
+      "exact": 25,
+      "wrong": 28,
+      "correct_absence": 3,
+      "missed": 6
+    }
+  },
+  "title_screening": {
+    "selected": {
+      "full": 25,
+      "preview": 14,
+      "corrected": 6,
+      "region": 4,
+      "missing": 1
+    },
+    "comparison": {
+      "disagree": 24,
+      "agree": 25,
+      "missing": 1
+    },
+    "REVIEW": {
+      "exact": 8,
+      "wrong": 16
+    },
+    "PASS": {
+      "wrong": 12,
+      "exact": 13
+    },
+    "NOT_ASSESSABLE": {
+      "missed": 1
+    }
+  },
+  "region_counts": {
+    "net_quantity": {
+      "region_only": 1,
+      "selected": 1,
+      "agree": 1
+    },
+    "product_name": {
+      "disagree": 15,
+      "agree": 30,
+      "selected": 6,
+      "not_detected": 2
+    },
+    "mrp": {
+      "disagree": 1
+    },
+    "date": {
+      "region_only": 1,
+      "selected": 1
+    }
+  },
+  "corrections": {
+    "unchanged": 5,
+    "applied": 45,
+    "glare": 8,
+    "contrast": 40,
+    "orientation": 27,
+    "perspective": 1
+  },
+  "manifest_sha256": "5c6fa71730bd3c2568fa64c37e72fc18937fcd9ed7711ad0bc079ee787cd6590"
+}
