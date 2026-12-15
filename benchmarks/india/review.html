@@ -28,7 +28,7 @@ const photo=$("photo"), stage=$("stage"), field=$("field"), kind=$("kind"), val=
 let index=0, box=null, anchor=null, dirty=false;
 const failures=r=>bundle.score.failures.filter(f=>f.id===r.id);
 const total=bundle.score.overall;
-$("engine").textContent=({rapid:"RapidOCR",preview:"RapidOCR preview",adaptive:"Adaptive OCR",tesseract:"Tesseract"})[bundle.score.engine];
+$("engine").textContent=({rapid:"RapidOCR",preview:"RapidOCR preview",adaptive:"Adaptive OCR",regions:"Region OCR",tesseract:"Tesseract"})[bundle.score.engine];
 $("errors").disabled=!bundle.score.failures.length;
 const display=v=>v==null?"—":String(v);
 for(const [key,title] of Object.entries(names)) field.add(new Option(title,key));

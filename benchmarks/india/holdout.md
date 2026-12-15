@@ -2,6 +2,25 @@
 
 Both OCR paths matched the printed title on 14 of 50 front photos. A brand alone, a flavour or one line of a stacked name often replaced the title. For instance, both returned “Amul” for a “Pasteurised Butter” pack. The capture screen now asks the officer to compare a suggested name with the original before counting it. Confirmation affects capture guidance only.
 
+## Phase 5.4 region OCR
+
+The [region results](region-results.json) use the same 50 images and labels. Phase 5.3 full and preview responses were replayed from cache. New crops were located automatically using those readings and the package view. The local service ran RapidOCR 1.4.4 with ONNX Runtime 1.32.0. No annotated boxes or expected values were supplied to the crop planner.
+
+| Outcome | Adaptive | Adaptive with regions |
+| --- | ---: | ---: |
+| Exact title | 21/50 | 21/50 |
+| Wrong title passing screening | 16 | 13 |
+| Correct title sent for review | 4 | 6 |
+| All titles sent for review | 16 | 21 |
+| Exact net quantity | 1/5 | 2/5 |
+| Exact packing or manufacturing date | 0/1 | 1/1 |
+| Exact visible MRP | 1/1 | 1/1 |
+| MRP correctly left blank | 3/3 | 3/3 |
+
+The same 21 titles were exact. The extra pass sent three more wrong titles and two more correct titles to review. Region OCR recovered a quantity and a date for officer verification. There was one MRP disagreement and the scored MRP outcomes stayed unchanged. The sample has too few labelled fine-print declarations to estimate real-world accuracy. These are front views only. Independent review and new back-panel and date-stamp photos are still needed.
+
+For reproduction, run the local OCR service and use the shell function below with `holdout score --engine regions --out data/phase5/regions.json`. Set `FINETUNEOCR_URL` to the loopback service if using a different port. This command expects both caches. On a fresh dataset `holdout infer --engine regions` creates the full and preview caches. Scoring performs live crop inference and stops if a planned region is unavailable. The endpoint must run the matching model version. Cached and live timings together do not measure end-to-end latency.
+
 ## Phase 5.3 paired replay
 
 The [adaptive results](adaptive-results.json) use the same photo hashes, labels and cached responses as Phase 5.2. The selector compares complete declarations and prioritizes valid syntax and field confidence. For differing titles with both scores at least 0.55, the preview wins if its score is at most 0.03 below the full score. This preference was chosen before replay based on the earlier preview results. The evaluation set has been reused and the labels still await independent review.

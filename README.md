@@ -81,6 +81,18 @@ Open **OCR readings** in the summary to compare values, field confidence and the
 
 The per-photo `adaptive_ocr` record retains candidates and their native coordinates after corrections and recaptures. Selected evidence boxes use original photo coordinates. The raw `boxes` and `preview_boxes` arrays stay in local snapshots and are restored by photo ID when available. The saved comparison remains available if local snapshots expire.
 
+## Region-aware OCR
+
+**Reread label regions** starts enabled in the officer app and works independently of **Compare OCR readings**. Existing API clients can opt in with multipart `region_ocr=true` on scan or recapture. Full OCR remains required. Only newly accepted photos go through this step.
+
+The server locates product names, MRP, manufacturing or packing dates and net quantities using detected fields and nearby printed headings. A wider name crop keeps adjacent title lines in view. When headings are missing, a front view can supply an upper title panel and a back or bottom view can supply a shared lower declaration panel. Other views need text anchors. These are layout heuristics and can miss unusual packages.
+
+The server crops the normalized original in memory, enlarges small areas up to three times and uses the existing bounded preview service. Identical rectangles share a single request. Each photo can add up to four requests of up to 1280 pixels and 1 MiB each. A service failure stops further region requests for that photo. Earlier readings stay available.
+
+Open **Region OCR** on the summary to compare earlier values with the crop readings. A valid crop needs field confidence of at least 0.55. Higher confidence can replace a weaker reading. A reliable title can only change to an equally or more confident extension containing the prior words and a category. Weak or ambiguous readings remain visible. A crop-only value or a disagreement requires review. A crop cannot add a price sticker or cancel an earlier disagreement.
+
+Select a declaration in **Evidence** to see its original-photo position. The dashed rectangle marks the crop and the solid rectangle marks the selected text. The `regions` record retains geometry, prior readings, candidates and selection decisions. Local snapshots also retain crop-local `region_boxes` by image ID and field. Corrections and recaptures preserve these records. No extra image files are saved.
+
 ## Targeted recapture
 
 On the summary of an open inspection, **Photograph next** lists unresolved declarations in priority order. Choose a field and select **Add close-up** for framing guidance. **Add more photos** adds a general view. Both keep the same inspection, location and follow-up. A separate **Start Re-visit** still creates a linked inspection.
@@ -103,7 +115,7 @@ Catalogue data © [Open Food Facts contributors](https://world.openfoodfacts.org
 
 The [India pilot](benchmarks/india/README.md) includes 27 photograph references, an offline annotation reviewer, RapidOCR replay, a Tesseract comparison and a two-class YOLO export. Use this development set to diagnose errors. It cannot measure accuracy on unseen packages.
 
-The [front-label evaluation](benchmarks/india/holdout.md) compares three approaches on 50 additional products. Full OCR matched 18 titles, preview matched 22 and adaptive selection matched 21. Both readings agreed on 16 wrong titles. Preview titles require a visual check before they count toward capture readiness. The labels await independent review. Brand and flavour accuracy remain unmeasured on these photos.
+The [front-label evaluation](benchmarks/india/holdout.md) compares four approaches on 50 additional products. Full OCR matched 18 titles, preview matched 22 and adaptive selection matched 21 with or without region OCR. The region pass recovered one more quantity and one manufacturing or packing date. Thirteen wrong titles still passed screening. Check names visually. The labels await independent review. Brand and flavour accuracy remain unmeasured on these photos.
 
 ## Verify a change
 

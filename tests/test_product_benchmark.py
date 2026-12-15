@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -84,6 +85,11 @@ class BenchmarkTests(unittest.TestCase):
             self.assertEqual(sum(run["overall"].values()), sum(len(r["expected"]) for r in rows))
         adaptive = json.loads((manifest.parent / "adaptive-results.json").read_text())
         self.assertEqual(adaptive["manifest_sha256"], results["manifest_sha256"])
+        regional = json.loads((manifest.parent / "region-results.json").read_text())
+        self.assertEqual(regional["manifest_sha256"], adaptive["manifest_sha256"])
+        self.assertEqual(regional["version"], adaptive["version"])
+        self.assertEqual(sum(regional["overall"].values()), sum(len(r["expected"]) for r in rows))
+        self.assertEqual(sum(regional["title_screening"]["selected"].values()), len(rows))
         screening = adaptive["title_screening"]
         for key in ("selected", "comparison"):
             self.assertEqual(sum(screening[key].values()), len(rows))
@@ -140,6 +146,27 @@ class BenchmarkTests(unittest.TestCase):
             result = score([row], folder, "adaptive")
             self.assertEqual(result["title_screening"]["REVIEW"], {"exact": 1})
             self.assertEqual(result["title_screening"]["selected"], {"preview": 1})
+
+    def test_regions_use_ocr_and_view_only_and_do_not_score_failed_inference(self):
+        row = dict(self.rows[0], expected={"product_name": "Green Tea"}, view="front",
+                   regions={"product_name": [0, 0, .1, .1]})
+        with TemporaryDirectory() as tmp, patch("scripts.product_benchmark.FINETUNEOCR_URL",
+                                                "http://127.0.0.1:8001"):
+            folder = Path(tmp)
+            (folder / "images").mkdir()
+            path = folder / "images" / row["image"]
+            Image.new("RGB", (400, 200)).save(path)
+            row["sha256"] = sha256(path.read_bytes()).hexdigest()
+            with patch("scripts.product_benchmark.cached_pass", return_value=([], 0)), \
+                    patch("app.regions.recognize_reduced") as service:
+                service.return_value = ([box("Green Tea", 10, 5, 300)], (400, 150))
+                result = score([row], folder, "regions")
+                self.assertEqual(result["title_screening"]["REVIEW"], {"exact": 1})
+                self.assertEqual(result["region_counts"]["product_name"]["selected"], 1)
+                self.assertEqual(service.call_args.args[0].shape[:2], (450, 1200))
+                service.side_effect = RuntimeError("busy")
+                with self.assertRaisesRegex(RuntimeError, "Incomplete region inference"):
+                    score([row], folder, "regions")
 
     def test_manifest_and_cross_split_guards(self):
         validate(self.rows)
