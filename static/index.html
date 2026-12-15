@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CompliScan — Legal Metrology Inspection</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png">
 <link rel="apple-touch-icon" href="/static/img/logo-180.png">
@@ -76,7 +76,7 @@
     <!-- ============ CAPTURE ============ -->
     <section class="screen" id="screen-capture">
       <div class="screen-header">
-        <button class="icon-btn" id="capture-back" aria-label="Back">
+        <button class="icon-btn" id="capture-back" aria-label="Back" data-i18n-aria="Back">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m15 5-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <h1 data-i18n>Capture product</h1>
@@ -96,9 +96,14 @@
         </div>
         <input type="file" id="bulk-input" accept="image/*" multiple hidden>
         <input type="file" id="camera-input" accept="image/*" capture="environment" hidden>
+        <div id="camera-fallback" hidden>
+          <p role="status" data-i18n>Live preview unavailable. Use your device camera or upload a photo.</p>
+          <button class="btn btn-outline" id="native-camera" data-i18n>Use device camera</button>
+        </div>
+        <p id="view-guide" role="status"></p>
 
         <div class="section-title"><span data-i18n>Selected photos</span> <span class="section-sub" id="photo-count-sub"></span></div>
-        <div class="side-strip" id="photo-strip"></div>
+        <div id="photo-strip"></div>
 
       </div>
       <div class="capture-footer">
@@ -184,6 +189,7 @@
               <div class="product-name" id="sum-product-name">Product</div>
             </div>
             <div id="sum-prod-rows"></div>
+            <div id="sum-codes" hidden></div>
             <button class="view-more" id="sum-view-more">View more
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
@@ -522,6 +528,25 @@
   <div class="toast" id="toast"><span class="t-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg></span><span id="toast-text">Saved</span><span class="t-bar"><i></i></span></div>
 
 </div>
+<dialog id="live-camera" aria-labelledby="camera-title">
+  <div class="camera-heading">
+    <label for="camera-side" id="camera-title" data-i18n>Package view</label>
+    <select id="camera-side"></select>
+  </div>
+  <div class="camera-frame">
+    <video muted playsinline autoplay></video>
+    <span id="camera-code" role="status"></span>
+  </div>
+  <div class="camera-reading">
+    <span id="camera-prompt" role="status"></span>
+    <span id="camera-score"></span>
+  </div>
+  <div class="capture-actions">
+    <button class="btn btn-outline" id="camera-cancel" data-i18n>Cancel</button>
+    <button class="btn btn-primary" id="camera-shutter" disabled data-i18n>Take photo</button>
+  </div>
+</dialog>
+<script src="/static/camera.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

@@ -35,6 +35,16 @@ Keep this demo on a trusted local network with synthetic data. Name-based office
 5. MongoDB stores the current assessment. An officer correction submits a field, text value and current revision. One conditional update records the previous value, editor, time and revised summary. Stale edits and edits to submitted inspections are rejected. Legacy inspections require a fresh scan for editing. Existing follow-ups remain open for human disposition.
 6. The application protects local images and results by inspection ownership, assignment or supervisor role. Browser image requests use a path-scoped HttpOnly session cookie. Raw local files supply optional OCR boxes and cannot override the current assessment.
 
+## Guided capture and barcodes
+
+Open **Live capture** on localhost or HTTPS. Choose the package view and take a photo. Review the view labels before analysis. The app suggests front and back photos from those labels and checks for exact duplicates in the selection. Uploads and the device camera remain available when live preview is unsupported or permission is denied.
+
+The browser samples the centre of a small preview every 350 ms. Brightness, clipped highlights, edge density and Laplacian energy drive the hints and the 0–100 preview score. White packaging can resemble glare and patterned backgrounds can look sharp. The score is uncalibrated. It never blocks the shutter. Only selected photos are sent for analysis. The backend still runs its own full-image quality checks.
+
+Supported browsers can indicate EAN-13 or QR presence in the viewfinder. The server independently decodes accepted photos with ZXing, checks EAN-13 digits and saves the identifiers and QR presence per image. Different identifiers prompt a same-product check. The app does not follow QR links, store decoded QR payloads, query external product catalogues or use barcode hints to change declarations or verdicts. The original photograph still contains any visible code.
+
+The optional multipart `views` field on `POST /api/scan` repeats once per file in upload order. Values are `front`, `back`, `left`, `right`, `top`, `bottom` or `unknown`. Older clients may omit it. Each accepted image includes `view` and `barcodes` (an `ean13` array and `qr_detected` flag, or `unavailable: true` on decoder failure).
+
 ## Evaluate real package photos
 
 The [India pilot](benchmarks/india/README.md) includes 27 photograph references, an offline annotation reviewer, RapidOCR replay, a Tesseract comparison and a two-class YOLO export. Use this development set to diagnose errors. It cannot measure accuracy on unseen packages.
@@ -45,8 +55,10 @@ Run these commands from the project root in a virtual environment. The API tests
 
 ```bash
 python -m pip install -r requirements-test.txt
+python -m pip check
 python scripts/smoke_test.py
 python -m unittest discover -s tests -v
+node --test tests/camera.test.cjs
 node --check static/app.js
 node --check static/supervise/dashboard.js
 ```

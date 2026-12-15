@@ -141,6 +141,30 @@ const I18N = {
     // Capture
     "Upload photos": "फ़ोटो अपलोड करें",
     "Live capture": "लाइव कैप्चर",
+    "Package view": "पैकेज का भाग",
+    "Unspecified": "चयन करें",
+    "Take photo": "फ़ोटो लें",
+    "Starting camera…": "कैमरा शुरू हो रहा है…",
+    "Use device camera": "डिवाइस का कैमरा खोलें",
+    "Live preview unavailable. Use your device camera or upload a photo.": "लाइव दृश्य उपलब्ध नहीं है। डिवाइस का कैमरा खोलें या फ़ोटो अपलोड करें।",
+    "Low light. Move into brighter light.": "रोशनी कम है। अधिक उजाले में जाएँ।",
+    "Possible glare. Tilt the package slightly.": "चमक हो सकती है। पैकेज को थोड़ा झुकाएँ।",
+    "Soft focus. Hold steady and focus on the print.": "फ़ोटो धुंधली है। कैमरा स्थिर रखें और अक्षरों पर फ़ोकस करें।",
+    "Move closer and centre the label.": "पास आएँ और लेबल बीच में रखें।",
+    "Hold steady. Check that the print is readable.": "स्थिर रखें। जाँचें कि अक्षर पढ़ने योग्य हैं।",
+    "Start with the front. Include the product name and quantity.": "पहले सामने का भाग लें। उत्पाद का नाम और मात्रा दिखाएँ।",
+    "Next, photograph the back with the declarations and barcode.": "अब पीछे की घोषणाओं और बारकोड की फ़ोटो लें।",
+    "Check the MRP and date. Add a close-up if needed.": "एमआरपी और तारीख जाँचें। ज़रूरत पर क्लोज़-अप लें।",
+    "Tag each photo to track the front and back views.": "सामने और पीछे की फ़ोटो पहचानने के लिए प्रत्येक भाग चुनें।",
+    "Duplicate photo skipped": "दोहराई गई फ़ोटो छोड़ दी गई",
+    "Photo exceeds 10 MB": "फ़ोटो 10 MB से बड़ी है",
+    "Could not read photo": "फ़ोटो पढ़ी नहीं जा सकी",
+    "Remove photo": "फ़ोटो हटाएँ",
+    "Preview unavailable": "पूर्वावलोकन उपलब्ध नहीं",
+    "Check that the print is readable.": "जाँचें कि अक्षर पढ़ने योग्य हैं।",
+    "QR code detected": "क्यूआर कोड मिला",
+    "Barcode check unavailable": "बारकोड जाँच उपलब्ध नहीं",
+    "Different EAN-13 codes. Check that all photos show the same product.": "अलग-अलग EAN-13 कोड मिले। जाँचें कि सभी फ़ोटो एक ही उत्पाद की हैं।",
     "Selected photos": "चुनी गई फ़ोटो",
     "Proceed to analysis": "विश्लेषण पर जाएँ",
     "Add up to 6 photos of the package — front, back and close-ups of small print.": "पैकेज की अधिकतम 6 फ़ोटो जोड़ें — सामने, पीछे और छोटे अक्षरों के क्लोज़-अप।",
@@ -471,6 +495,7 @@ function findIconFor(id) {
 }
 
 function imageSide(img) {
+  if (img.view) return SIDES.includes(img.view) ? img.view : null;
   const first = String(img.filename || "").toLowerCase().split("_")[0];
   return SIDES.includes(first) ? first : null;
 }
@@ -519,6 +544,7 @@ async function navigateToTab(screen) {
 }
 
 function showScreen(name, opts = {}) {
+  if (name !== "capture") camera?.close();
   $$(".screen").forEach((el) => el.classList.remove("active"));
   const el = $("#screen-" + name);
   if (el) el.classList.add("active");
@@ -870,7 +896,16 @@ function wireStaticEvents() {
   // Capture
   $("#capture-back").addEventListener("click", () => goBack());
   $("#btn-upload-photos").addEventListener("click", () => $("#bulk-input").click());
-  $("#btn-live-capture").addEventListener("click", () => $("#camera-input").click());
+  camera = CaptureGuide.bind($("#live-camera"), t, (file, view) => addPhotoFiles([file], view), () => {
+    $("#camera-fallback").hidden = false;
+    $("#native-camera").focus();
+  });
+  $("#native-camera").addEventListener("click", () => $("#camera-input").click());
+  $("#btn-live-capture").addEventListener("click", () => {
+    $("#camera-fallback").hidden = true;
+    fillViews($("#camera-side"));
+    camera.open(nextView());
+  });
   $("#bulk-input").addEventListener("change", async (e) => {
     await addPhotoFiles(e.target.files);
     e.target.value = "";
@@ -1560,10 +1595,24 @@ async function confirmOutcome(h, result, btn) {
 /* ============================================================
    CAPTURE
    ============================================================ */
+let camera;
+let readingPhotos = false;
+
+function fillViews(select) {
+  select.replaceChildren(new Option(t("Unspecified"), ""));
+  for (const side of SIDES) select.add(new Option(t(SIDE_LABELS[side]), side));
+}
+
+function nextView() {
+  return ["front", "back"].find(side => !state.photos.some(photo => photo.view === side)) || "";
+}
+
 function startCaptureFlow(origin) {
   state.resultOrigin = origin;
   if (origin !== "revisit") state.pendingParentRun = state.pendingParentRun || null;
   state.photos = [];
+  readingPhotos = false;
+  $("#camera-fallback").hidden = true;
   renderPhotoStrip();
   updateCaptureState();
   if (!state.pendingParentRun) {
@@ -1572,18 +1621,41 @@ function startCaptureFlow(origin) {
   showScreen("capture");
 }
 
-async function addPhotoFiles(fileList) {
-  for (const file of fileList) {
-    if (state.photos.length >= MAX_PHOTOS) {
-      toast(t("Maximum {n} photos per inspection").replace("{n}", MAX_PHOTOS));
-      break;
-    }
-    if (!file || !file.type.startsWith("image/")) continue;
-    const dataUrl = await fileToDataUrl(file);
-    state.photos.push({ file, dataUrl, name: file.name });
-  }
-  renderPhotoStrip();
+async function addPhotoFiles(fileList, view = "") {
+  if (readingPhotos) return;
+  const photos = state.photos;
+  readingPhotos = true;
   updateCaptureState();
+  try {
+    for (const file of Array.from(fileList)) {
+      if (photos.length >= MAX_PHOTOS) {
+        toast(t("Maximum {n} photos per inspection").replace("{n}", MAX_PHOTOS));
+        break;
+      }
+      if (!file?.type.startsWith("image/")) continue;
+      if (file.size > 10 * 1024 * 1024) {
+        toast(t("Photo exceeds 10 MB"));
+        continue;
+      }
+      const dataUrl = await fileToDataUrl(file);
+      if (photos !== state.photos) return;
+      if (photos.some(shot => shot.dataUrl === dataUrl)) {
+        toast(t("Duplicate photo skipped"));
+        continue;
+      }
+      const quality = await CaptureGuide.checkPhoto(dataUrl);
+      if (photos !== state.photos) return;
+      photos.push({ file, dataUrl, name: file.name, quality, view: view || imageSide({filename: file.name}) || "" });
+    }
+  } catch {
+    toast(t("Could not read photo"));
+  } finally {
+    if (photos === state.photos) {
+      readingPhotos = false;
+      renderPhotoStrip();
+      updateCaptureState();
+    }
+  }
 }
 
 function renderPhotoStrip() {
@@ -1595,12 +1667,28 @@ function renderPhotoStrip() {
   }
   state.photos.forEach((shot, idx) => {
     const tile = document.createElement("div");
-    tile.className = "extra-shot";
-    tile.innerHTML = `<img src="${shot.dataUrl}" alt="Photo ${idx + 1}"><button type="button" aria-label="Remove photo ${idx + 1}">${ICONS.cross}</button>`;
+    tile.className = "capture-photo";
+    tile.innerHTML = `<img alt=""><div><select></select><p></p></div><button type="button">${ICONS.cross}</button>`;
+    tile.querySelector("img").src = shot.dataUrl;
+    tile.querySelector("img").alt = t("Image") + " " + (idx + 1);
+    const select = tile.querySelector("select");
+    fillViews(select);
+    select.value = shot.view;
+    select.setAttribute("aria-label", t("Package view") + " " + (idx + 1));
+    select.addEventListener("change", () => {
+      shot.view = select.value;
+      updateCaptureState();
+    });
+    const q = shot.quality;
+    tile.querySelector("p").textContent = q
+      ? q.score + "/100 · " + t(q.issue === "ready" ? "Check that the print is readable." : CaptureGuide.prompts[q.issue])
+      : t("Preview unavailable");
+    tile.querySelector("button").setAttribute("aria-label", t("Remove photo") + " " + (idx + 1));
     tile.querySelector("button").addEventListener("click", () => {
       state.photos.splice(idx, 1);
       renderPhotoStrip();
       updateCaptureState();
+      (strip.querySelectorAll("button")[idx] || strip.querySelector("button") || $("#btn-upload-photos")).focus();
     });
     strip.appendChild(tile);
   });
@@ -1615,7 +1703,16 @@ function updateCaptureState() {
   $("#capture-count").textContent = n === 0 ? t("0 images captured")
     : t("{n} of {total} images selected").replace("{n}", n).replace("{total}", MAX_PHOTOS);
   $("#photo-count-sub").textContent = n ? `${n} / ${MAX_PHOTOS}` : "";
-  $("#btn-proceed-analysis").disabled = n === 0;
+  $("#btn-proceed-analysis").disabled = n === 0 || readingPhotos;
+  for (const button of $$("#screen-capture .capture-actions button, #native-camera")) {
+    button.disabled = readingPhotos || n >= MAX_PHOTOS;
+  }
+  const next = nextView();
+  $("#view-guide").textContent = n === MAX_PHOTOS ? t("Maximum {n} photos per inspection").replace("{n}", MAX_PHOTOS)
+    : state.photos.some(p => !p.view) ? t("Tag each photo to track the front and back views.")
+    : next === "front" ? t("Start with the front. Include the product name and quantity.")
+    : next === "back" ? t("Next, photograph the back with the declarations and barcode.")
+    : t("Check the MRP and date. Add a close-up if needed.");
 }
 
 function onProceedToAnalysis() {
@@ -1676,7 +1773,10 @@ async function runAnalysis(shots) {
 
   try {
     const formData = new FormData();
-    shots.forEach((shot) => formData.append("files", shot.file, shot.name));
+    shots.forEach(shot => {
+      formData.append("files", shot.file, shot.name);
+      formData.append("views", shot.view || "unknown");
+    });
     formData.append("backend", "paddle");
     // Officer identity comes from the signed-in session, not the client.
     if (state.location) {
@@ -1839,6 +1939,29 @@ function renderSummary(data) {
   const c = data.compliance;
   const fields = c.fields || {};
   const images = data.images || [];
+  const codes = $("#sum-codes");
+  codes.replaceChildren();
+  const identifiers = new Set();
+  images.forEach((image, index) => {
+    const scan = image.barcodes;
+    if (!scan) return;
+    const hints = (scan.ean13 || []).map(value => {
+      identifiers.add(value);
+      return "EAN-13 " + value;
+    });
+    if (scan.qr_detected) hints.push(t("QR code detected"));
+    if (scan.unavailable) hints.push(t("Barcode check unavailable"));
+    if (!hints.length) return;
+    const line = document.createElement("div");
+    line.textContent = t("Image") + " " + (index + 1) + " · " + hints.join(" · ");
+    codes.append(line);
+  });
+  if (identifiers.size > 1) {
+    const alert = document.createElement("strong");
+    alert.textContent = t("Different EAN-13 codes. Check that all photos show the same product.");
+    codes.prepend(alert);
+  }
+  codes.hidden = !codes.childElementCount;
   const entry = currentEntry();
   const locText = state.location
     ? `${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)}`

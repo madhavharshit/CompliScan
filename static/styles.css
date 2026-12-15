@@ -519,6 +519,62 @@ a { color: inherit; }
 /* Compact rhythm so the whole capture screen fits without scrolling */
 #screen-capture .screen-content { padding-bottom: 12px; }
 #screen-capture .section-title { margin: 14px 0 8px; }
+
+#live-camera {
+  margin: auto; padding: 16px; width: min(94vw, 460px);
+  max-height: 94dvh; border: 0; border-radius: 18px;
+  background: var(--navy-900); color: white; font: 600 15px/1.45 var(--font);
+}
+#live-camera::backdrop { background: rgba(10, 37, 64, .76); }
+.camera-frame { position: relative; }
+#camera-code:not(:empty) {
+  position: absolute; left: 10px; bottom: 10px; padding: 6px 10px;
+  border-radius: 6px; background: var(--navy-900); color: white;
+}
+#live-camera video {
+  display: block; width: 100%; height: min(54dvh, 490px);
+  object-fit: contain; background: #061629; border-radius: 10px;
+}
+.camera-heading, .camera-reading {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.camera-heading { margin-bottom: 12px; }
+.camera-reading { min-height: 64px; padding: 8px 0; }
+#camera-score { font-variant-numeric: tabular-nums; color: #ffd69f; }
+#live-camera select, .capture-photo select {
+  font: 600 16px var(--font); background: white; color: var(--ink);
+  border-radius: 8px; border: 1px solid var(--muted); padding: 8px; max-width: 100%;
+}
+#live-camera .btn-primary, #screen-capture .btn-primary { background: var(--blue-700); }
+#live-camera .btn::after, #screen-capture .btn::after { display: none; }
+#screen-capture .btn, #live-camera .btn { min-width: 0; white-space: normal; }
+#screen-capture :focus-visible, #live-camera :focus-visible {
+  outline: 3px solid var(--navy-900); outline-offset: 2px; box-shadow: 0 0 0 6px white;
+}
+#view-guide, #camera-fallback, #sum-codes {
+  background: var(--blue-50); color: var(--navy-800);
+  padding: 12px; border-radius: 10px; margin: 12px 0;
+  font-size: 14px; line-height: 1.5; overflow-wrap: anywhere;
+}
+#camera-fallback, #sum-codes strong { background: var(--warning-bg); color: #754400; }
+#sum-codes strong { display: block; padding: 8px; margin-bottom: 6px; }
+#camera-fallback p { margin: 0 0 10px; }
+#screen-capture :is(.capture-hint, .capture-count, .empty-note, .section-title, .section-sub) { color: #505f72; }
+.capture-photo {
+  display: grid; grid-template-columns: 23% minmax(0, 1fr) 40px;
+  align-items: start; gap: 12px; padding: 12px 0; border-top: 1px solid #ccd6e2;
+}
+.capture-photo img { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 8px; }
+.capture-photo p { margin: 6px 0 0; color: var(--ink-2); font-size: 13px; line-height: 1.45; }
+.capture-photo button {
+  width: 40px; height: 40px; border: 1px solid var(--border); background: white;
+  border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  #screen-capture, #screen-capture *, #live-camera *, #toast, #toast * {
+    animation: none; transition: none;
+  }
+}
 #screen-capture .coverage-note { margin-top: 10px; padding: 10px 12px; }
 
 /* ============================================================
