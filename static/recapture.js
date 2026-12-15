@@ -28,7 +28,8 @@ const Recapture = (() => {
       const check = c.checks.find(row => row.id === key);
       if (!check) continue;
       const prices = key === "mrp" && c.conflicts?.find(item => item.type === "MRP_CONFLICT");
-      const comparison = comparisons[key];
+      const brandMismatch = key === "product_name" && comparisons.brand?.status === "different";
+      const comparison = brandMismatch ? comparisons.brand : comparisons[key];
       let reason, priority;
       if (prices) {
         priority = 0;
@@ -38,7 +39,8 @@ const Recapture = (() => {
         reason = check.field.alternatives.join(" / ");
       } else if (comparison?.status === "different" && !check.field?.officer_verified) {
         priority = 2;
-        reason = tr("OCR differs from the catalogue", "OCR और कैटलॉग में अंतर है");
+        reason = brandMismatch ? tr("Brand differs from the catalogue", "ब्रांड और कैटलॉग में अंतर है")
+          : tr("OCR differs from the catalogue", "OCR और कैटलॉग में अंतर है");
       } else if (check.status !== "PASS") {
         priority = key === "readability" ? 5 : comparison?.catalogue ? 2 : check.status === "NOT_ASSESSABLE" ? 3 : 4;
         reason = check.status === "NOT_ASSESSABLE" ? tr("Missing or unreadable", "गायब या अपठनीय") : tr("Needs review", "समीक्षा आवश्यक");

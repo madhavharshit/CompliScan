@@ -289,8 +289,6 @@ def scan(
         except Exception:
             pass
     comp_fields = compliance.get("fields", {}) or {}
-    manufacturer = (comp_fields.get("manufacturer") or {}).get("value")
-    product = (comp_fields.get("product_name") or {}).get("value")
     overall_status = compliance.get("overall_status", "REVIEW")
     summary = compliance.get("summary", {}) or {}
     has_conflict = bool(compliance.get("conflicts"))
@@ -306,8 +304,7 @@ def scan(
         "officer_id": officer_id or None,
         "officer_name": officer_name,
         "date": datetime.now(timezone.utc).isoformat(),
-        "product": product or "Unnamed product",
-        "brand": manufacturer or "Unknown brand",
+        **db.identity_summary(comp_fields),
         "city": city_val,
         "lat": lat_f,
         "lng": lng_f,
@@ -678,7 +675,11 @@ def api_scan_detail(run_id: str, _sup: dict = Depends(require_roles("supervisor"
         return {"error": "Scan not found"}
     # Always compute similar from MongoDB (works even when file missing)
     try:
-        detail["similar"] = [s for s in db.get_scans("NON-COMPLIANT") if s.get("brand") == detail.get("brand") and s.get("run_id") != run_id][:5]
+        brand = detail.get("brand")
+        detail["similar"] = [] if not brand or brand == "Unknown brand" else [
+            s for s in db.get_scans("NON-COMPLIANT")
+            if s.get("brand") == brand and s.get("run_id") != run_id
+        ][:5]
     except Exception:
         detail["similar"] = detail.get("similar") or []
     try:

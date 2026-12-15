@@ -2,7 +2,8 @@ from __future__ import annotations
 import re
 from ..ocr import OCRBox
 from .validation import PRICE
-from .spatial import display_heading, nearby_quantity, named_month
+from .identity import IDENTITY_KEYS, recognize_identity
+from .spatial import nearby_quantity, named_month
 from .normalizer import normalize, normalize_for_match
 
 # Window-join guards: lines farther apart than this are never one declaration.
@@ -99,32 +100,6 @@ def _manufacturer_block(entries: list[tuple[str, OCRBox]]) -> tuple[str | None, 
     return None, None
 
 
-def _product_name(entries: list[tuple[str, OCRBox]]) -> tuple[str | None, OCRBox | None]:
-    labels = ("mrp", "net", "manufact", "packed", "customer", "consumer", "country", "origin", "made in", "mfd", "mfg", "address")
-    singletons = {"mrp", "net", "wt", "qty", "tax", "taxes", "rs", "g", "ml", "india"}
-    best: tuple[float, str, OCRBox] | None = None
-    total = max(1, len(entries))
-    for idx, (text, box) in enumerate(entries):
-        low = text.lower()
-        letters = re.findall(r"[A-Za-z]", text)
-        if len(letters) < 3 or len(text.strip()) < 4: continue
-        if re.match(r"^(?:batch|lot|exp|best before|imported by|importer)\b", low): continue
-        if box.confidence < 0.4 or any(x in low for x in labels): continue
-        if len(text.strip()) > 60: continue  # descriptions/addresses, not names
-        if re.match(r"^\d", text.strip()): continue  # house numbers, quantities
-        tokens = set(re.findall(r"[a-z]+", low))
-        if tokens and tokens <= singletons: continue
-        if re.search(r"mrp|net\s*wt|₹|\brs\b", low): continue
-        if sum(ch.isdigit() for ch in text) / max(1, len(text)) > 0.4: continue
-        height = box.bbox[3] - box.bbox[1]
-        score = len(text) * (1 + height / 40) * box.confidence
-        if re.match(r"^[A-Z][A-Z!&' ]{2,14}$", text.strip()): score *= 2.0
-        score *= 1 + 0.5 * (1 - idx / total)  # brand/product sits near the top
-        if best is None or score > best[0]:
-            best = (score, text.strip(), box)
-    return (best[1], best[2]) if best else (None, None)
-
-
 def _prices(entries):
     """Only join adjacent label/value fragments, keeping their full evidence."""
     for start, (text, box) in enumerate(entries):
@@ -212,8 +187,19 @@ def extract_fields(boxes: list[OCRBox], semantic_resolver=None) -> dict:
             if compact:
                 origin, origin_box = compact[1].title(), b
                 break
-    product, product_box = display_heading(boxes)
-    if not product:
-        product, product_box = _product_name(entries)
-    mrp_values = [float(value) for value, _ in prices]
-    return {"product_name": _field(product, product_box, .70), "manufacturer": _field(manufacturer, manufacturer_box, .90), "address": _field(address, address_box, .78), "net_quantity": _field(qty, qty_box, .95), "mrp": _field(mrp, mrp_box, .97, float(mrp) if mrp else None), "date": _field(date, date_box, .92), "consumer_care": _field(consumer, consumer_box, .88), "country_of_origin": _field(origin, origin_box, .90), "_mrp_values": mrp_values}
+    identity = recognize_identity(boxes)
+    fields = {}
+    for key in IDENTITY_KEYS:
+        reading = identity.get(key)
+        fields[key] = _field(reading.value, reading.box, reading.weight) if reading else _field(None, None)
+    return {
+        **fields,
+        "manufacturer": _field(manufacturer, manufacturer_box, .90),
+        "address": _field(address, address_box, .78),
+        "net_quantity": _field(qty, qty_box, .95),
+        "mrp": _field(mrp, mrp_box, .97, float(mrp) if mrp else None),
+        "date": _field(date, date_box, .92),
+        "consumer_care": _field(consumer, consumer_box, .88),
+        "country_of_origin": _field(origin, origin_box, .90),
+        "_mrp_values": [float(value) for value, _ in prices],
+    }

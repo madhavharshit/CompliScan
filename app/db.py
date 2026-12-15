@@ -717,11 +717,22 @@ def _assessment_changes(assessment):
     }
 
 
+def identity_summary(fields):
+    summary = {"product": fields["product_name"]["value"] or "Unnamed product"}
+    # Legacy assessments have no brand field. Leave their stored summary intact.
+    if "brand" in fields:
+        for key in ("brand", "flavour"):
+            reading = fields.get(key) or {}
+            summary[key] = reading.get("value") if reading.get("confidence", 0) >= .55 else None
+        summary["brand"] = summary["brand"] or "Unknown brand"
+    return summary
+
+
 def save_assessment(row: dict, assessment: dict, event: dict) -> bool:
     """Compare-and-set one document. Never modify raw image fields or close a case."""
     changes = _assessment_changes(assessment)
-    if event["field"] in ("manufacturer", "product_name"):
-        changes["brand" if event["field"] == "manufacturer" else "product"] = event["after"]
+    if event["field"] == "product_name":
+        changes["product"] = event["after"]
     revision = row["result"].get("revision", 0)
     updated = _scans().update_one(
         {"_id": row["run_id"], "officer_id": row["officer_id"],
@@ -738,8 +749,7 @@ def save_recapture(row, assessment, additions, warnings, event):
     """Append to one open inspection, conditional on the officer's last seen revision."""
     changes = _assessment_changes(assessment)
     fields = assessment["fields"]
-    changes.update(product=fields["product_name"]["value"] or "Unnamed product",
-                   brand=fields["manufacturer"]["value"] or "Unknown brand",
+    changes.update(**identity_summary(fields),
                    image_count=len(row["result"]["images"]) + len(additions))
     selector = {"_id": row["run_id"], "officer_id": row["officer_id"],
                 "result.revision": row["result"]["revision"], "submitted": {"$ne": 1}}

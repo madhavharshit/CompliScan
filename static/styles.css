@@ -829,6 +829,8 @@ a { color: inherit; }
 }
 .prod-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .product-name { font-weight: 700; font-size: 15px; line-height: 1.35; }
+.product-name, .kv-row .v, .report-kv .v { overflow-wrap: anywhere; min-width: 0; }
+.report-kv[hidden] { display: none; }
 .kv-row {
   display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
   padding: 9px 0; border-bottom: 1px dashed var(--border-soft); font-size: 13px;
@@ -1014,6 +1016,8 @@ a { color: inherit; }
 .evidence-box.field { border: 3px solid #ff9800; background: rgba(255, 152, 0, .16); box-shadow: 0 0 0 2px rgba(255,255,255,.85), 0 0 14px rgba(255, 152, 0, .7); z-index: 2; }
 .ev-help { margin: 8px 2px 14px; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
 .evidence-field { cursor: pointer; }
+.evidence-field:focus-visible { outline: 3px solid var(--navy-900); outline-offset: 2px; }
+#sum-prod-rows .k, .report-kv .k, .ext-row .k { color: #475569; }
 .evidence-field.selected { border-radius: 8px; background: var(--warning-bg); }
 .ext-row {
   display: grid;

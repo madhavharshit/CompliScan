@@ -54,7 +54,9 @@ function renderCatalogue(host, result, lang) {
   };
   const sources = snapshot.barcode_images.map(photo).filter(Boolean);
   if (sources.length) add(host, "p", tr("Barcode · ", "बारकोड · ") + sources.join(", "));
-  if (snapshot.product.brands) add(host, "p", tr("Listed brand · ", "सूचीबद्ध ब्रांड · ") + snapshot.product.brands);
+  const latest = result.recaptures?.at(-1)?.comparisons || {};
+  const brand = latest.brand || snapshot.comparisons.brand;
+  if (!brand?.ocr && snapshot.product.brands) add(host, "p", tr("Listed brand · ", "सूचीबद्ध ब्रांड · ") + snapshot.product.brands);
   const statuses = {
     match: tr("Matches", "मेल खाता है"),
     different: tr("Different · Check label", "अंतर है · लेबल जाँचें"),
@@ -62,12 +64,18 @@ function renderCatalogue(host, result, lang) {
     incomparable: tr("Check manually", "स्वयं जाँचें"),
     missing: tr("Incomplete data", "अधूरी जानकारी"),
   };
-  for (const key of ["product_name", "net_quantity"]) {
-    const original = snapshot.comparisons[key];
-    const field = result.recaptures?.at(-1)?.comparisons?.[key] || original;
+  const labels = {
+    brand: tr("Brand", "ब्रांड"),
+    product_name: tr("Product name", "उत्पाद का नाम"),
+    net_quantity: tr("Net quantity", "शुद्ध मात्रा"),
+  };
+  for (const key of Object.keys(labels)) {
+    const original = snapshot.comparisons[key] || {};
+    const field = latest[key] || original;
+    if (key === "brand" && !field.ocr) continue;
     const section = add(host, "div", "", "catalogue-field");
     const heading = add(section, "div", "", "catalogue-heading");
-    add(heading, "b", key === "product_name" ? tr("Product name", "उत्पाद का नाम") : tr("Net quantity", "शुद्ध मात्रा"));
+    add(heading, "b", labels[key]);
     add(heading, "span", statuses[field.status], field.status === "different" ? "catalogue-caution" : "");
     const rows = add(section, "dl", "");
     if (field.image_id !== original.image_id || field.ocr !== original.ocr) {

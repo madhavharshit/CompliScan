@@ -15,7 +15,9 @@ const ANALYSIS_STEPS = [
 ];
 
 const FIELD_LABELS = {
+  brand: "Brand",
   product_name: "Product name",
+  flavour: "Flavour",
   manufacturer: "Manufacturer / packer",
   address: "Address",
   net_quantity: "Net quantity",
@@ -279,6 +281,9 @@ const I18N = {
     "Manufacturer": "निर्माता",
     "Address": "पता",
     "Product name": "उत्पाद का नाम",
+    "Brand": "ब्रांड",
+    "Flavour": "स्वाद",
+    "confidence": "विश्वास स्तर",
     "Packing / mfg. date": "पैकिंग / निर्माण तिथि",
     "Readability score": "वाचनीयता स्कोर",
     "Net Quantity": "शुद्ध मात्रा",
@@ -780,6 +785,7 @@ function mapScanDoc(entry) {
     date: entry.date,
     product: entry.product || "Unnamed product",
     brand: entry.brand,
+    flavour: entry.flavour,
     city: entry.city,
     status: entry.status,
     passed: entry.passed || 0,
@@ -1451,7 +1457,7 @@ function renderFollowupBanner() {
         <div class="hist-thumb">${ICONS.warn}</div>
         <div class="hist-info">
           <div class="hn">${esc(h.product || t("Unnamed product"))}</div>
-          <div class="hd">${[h.brand, h.city].filter(Boolean).map((v) => esc(v)).join(" · ") || esc(fmtDate(h.date))}</div>
+          <div class="hd">${[h.brand, h.flavour, h.city].filter(Boolean).map((v) => esc(v)).join(" · ") || esc(fmtDate(h.date))}</div>
           ${fuMetaBits(h)}
         </div>
         <div class="hist-right">${ICONS.arrowRight}</div>
@@ -1586,7 +1592,7 @@ function renderFollowupCase() {
         <div class="hist-thumb">${ICONS.warn}</div>
         <div class="fu-case-names">
           <div class="hn">${esc(h.product || t("Unnamed product"))}</div>
-          <div class="hd">${[h.brand, h.city, fmtDate(h.date)].filter(Boolean).map((v) => esc(v)).join(" · ")}</div>
+          <div class="hd">${[h.brand, h.flavour, h.city, fmtDate(h.date)].filter(Boolean).map((v) => esc(v)).join(" · ")}</div>
         </div>
       </div>
       ${fuMetaBits(h)}
@@ -2196,6 +2202,8 @@ async function handleScanSuccess(data, shots) {
     runId: data.run_id || (data.result_file || "").split("/")[2] || null,
     date: recapture?.date || new Date().toISOString(),
     product: fields.product_name && fields.product_name.value ? fields.product_name.value : t("Unnamed product"),
+    brand: identityValue(fields.brand),
+    flavour: identityValue(fields.flavour),
     manufacturer: fields.manufacturer && fields.manufacturer.value ? fields.manufacturer.value : null,
     netQuantity: fields.net_quantity && fields.net_quantity.value ? fields.net_quantity.value : null,
     status: c.overall_status,
@@ -2387,7 +2395,7 @@ function renderSummary(data) {
   } catch (e) { /* banner optional */ }
 
   // Product card
-  const firstImg = images[0];
+  const firstImg = images.find(im => im.image_id === fields.product_name?.image_id) || images[0];
   $("#sum-thumb").innerHTML = firstImg
     ? `<img src="${firstImg.annotated_url}" alt="Product thumbnail">`
     : ICONS.image;
@@ -2396,6 +2404,8 @@ function renderSummary(data) {
   const rowsEl = $("#sum-prod-rows");
   rowsEl.innerHTML = "";
   const prodRows = [
+    ...["brand", "flavour"].filter(key => fields[key]?.detected)
+      .map(key => ({ k: t(FIELD_LABELS[key]), f: fields[key] })),
     { k: t("Manufacturer"), f: fields.manufacturer },
     { k: t("Net Quantity"), f: fields.net_quantity },
     { k: t("MRP"), f: fields.mrp, money: true },
@@ -2487,13 +2497,17 @@ function renderSummary(data) {
   panel.classList.add("enter");
 }
 
+function identityValue(field) {
+  return field?.detected && field.confidence >= .55 ? field.value : null;
+}
+
 function buildProdRow(label, f, money) {
   const row = document.createElement("div");
   row.className = "kv-row";
   if (!f || !f.detected || f.value == null) {
     row.innerHTML = `<span class="k">${esc(label)}</span><span class="v missing">${esc(t("Not detected"))}</span>`;
-  } else if (money && (f.confidence || 0) < 0.6) {
-    row.innerHTML = `<span class="k">${esc(label)}</span><span class="v unconfirmed">₹${esc(f.value)} (${esc(t("not confirmed"))})</span>`;
+  } else if ((money && (f.confidence || 0) < 0.6) || (!money && f.confidence < .55)) {
+    row.innerHTML = `<span class="k">${esc(label)}</span><span class="v unconfirmed">${money ? "₹" : ""}${esc(f.value)} (${esc(t("not confirmed"))})</span>`;
   } else {
     row.innerHTML = `<span class="k">${esc(label)}</span><span class="v">${money ? "₹" : ""}${esc(f.value)}</span>`;
   }
@@ -2782,7 +2796,7 @@ function renderEvidence(images) {
   const accuracyEl = $("#ev-accuracy");
   if (accuracyEl) {
     accuracyEl.textContent = detectedConfs.length
-      ? `AI OCR • ${Math.round(detectedConfs.reduce((a, b) => a + b, 0) / detectedConfs.length)}% ${t("accuracy")}`
+      ? `AI OCR • ${Math.round(detectedConfs.reduce((a, b) => a + b, 0) / detectedConfs.length)}% ${t("confidence")}`
       : "AI OCR • —";
   }
   const EV_CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="currentColor" opacity="0.18"/><path d="m8 12.5 2.7 2.7L16 9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -2797,7 +2811,7 @@ function renderEvidence(images) {
   Object.keys(FIELD_LABELS).forEach((key) => {
     if (key === "readability") return;
     const f = imgFields[key];
-    if (!f) return;
+    if (!f || (["brand", "flavour"].includes(key) && !f.detected)) return;
     shown += 1;
     const row = document.createElement("div");
     row.className = "ext-row evidence-field" + (state.activeEvidenceField === key ? " selected" : "");
@@ -2820,7 +2834,16 @@ function renderEvidence(images) {
       row.tabIndex = 0;
       row.setAttribute("role", "button");
       row.title = "Show this declaration on the image";
-      const spotlight = () => { state.activeEvidenceField = state.activeEvidenceField === key ? null : key; renderEvidence(images); };
+      row.setAttribute("aria-pressed", String(state.activeEvidenceField === key));
+      const spotlight = () => {
+        state.activeEvidenceField = state.activeEvidenceField === key ? null : key;
+        for (const item of extracted.querySelectorAll("[aria-pressed]")) {
+          const selected = item === row && state.activeEvidenceField === key;
+          item.classList.toggle("selected", selected);
+          item.setAttribute("aria-pressed", String(selected));
+        }
+        renderEvidenceOverlay(img, imgFields, overlay);
+      };
       row.addEventListener("click", spotlight);
       row.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); spotlight(); } });
     }
@@ -2937,6 +2960,12 @@ function renderReport() {
     ? `${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)}`
     : t("Location unavailable");
   $("#rp-product").textContent = (fields.product_name && fields.product_name.value) || t("Not detected");
+  for (const key of ["brand", "flavour"]) {
+    const value = identityValue(fields[key]);
+    const output = $("#rp-" + key);
+    output.parentElement.hidden = !value;
+    output.textContent = value || "";
+  }
   $("#rp-manufacturer").textContent = (fields.manufacturer && fields.manufacturer.value) || t("Not declared");
   $("#rp-officer").textContent = state.officer ? `${state.officer.name} (${state.officer.id})` : "—";
   $("#rp-status").innerHTML = `<span class="status-chip ${c.overall_status}"><span class="status-dot"></span>${statusLabel(c.overall_status)}</span>`;
@@ -3013,6 +3042,8 @@ async function downloadPdf() {
     ["Location", state.location ? `${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)}` : "Not available"],
     ["Officer", state.officer ? `${state.officer.name} (${state.officer.id})` : "—"],
     ["Product", (fields.product_name && fields.product_name.value) || "Not detected"],
+    ...["brand", "flavour"].filter(key => identityValue(fields[key]))
+      .map(key => [FIELD_LABELS[key], fields[key].value]),
     ["Manufacturer", (fields.manufacturer && fields.manufacturer.value) || "Not declared"],
     ["Overall status", enStatus(c.overall_status)],
   ];
@@ -3022,8 +3053,9 @@ async function downloadPdf() {
     doc.setFont("helvetica", "bold");
     doc.text(`${k}:`, margin, y);
     doc.setFont("helvetica", "normal");
-    doc.text(String(v), margin + 130, y, { maxWidth: pageWidth - margin * 2 - 130 });
-    y += 20;
+    const lines = doc.splitTextToSize(String(v), pageWidth - margin * 2 - 130);
+    doc.text(lines, margin + 130, y);
+    y += 20 + 13 * (lines.length - 1);
   });
 
   y += 6;
@@ -3174,7 +3206,7 @@ async function renderHistory(filter = "all") {
       <div class="hist-thumb">${fuOpen ? ICONS.warn : ICONS.image}</div>
       <div class="hist-info">
         <div class="hn">${esc(h.product || t("Unnamed product"))}</div>
-        <div class="hd">${[h.brand, fmtDate(h.date)].filter(Boolean).map((v) => esc(v)).join(" · ")}</div>
+        <div class="hd">${[h.brand, h.flavour, fmtDate(h.date)].filter(Boolean).map((v) => esc(v)).join(" · ")}</div>
         ${fuOpen ? fuMetaBits(h) : ""}
       </div>
       <div class="hist-right">
@@ -3251,7 +3283,7 @@ async function renderReports(filter) {
       <div class="hist-thumb">${ICONS.camera}</div>
       <div class="hist-info">
         <div class="hn">${esc(h.product || t("Unnamed product"))}</div>
-        <div class="hd">${[h.brand, fmtDate(h.date)].filter(Boolean).map((v) => esc(v)).join(" · ")}</div>
+        <div class="hd">${[h.brand, h.flavour, fmtDate(h.date)].filter(Boolean).map((v) => esc(v)).join(" · ")}</div>
         ${fuMetaBits(h)}
       </div>
       <div class="hist-right">${ICONS.arrowRight}</div>

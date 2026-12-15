@@ -6,6 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 
 from .declarations.extractor import extract_fields
+from .declarations.identity import IDENTITY_KEYS, identity_rank
 from .declarations.validation import invalid_reason, normalized_quantity
 from .evidence_coverage import apply_coverage, capture_recommendation
 
@@ -44,14 +45,20 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
     fields = {}
     mrp_values = []
     quantities = []
+    best_identity = None
     for image in image_results:
         # Display fields can include optional semantic hints. Keep verdicts
         # deterministic and leave those fields untouched when adding coverage.
         extracted = extract_fields(image["boxes"])
         mrp_values.extend(extracted["_mrp_values"])
         quantities.append(extracted["net_quantity"])
+        # Do not splice a logo from one photo onto a different product title.
+        rank = identity_rank(extracted, image.get("view"))
+        if best_identity is None or rank > best_identity:
+            best_identity = rank
+            fields.update({key: extracted[key] for key in IDENTITY_KEYS})
         for key, candidate in extracted.items():
-            if key.startswith("_"):
+            if key.startswith("_") or key in IDENTITY_KEYS:
                 continue
             current = fields.get(key)
             # Keep the first photo on ties, including its box and source text.
@@ -102,7 +109,7 @@ def reassess(previous, images, additions, rules, target):
             prices.add(float(str(printed).replace(",", "")))
 
     for key, candidate in fresh["fields"].items():
-        if key == "readability" or not candidate.get("detected"):
+        if key in ("readability", "brand", "flavour") or not candidate.get("detected"):
             continue
         current = fields[key]
         if current.get("officer_verified"):
@@ -114,6 +121,9 @@ def reassess(previous, images, additions, rules, target):
             new_rank, old_rank = _rank(key, candidate), _rank(key, current)
             if new_rank > old_rank or (key == target and new_rank == old_rank):
                 fields[key] = candidate
+                if key == "product_name":
+                    for extra in ("brand", "flavour"):
+                        fields[extra] = fresh["fields"][extra]
 
     combined = images + additions
     # Conflicting quantities need a human check, never an automatic violation.

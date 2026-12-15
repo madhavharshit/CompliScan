@@ -3,6 +3,7 @@ import unicodedata
 import re
 
 from .barcodes import valid_ean13
+from .declarations.identity import identity_rank
 from .declarations.validation import PLACEHOLDER, normalized_quantity
 from .open_food_facts import Catalogue
 
@@ -33,6 +34,12 @@ def _compare(key, field, reference):
         left, right = _name(value), _name(reference)
         if not left or not right:
             return "incomparable"
+        if key == "brand":
+            names = {_name(name) for name in reference.split(",")}
+            if left in names:
+                return "match"
+            if len(names) > 1:
+                return "incomparable"
     return "match" if left == right else "different"
 
 
@@ -57,12 +64,32 @@ def compare_catalogue(images: list[dict], fields: dict, catalogue: Catalogue) ->
 
 def compare_fields(fields, product):
     comparisons = {}
-    for key, attribute in (("product_name", "product_name"), ("net_quantity", "quantity")):
+    for key, attribute in (("product_name", "product_name"), ("net_quantity", "quantity"), ("brand", "brands")):
         field = fields.get(key) or {}
         reference = product.get(attribute)
+        status = _compare(key, field, reference)
+        # Catalogue titles sometimes include a logo or variant. Only allow
+        # complete, independently read tokens from the same photograph.
+        if key == "product_name" and status == "different" and field.get("image_id"):
+            parts = []
+            for extra in ("brand", "flavour"):
+                item = fields.get(extra) or {}
+                if (item.get("detected") and item.get("image_id") == field["image_id"]
+                        and item.get("confidence", 0) >= .55):
+                    parts.append(_name(item["value"]))
+                else:
+                    parts.append("")
+            brand, flavour = parts
+            title = _name(field["value"])
+            if _name(reference) in {
+                " ".join(filter(None, (b, *words)))
+                for b in ("", brand)
+                for words in ((title,), (title, flavour), (flavour, title))
+            }:
+                status = "match"
         comparisons[key] = {
             "ocr": field.get("value"), "image_id": field.get("image_id"),
-            "catalogue": reference, "status": _compare(key, field, reference),
+            "catalogue": reference, "status": status,
         }
     return comparisons
 
@@ -71,10 +98,13 @@ def compare_recapture(result, additions):
     """Compare new photographic readings locally, retaining prior readings for absent fields."""
     snapshot = result["catalogue"]
     previous = (result.get("recaptures") or [{}])[-1].get("comparisons", snapshot["comparisons"])
-    readings = {}
-    for key in previous:
-        candidates = [im["fields"][key] for im in additions if im["fields"][key]["detected"]]
-        if candidates:
-            readings[key] = max(candidates, key=lambda field: field["confidence"])
+    if not additions:
+        return dict(previous)
+    source = max(additions, key=lambda im: identity_rank(im["fields"], im.get("view")))
+    readings = dict(source["fields"])
+    quantities = [im["fields"]["net_quantity"] for im in additions
+                  if im["fields"].get("net_quantity", {}).get("detected")]
+    if quantities:
+        readings["net_quantity"] = max(quantities, key=lambda field: field["confidence"])
     current = compare_fields(readings, snapshot["product"])
-    return {**previous, **{key: current[key] for key in readings}}
+    return {**previous, **{key: item for key, item in current.items() if readings.get(key, {}).get("detected")}}

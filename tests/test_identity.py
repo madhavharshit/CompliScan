@@ -1,0 +1,158 @@
+from copy import deepcopy
+import unittest
+
+from app.catalogue_comparison import compare_fields, compare_recapture
+from app.compliance import correct_declaration, evaluate, load_rules, reassess
+from app.config import RULES_PATH
+from app.db import identity_summary
+from app.declarations.extractor import extract_fields
+from app.ocr import OCRBox
+from app.preview import hints_from_boxes
+
+
+RULES = load_rules(RULES_PATH)
+
+
+def box(text, top, height=32, left=30, width=240, confidence=.98, photo="front"):
+    return OCRBox(text, confidence, [left, top, left+width, top+height],
+                  image_id=photo, original_text=text)
+
+
+def panel(*lines, name="front", view="front"):
+    boxes = [box(line, i*46, photo=name) for i, line in enumerate(lines)]
+    return {"boxes": boxes, "fields": extract_fields(boxes), "view": view, "image_id": name,
+            "quality": {"sharpness_score": 90, "contrast_score": 90, "glare_score": 90}}
+
+
+def values(fields):
+    return tuple(fields[key]["value"] for key in ("brand", "product_name", "flavour"))
+
+
+class IdentityTests(unittest.TestCase):
+    def test_separate_printed_labels_and_manufacturer(self):
+        im = panel("Brand: North Star", "Product Name: Oat Biscuits", "Flavour: Rose",
+                   "Manufactured by: Horizon Foods Ltd", "MRP 25")
+        fields = im["fields"]
+        self.assertEqual(values(fields), ("North Star", "Oat Biscuits", "Rose"))
+        self.assertIn("Horizon", fields["manufacturer"]["value"])
+        self.assertEqual(fields["brand"]["source_text"], "Brand: North Star")
+        self.assertEqual(fields["brand"]["bbox"], [30, 0, 270, 32])
+        self.assertEqual(identity_summary(fields), {"brand": "North Star", "product": "Oat Biscuits", "flavour": "Rose"})
+        self.assertEqual(hints_from_boxes(im["boxes"])["fields"]["flavour"]["value"], "Rose")
+
+    def test_multiline_combines_only_aligned_text_from_the_same_image(self):
+        boxes = [box("Northstar", 5, 24), box("WHOLE", 43, 42, width=115),
+                 box("WHEAT", 42, 42, left=154, width=130), box("BISCUITS", 94, 55),
+                 box("Vanilla Flavour", 166, 23), box("OIL", 48, 40, left=630),
+                 box("MRP 20", 200), box("Mango Flavour", 20, photo="other")]
+        for order in (boxes, list(reversed(boxes))):
+            fields = extract_fields(order)
+            self.assertEqual(values(fields), ("Northstar", "WHOLE WHEAT BISCUITS", "Vanilla"))
+            self.assertEqual(fields["product_name"]["bbox"], [30, 42, 284, 149])
+            self.assertEqual(fields["product_name"]["source_text"], "WHOLE WHEAT BISCUITS")
+            self.assertTrue(all(fields[k]["image_id"] == "front" for k in ("brand", "product_name", "flavour")))
+
+    def test_stacked_modifiers_above_and_below_the_largest_line(self):
+        for words in (["Pure", "Cold Pressed", "Sunflower", "Oil"],
+                      ["Fresh", "Tomato", "Ketchup"], ["Crispy", "Potato", "Chips"]):
+            boxes = [box(text, i*48, 48 if i == 1 else 36) for i, text in enumerate(words)]
+            self.assertEqual(extract_fields(boxes)["product_name"]["value"], " ".join(words))
+
+    def test_explicit_label_and_value_can_span_rows(self):
+        self.assertEqual(values(panel("Brand:", "Rain Hill", "Product Name: Whole Wheat",
+                                      "Biscuits", "Flavor:", "Maple")["fields"]),
+                         ("Rain Hill", "Whole Wheat Biscuits", "Maple"))
+
+    def test_single_line_identity_and_integral_descriptors(self):
+        for text, expected in [
+            ("Brand: North Product: Tea Flavor: Ginger", ("North", "Tea", "Ginger")),
+            ("North™ Potato Chips - Tangy Tomato", ("North", "Potato Chips", "Tangy Tomato")),
+            ("Chocolate Milk", (None, "Chocolate Milk", None)),
+            ("Product: Oat Cookies - Vanilla Flavour", (None, "Oat Cookies", "Vanilla")),
+            ("शक्ति®", ("शक्ति", None, None)),
+        ]:
+            self.assertEqual(values(panel(text)["fields"]), expected, text)
+
+    def test_no_numeric_promotional_or_manufacturer_fallback(self):
+        for lines in [("Manufactured by: Alpine Foods", "Net Wt 120 g", "MRP 20"),
+                      ("20% FREE", "Made in India", "BEST BEFORE 10/25"),
+                      ("Ingredients: water", "Milk powder", "Salt"),
+                      ("Nutrition Facts", "Energy 50 kcal", "Total fat 4g")]:
+            self.assertEqual(values(panel(*lines)["fields"]), (None, None, None))
+        self.assertEqual(values(panel("Brand: Acme", "Mint Flavour")["fields"]), ("Acme", None, "Mint"))
+        self.assertEqual(values(extract_fields([box("Brand: Ghost", 5, confidence=.3)])), (None, None, None))
+
+    def test_compact_descriptors_preserve_printed_evidence_and_brand(self):
+        fields = panel("BRAND:NORTHSTAR", "WHOLEWHEAT", "BISCUITS", "FLAVOUR:MANGO")["fields"]
+        self.assertEqual(values(fields), ("NORTHSTAR", "WHOLE WHEAT BISCUITS", "MANGO"))
+        self.assertEqual(fields["product_name"]["source_text"], "WHOLEWHEAT BISCUITS")
+        self.assertEqual(panel("Buttermilk")["fields"]["product_name"]["value"], "Buttermilk")
+        self.assertEqual(panel("Energy", "Drink")["fields"]["product_name"]["value"], "Energy Drink")
+
+    def test_cannot_join_distant_or_disjoint_lines(self):
+        for other in (box("Cookies", 800), box("Cookies", 48, left=900),
+                      box("Cookies", 48, photo="other"), box("Cookies", 48, confidence=.2)):
+            fields = extract_fields([box("Oat", 10), other])
+            self.assertNotEqual(fields["product_name"]["value"], "Oat Cookies")
+
+    def test_multi_photo_selection_and_no_extra_screening_rules(self):
+        front = panel("Brand: Rain", "Oat Cookies", "Lemon Flavour")
+        back = panel("Brand: Other", "Product: Salt", "Flavor: Chilli", name="back", view="back")
+        for pair in ([front, back], [back, front]):
+            report = evaluate(pair, RULES)
+            self.assertEqual(values(report["fields"]), ("Rain", "Oat Cookies", "Lemon"))
+            self.assertFalse({"brand", "flavour"} & {c["id"] for c in report["checks"]})
+        for key in ("brand", "flavour"):
+            with self.assertRaises(ValueError):
+                correct_declaration({"compliance": report}, RULES, key, "Edited", "tester", "now")
+        plain = panel("Rice Crackers")
+        self.assertEqual(values(evaluate([back, plain], RULES)["fields"]), (None, "Rice Crackers", None))
+
+    def test_retakes_preserve_prior_readings_and_officer_corrections(self):
+        old = panel("Brand: Rain", "Product: Soap", "Flavor: Mint")
+        new = panel("Brand: Wave", "Product: Hand Wash", name="new")
+        report = evaluate([old], RULES)
+        before = deepcopy(report)
+        replaced = reassess(report, [old], [new], RULES, "product_name")
+        self.assertEqual(values(replaced["fields"]), ("Wave", "Hand Wash", None))
+        self.assertEqual(report, before)
+        corrected, _ = correct_declaration({"compliance": report}, RULES, "product_name",
+                                           "Mint Soap", "tester", "now")
+        current = reassess(corrected, [old], [new], RULES, "product_name")
+        self.assertEqual(values(current["fields"]), ("Rain", "Mint Soap", "Mint"))
+
+    def test_legacy_recapture_and_summary(self):
+        old = panel("MRP 20")
+        report = evaluate([old], RULES)
+        for key in ("brand", "flavour"):
+            del report["fields"][key]
+        self.assertNotIn("brand", identity_summary(report["fields"]))
+        new = panel("Brand: Dawn", "Product: Shampoo", name="extra")
+        fresh = reassess(report, [old], [new], RULES, "product_name")
+        self.assertEqual(values(fresh["fields"]), ("Dawn", "Shampoo", None))
+
+    def test_catalogue_title_and_brand_remain_advisory(self):
+        fields = panel("Brand: North", "Product: Wafers", "Flavour: Mint")["fields"]
+        before = deepcopy(fields)
+        product = {"brands": "North, South", "product_name": "North Mint Wafers"}
+        comparison = compare_fields(fields, product)
+        self.assertEqual(comparison["brand"]["status"], "match")
+        self.assertEqual(comparison["product_name"]["status"], "match")
+        other = compare_fields(fields, {"brands": "South", "product_name": "North Lemon Wafers"})
+        self.assertEqual(other["brand"]["status"], "different")
+        self.assertEqual(other["product_name"]["status"], "different")
+        self.assertEqual(fields, before)
+        fields["flavour"]["image_id"] = "foreign"
+        self.assertEqual(compare_fields(fields, product)["product_name"]["status"], "different")
+        fields["brand"]["confidence"] = .2
+        self.assertEqual(compare_fields(fields, product)["brand"]["status"], "uncertain")
+
+    def test_old_catalogue_snapshot_reuses_fresh_photo_without_mutation(self):
+        snapshot = {"catalogue": {"product": {"brands": "North", "product_name": "North Mint Tea"},
+                                   "comparisons": {"product_name": {"status": "missing"}}}}
+        original = deepcopy(snapshot)
+        current = compare_recapture(snapshot, [panel("Brand: North", "Product: Tea", "Mint Flavour")])
+        self.assertEqual(current["product_name"]["status"], "match")
+        self.assertEqual(current["brand"]["status"], "match")
+        self.assertEqual(original, snapshot)
+        self.assertEqual(compare_recapture(snapshot, [{"fields": {}}]), original["catalogue"]["comparisons"])

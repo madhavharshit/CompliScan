@@ -1269,7 +1269,7 @@ function paintHistory(el, scans, days) {
 }
 
 function paintBrandChart(el, scans) {
-  const byBrand = {};
+  const byBrand = Object.create(null);
   scans.forEach((s) => {
     byBrand[s.brand] = byBrand[s.brand] || { brand: s.brand, scans: 0, viol: 0 };
     byBrand[s.brand].scans += 1;
@@ -1307,7 +1307,7 @@ function paintBrandChart(el, scans) {
 }
 
 function paintDonut(el, scans) {
-  const byBrand = {};
+  const byBrand = Object.create(null);
   scans.forEach((s) => {
     if (s.status !== "NON-COMPLIANT") return;
     byBrand[s.brand] = (byBrand[s.brand] || 0) + 1;
@@ -1361,8 +1361,9 @@ function paintViolCats(el, scans) {
 function productRows(scans) {
   const map = {};
   scans.forEach((s) => {
-    const k = `${s.product}|||${s.brand}`;
-    map[k] = map[k] || { product: s.product, brand: s.brand, scans: 0, viol: 0, last: "", lastRun: "", cats: new Set(), reports: [] };
+    const k = JSON.stringify([s.product, s.brand, s.flavour || null]);
+    map[k] = map[k] || { product: s.product, brand: s.brand, flavour: s.flavour,
+      scans: 0, viol: 0, last: "", lastRun: "", cats: new Set(), reports: [] };
     const r = map[k];
     r.scans += 1;
     if (s.status === "NON-COMPLIANT") r.viol += 1;
@@ -1375,7 +1376,8 @@ function productRows(scans) {
   });
   return Object.values(map).map((rr) => {
     rr.reports.sort((a, b) => (b.date > a.date ? 1 : -1));
-    return { ...rr, category: productCategory(rr.product), sku: skuFor(rr.product, rr.brand),
+    const displayName = [rr.product, rr.flavour].filter(Boolean).join(" · ");
+    return { ...rr, displayName, category: productCategory(rr.product), sku: skuFor(displayName, rr.brand),
       rate: rr.scans ? 100 * rr.viol / rr.scans : 0, cats: [...rr.cats] };
   });
 }
@@ -1396,7 +1398,7 @@ function paintProducts(el, scans) {
     if (state.prodBrand !== "all" && r.brand !== state.prodBrand) return false;
     if (state.prodCat !== "all" && r.category !== state.prodCat) return false;
     if (state.prodViol !== "all" && !r.cats.includes(state.prodViol)) return false;
-    if (q && !`${r.product} ${r.brand} ${r.sku}`.toLowerCase().includes(q)) return false;
+    if (q && !`${r.displayName} ${r.brand} ${r.sku}`.toLowerCase().includes(q)) return false;
     return true;
   });
   const sorters = {
@@ -1415,7 +1417,8 @@ function paintProducts(el, scans) {
   const slice = rows.slice(start, start + per);
   $("#prod-tbody", el).innerHTML = slice.map((r, i) => `<tr class="tr-anim">
       <td class="muted">${start + i + 1}</td>
-      <td><div class="prod-cell"><div><b>${esc(r.product.length > 26 ? r.product.slice(0, 25) + "..." : r.product)}</b><div class="muted small">${esc(r.sku)}</div></div></div></td>
+      <td><div class="prod-cell"><div><b title="${esc(r.product)}">${esc(r.product.length > 26 ? r.product.slice(0, 25) + "..." : r.product)}</b>
+        <div class="small">${r.flavour ? esc(r.flavour) + " · " : ""}<span class="muted">${esc(r.sku)}</span></div></div></div></td>
       <td>${esc(r.brand.length > 18 ? r.brand.slice(0, 17) + "..." : r.brand)}</td>
       <td>${esc(r.category)}</td>
       <td><b>${r.scans}</b></td><td><b>${r.viol}</b></td>
@@ -1495,7 +1498,7 @@ function openProdHistPortal(b, r) {
     document.body.appendChild(host);
   }
   host.innerHTML = `
-    <div class="prod-hist-head"><b>${esc(r.product)}</b><div class="muted small">${esc(r.brand)} · all ${r.reports.length} scan${r.reports.length === 1 ? "" : "s"} on record</div></div>
+    <div class="prod-hist-head"><b>${esc(r.displayName)}</b><div class="muted small">${esc(r.brand)} · all ${r.reports.length} scan${r.reports.length === 1 ? "" : "s"} on record</div></div>
     ${r.reports.slice(0, 8).map((rp) => `<button class="prod-hist-row" data-prod="${esc(rp.run_id)}">
         <span class="ph-top">${statusChip(rp.status)}<span>${esc(fmtDate(rp.date))}</span></span>
         <span class="ph-meta">${esc(rp.city || "—")} · ${esc(rp.officer_name || "—")} · ${esc((rp.run_id || "").slice(0, 8))}</span>
@@ -1534,7 +1537,7 @@ if (!window._closeProdHist) {
 }
 
 function paintInsights(el, scans, kpis) {
-  const byBrand = {};
+  const byBrand = Object.create(null);
   scans.forEach((s) => {
     byBrand[s.brand] = byBrand[s.brand] || { brand: s.brand, scans: 0, viol: 0, cats: {} };
     byBrand[s.brand].scans += 1;
@@ -2306,7 +2309,7 @@ function paintOverviewTab(host, runId, d, fu, r, issues, revisits) {
       <div class="card">
         ${firstImg ? `<div class="det-photo"><img src="${esc(firstImg.annotated_url)}" alt="Product photo"></div>` : ""}
         <div class="det-name">${esc(d.product)}</div>
-        <div class="det-brand">${esc(d.brand)}</div>
+        <div class="det-brand">${esc([d.brand, d.flavour].filter(Boolean).join(" · "))}</div>
         <div style="margin-bottom:10px; display:flex; gap:8px; flex-wrap:wrap;">${statusChip(d.status)}</div>
         <div class="det-kv"><span class="k">Inspection</span><span class="v">${esc(d.inspection_id)}</span></div>
         <div class="det-kv"><span class="k">Location</span><span class="v">${esc(d.city)}${d.lat != null ? ` (${Number(d.lat).toFixed(4)}°, ${Number(d.lng).toFixed(4)}°)` : ""}</span></div>

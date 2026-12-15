@@ -230,6 +230,35 @@ class InspectionAPI(unittest.TestCase):
                                     json=dict(self.change, field="mrp", value="120"))
         self.assertEqual(response.json()["compliance"]["conflicts"][0]["values"], [80, 120])
 
+    def test_manufacturer_correction_never_relabels_the_brand(self):
+        self.row["result"]["compliance"] = assessment("Brand: Vale", "Product: Tea", "Flavor: Mint")
+        response = self.client.post(self.route, headers=self.headers,
+                                    json=dict(self.change, field="manufacturer", value="North Foods"))
+        self.assertEqual(response.status_code, 200)
+        changes = self.collection.update_one.call_args.args[1]["$set"]
+        self.assertNotIn("brand", changes)
+        self.assertEqual(changes["result.compliance"]["fields"]["brand"]["value"], "Vale")
+
+    def test_new_title_recapture_updates_summary_without_rewriting_the_original(self):
+        first = self.prepare_recapture()
+
+        def recognize(image, filename, image_id):
+            boxes = photo("Brand: Vale", "Product: Tea", "Flavor: Mint")["boxes"]
+            for box in boxes:
+                box.image_id = image_id
+            return boxes
+
+        self.ocr.side_effect = recognize
+        response = self.append(target="product_name", views=["front"])
+        self.assertEqual(response.status_code, 200)
+        current = response.json()
+        changes = self.collection.update_one.call_args.args[1]["$set"]
+        self.assertEqual((changes["brand"], changes["product"], changes["flavour"]), ("Vale", "Tea", "Mint"))
+        self.assertEqual(current["images"][0], first["images"][0])
+        self.assertEqual(current["recaptures"][0]["previous_assessment"], first["compliance"])
+        self.assertEqual(current["compliance"]["fields"]["brand"]["image_id"], current["images"][1]["image_id"])
+        self.lookup.assert_called_once()
+
     def test_validation_and_revision(self):
         for payload, status in [(dict(self.change, value="31/04/2025"), 422),
                                 (dict(self.change, revision=2), 409),

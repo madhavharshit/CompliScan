@@ -47,3 +47,15 @@ test("guidance uses active checks, panel-specific hints and Hindi translations",
   assert.equal(guide("package", "en").side, "");
   assert.deepEqual(targets(inspection({ id: "date", status: "PASS" }), "en"), []);
 });
+
+test("a brand mismatch requests the front without adding another declaration", () => {
+  const run = inspection({ id: "product_name", status: "PASS" });
+  run.catalogue = { comparisons: { brand: { status: "different", catalogue: "Hill" } } };
+  const [item] = targets(run, "en");
+  assert.equal(item.key, "product_name");
+  assert.equal(item.side, "front");
+  assert.match(item.reason, /Brand.*Hill/);
+  assert.match(targets(run, "hi")[0].reason, /ब्रांड/);
+  run.recaptures = [{ comparisons: { brand: { status: "match" } } }];
+  assert.deepEqual(targets(run, "en"), []);
+});
