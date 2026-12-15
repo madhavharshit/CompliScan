@@ -23,7 +23,7 @@ from app.config import RULES_PATH
 from app.ocr import OCRBox, assess_readability, decode_upload, image_quality
 from app.preview import hints_from_boxes
 
-FIELDS = ("mrp", "net_quantity", "date", "product_name", "country_of_origin",
+FIELDS = ("mrp", "net_quantity", "date", "product_name", "brand", "flavour", "country_of_origin",
           "manufacturer", "address", "consumer_care")
 DETECT = ("mrp", "net_quantity")
 SPLITS = ("dev", "train", "val", "test")
@@ -95,7 +95,7 @@ def match(key, value):
     if key == "mrp":
         return round(float(value), 2)
     text = str(value).casefold()
-    if key == "product_name":
+    if key in ("product_name", "brand", "flavour"):
         return "".join(c for c in text if c.isalnum())
     return re.sub(r"\s+", "", text)
 

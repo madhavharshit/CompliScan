@@ -23,7 +23,7 @@
 <script>
 const bundle=__PILOT_DATA__;
 const $=id=>document.getElementById(id), rows=bundle.rows, draft=structuredClone(rows);
-const names={mrp:"MRP",net_quantity:"Net quantity",date:"Packing date",product_name:"Product name",country_of_origin:"Origin",manufacturer:"Manufacturer",consumer_care:"Consumer care",address:"Address"};
+const names={mrp:"MRP",net_quantity:"Net quantity",date:"Packing date",brand:"Brand",product_name:"Product name",flavour:"Flavour",country_of_origin:"Origin",manufacturer:"Manufacturer",consumer_care:"Consumer care",address:"Address"};
 const photo=$("photo"), stage=$("stage"), field=$("field"), kind=$("kind"), val=$("value");
 let index=0, box=null, anchor=null, dirty=false;
 const failures=r=>bundle.score.failures.filter(f=>f.id===r.id);

@@ -45,6 +45,14 @@ Supported browsers can indicate EAN-13 or QR presence in the viewfinder. The ser
 
 The optional multipart `views` field on `POST /api/scan` repeats once per file in upload order. Values are `front`, `back`, `left`, `right`, `top`, `bottom` or `unknown`. Older clients may omit it. Each accepted image includes `view` and `barcodes` (an `ean13` array and `qr_detected` flag, or `unavailable: true` on decoder failure).
 
+### Product identity
+
+The scanner reads **brand**, **product name** and **flavour** from one photograph. It looks for printed labels, trademark symbols and a prominent heading. Nearby words and vertically aligned lines can form one name. A separate flavour label or badge can supply the variant. A description such as “Chocolate Milk” stays together when there is no distinct flavour marker. Open **Evidence** and select a reading to inspect its source region.
+
+New scans keep the manufacturer separate from the brand. The product name remains a screening field. Brand and flavour are optional OCR readings and add no screening checks. Low-confidence readings stay available in the evidence view. The supervisor Products view separates flavours. Existing records retain their original stored summaries, including older brands derived from the manufacturer.
+
+This is a geometry and vocabulary heuristic over existing OCR. English label cues, spacing and visible word boundaries matter. A logo may be misread, distant lines may remain separate and exact wording needs visual confirmation. There is no new trained model.
+
 ### Best frame before OCR
 
 By default, each tap in **Live capture** compares up to three frames on the device, roughly 140 ms apart. Hold the package steady for a moment. The app prefers frames without warnings, then compares preview scores. A tie keeps the earlier frame. Only the chosen frame becomes a full-resolution JPEG in the selection. The other samples stay in temporary camera buffers. Uncheck the option for a single shutter frame. Cancel discards the pending capture.
@@ -75,7 +83,7 @@ Only new photos go through OCR. A successful revision appends the accepted photo
 
 On the capture screen, select **Compare with Open Food Facts** for a food package. Include a readable EAN-13 and the printed product name and net quantity. The selection resets for each inspection. API clients can send `compare_food=true` with `POST /api/scan`. The default is off. Only a single distinct, validated EAN from accepted photos can trigger a request. The lookup sends the number to Open Food Facts without photographs, OCR text, location, inspection identifiers or officer details.
 
-The officer summary, history and supervisor overview show the same saved `catalogue` snapshot. It records the source, retrieval time, barcode photos and the original OCR comparison. Later corrections update the assessment independently. The catalogue never supplies missing evidence. Name comparison handles case, spacing and punctuation. Quantities use decimal conversion within mass, volume or count. Missing readings, low confidence, incompatible units and ambiguous multipacks need manual review. Brand is shown for context because the listed brand may differ from the named manufacturer. A difference can reflect OCR or catalogue errors.
+The officer summary, history and supervisor overview show the same saved `catalogue` snapshot. It records the source, retrieval time, barcode photos and the original OCR comparison. Later corrections update the assessment independently. The catalogue never supplies missing evidence. Name comparison handles case, spacing and punctuation. Quantities use decimal conversion within mass, volume or count. Missing readings, low confidence, incompatible units and ambiguous multipacks need manual review. The printed brand is compared separately with the listed brands. A catalogue title can include brand or flavour when those words are also visible in the same photograph. A mismatch can prompt a new front photo. A difference can reflect OCR or catalogue errors.
 
 Set `OPEN_FOOD_FACTS_MODE` to `staging` for development, `production` for the public catalogue (default), or `off` to disable lookups server-wide. The local SQLite files `data/off-staging.sqlite` and `data/off.sqlite` isolate the two environments. Each holds up to 2,000 product entries. Hits expire after 24 hours and confirmed misses after one hour. During an outage the app labels cached products less than seven days old as outdated. A failed lookup leaves the inspection usable. Requests use a three-second socket timeout and the shared cache admits up to 15 product requests per minute. Deployments sharing an outbound IP across hosts need a shared rate limiter.
 
@@ -85,7 +93,7 @@ Catalogue data © [Open Food Facts contributors](https://world.openfoodfacts.org
 
 The [India pilot](benchmarks/india/README.md) includes 27 photograph references, an offline annotation reviewer, RapidOCR replay, a Tesseract comparison and a two-class YOLO export. Use this development set to diagnose errors. It cannot measure accuracy on unseen packages.
 
-The [front-label evaluation](benchmarks/india/holdout.md) compares full and preview OCR on 50 additional products. Both matched 14 of 50 titles exactly. Preview titles require a visual check before they count toward capture readiness. The labels await independent review, and the sample has too few fine-print fields to estimate inspection accuracy.
+The [front-label evaluation](benchmarks/india/holdout.md) compares full and preview OCR on 50 additional products. With Phase 5.2, full analysis matched 18 titles and preview matched 22, up from 14 each. Preview titles require a visual check before they count toward capture readiness. The labels await independent review. Brand and flavour accuracy remain unmeasured on these photos.
 
 ## Verify a change
 

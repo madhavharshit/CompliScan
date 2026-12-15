@@ -2,7 +2,24 @@
 
 Both OCR paths matched the printed title on 14 of 50 front photos. A brand alone, a flavour or one line of a stacked name often replaced the title. For instance, both returned “Amul” for a “Pasteurised Butter” pack. The capture screen now asks the officer to compare a suggested name with the original before counting it. Confirmation affects capture guidance only.
 
-## Results
+## Phase 5.2 replay
+
+The [paired results](identity-results.json) use the unchanged 50 photo hashes, expected titles and cached OCR responses. The baseline at [f945c43](https://github.com/sawaransh/CompliScan/commit/f945c434fe3a2057deaeadf411c354f88edfec25) was replayed before editing. Development used synthetic fixtures and the 12 title-labelled photos from the earlier pilot. The revised selector combines aligned words and neighbouring rows, reads printed identity cues and keeps brand and flavour separate from the title.
+
+| Title outcome | Full OCR | Preview |
+| --- | ---: | ---: |
+| Previous exact | 14/50 | 14/50 |
+| Phase 5.2 exact | 18/50 | 22/50 |
+| Newly exact | 9 | 12 |
+| Previously exact, now wrong or missed | 5 | 4 |
+| Wrong | 31 | 25 |
+| Missed | 1 | 3 |
+
+All scored non-title outcomes remained unchanged. This reuses the prior evaluation set, so the comparison measures the effects of the extractor change on those photos. It does not measure new OCR latency or predict accuracy in the field. Product headings sometimes include integral brand or variant words. The original labels remain unchanged, including these ambiguous cases. Neither brand nor flavour has separate ground truth here. The annotation reviewer now accepts both as optional fields on new datasets.
+
+To replay with the saved caches, use the shell function below with `holdout score --out data/phase5/identity-full.json` and `holdout score --engine preview --out data/phase5/identity-preview.json`. Preserve the original files when comparing versions.
+
+## Phase 5.1 results
 
 | Target | Full OCR exact | Preview exact |
 | --- | ---: | ---: |

@@ -132,6 +132,21 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(outcome("mrp", None, 5), "false_positive")
         self.assertEqual(outcome("mrp", None, None), "correct_absence")
 
+    def test_optional_identity_labels_and_paired_title_results(self):
+        row = dict(self.rows[0], expected={"brand": "North Star", "flavour": "Mint"}, regions={})
+        validate([row])
+        self.assertEqual(outcome("brand", "North Star", "NORTHSTAR"), "exact")
+        self.assertEqual(outcome("flavour", "Mint", "Lime"), "wrong")
+        directory = ROOT / "benchmarks/india"
+        baseline = json.loads((directory / "holdout-results.json").read_text())
+        replay = json.loads((directory / "identity-results.json").read_text())
+        self.assertEqual(replay["manifest_sha256"], baseline["manifest_sha256"])
+        for mode, result in replay["runs"].items():
+            self.assertEqual(result["before"], baseline["runs"][mode]["by_field"]["product_name"])
+            self.assertEqual(sum(result["after"].values()), result["photos"])
+            self.assertEqual(result["after"]["exact"] - result["before"]["exact"],
+                             result["gained"] - result["lost"])
+
     def test_partial_labels_are_excluded_and_absences_export_empty(self):
         with TemporaryDirectory() as tmp:
             folder = Path(tmp)

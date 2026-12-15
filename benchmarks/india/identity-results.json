@@ -1,0 +1,41 @@
+{
+  "baseline_commit": "f945c434fe3a2057deaeadf411c354f88edfec25",
+  "runs": {
+    "full": {
+      "photos": 50,
+      "before": {
+        "wrong": 36,
+        "exact": 14
+      },
+      "after": {
+        "exact": 18,
+        "wrong": 31,
+        "missed": 1
+      },
+      "gained": 9,
+      "lost": 5,
+      "unchanged_other_failures": true
+    },
+    "preview": {
+      "photos": 50,
+      "before": {
+        "wrong": 35,
+        "exact": 14,
+        "missed": 1
+      },
+      "after": {
+        "exact": 22,
+        "wrong": 25,
+        "missed": 3
+      },
+      "gained": 12,
+      "lost": 4,
+      "unchanged_other_failures": true
+    }
+  },
+  "manifest_sha256": "5c6fa71730bd3c2568fa64c37e72fc18937fcd9ed7711ad0bc079ee787cd6590",
+  "version": {
+    "onnxruntime": "1.32.0",
+    "rapidocr-onnxruntime": "1.4.4"
+  }
+}
