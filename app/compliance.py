@@ -5,7 +5,8 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
-from .adaptive import REVIEW_STATUSES, readings
+from .adaptive import REVIEW_STATUSES, comparable
+from .regions import photo_readings
 from .declarations.extractor import extract_fields
 from .declarations.identity import IDENTITY_KEYS, identity_rank
 from .declarations.validation import invalid_reason, normalized_quantity
@@ -38,6 +39,14 @@ def _check_quantities(field, readings):
         field["alternatives"] = list(quantities.values())
 
 
+def _region_conflict(key, first, second):
+    """A crop-only number from another photo warrants review, never an extra sticker."""
+    return (key in {"mrp", "date"} and first and second
+            and any(f.get("ocr_status") == "region_only" for f in (first, second))
+            and all(f.get("detected") and not invalid_reason(key, f["value"]) for f in (first, second))
+            and comparable(key, first["value"]) != comparable(key, second["value"]))
+
+
 def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]:
     """Join nearby text within one photo only, then compare complete fields."""
     if not image_results:
@@ -51,9 +60,11 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
     for image in image_results:
         # Display fields can include optional semantic hints. Keep verdicts
         # deterministic and leave those fields untouched when adding coverage.
-        extracted, audit = readings(image)
-        if audit:
-            disputed.update(key for key, pair in audit["fields"].items() if pair["status"] == "disagree")
+        extracted, _, regions = photo_readings(image)
+        disputed.update(key for key, field in extracted.items()
+                        if not key.startswith("_") and field.get("ocr_status") == "disagree")
+        if regions.get("net_quantity", {}).get("prior"):
+            quantities.append(regions["net_quantity"]["prior"])
         mrp_values.extend(extracted["_mrp_values"])
         quantities.append(extracted["net_quantity"])
         # Do not splice a logo from one photo onto a different product title.
@@ -65,6 +76,12 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
             if key.startswith("_") or key in IDENTITY_KEYS:
                 continue
             current = fields.get(key)
+            if _region_conflict(key, current, candidate):
+                disputed.add(key)
+            if current and "region_only" in (current.get("ocr_status"), candidate.get("ocr_status")):
+                if _rank(key, candidate) > _rank(key, current):
+                    fields[key] = candidate
+                continue
             # Keep the first photo on ties, including its box and source text.
             if current is None or (candidate["detected"], candidate["confidence"]) > (
                 current["detected"], current["confidence"]
@@ -135,6 +152,9 @@ def reassess(previous, images, additions, rules, target):
                         fields[extra] = fresh["fields"][extra]
 
     combined = images + additions
+    for key in ("date", "mrp"):
+        if _region_conflict(key, previous["fields"].get(key), fresh["fields"].get(key)):
+            fields[key]["ocr_disputed"] = True
     for report in (previous, fresh):
         for key, field in report["fields"].items():
             if field.get("ocr_disputed") and key in fields:
@@ -169,6 +189,8 @@ def _screen(fields, images, rules, conflicts, importer):
             status = "NOT_ASSESSABLE" if weak_photo or score < 65 else "PASS"
             reason = (f"Photo readability score {score}/100. " +
                       ("Retake the small print in focus." if status != "PASS" else "Image quality sufficient for screening."))
+        elif not field.get("detected") and field.get("ocr_disputed"):
+            status, reason = "REVIEW", "OCR readings differ. Verify the value against the original photo."
         elif not field.get("detected"):
             status, reason = "NOT_ASSESSABLE", "Capture the declaration clearly before assessing it."
         elif (problem := invalid_reason(key, field.get("value"))):
@@ -181,6 +203,8 @@ def _screen(fields, images, rules, conflicts, importer):
             status, reason = "REVIEW", "OCR readings differ. Verify the value against the original photo."
         elif field.get("ocr_status") == "preview_only":
             status, reason = "REVIEW", "Only preview OCR found this value. Verify it on the original photo."
+        elif field.get("ocr_status") == "region_only":
+            status, reason = "REVIEW", "Only region OCR found this value. Verify it on the original photo."
         elif field.get("confidence", 0) < .55:
             status, reason = "REVIEW", "Low confidence. Officer verification required."
         else:

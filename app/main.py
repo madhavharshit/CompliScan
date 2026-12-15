@@ -12,6 +12,7 @@ from .barcodes import read_codes
 from .catalogue_comparison import compare_catalogue, compare_recapture
 from .open_food_facts import Catalogue
 from .adaptive import readings
+from .regions import apply_regions, capture_regions
 from .preview import preview_declarations, recognize_reduced
 from . import storage as cloud_store
 from .compliance import correct_declaration, evaluate, load_rules, reassess
@@ -168,7 +169,8 @@ def _validate_photos(files, views):
         raise HTTPException(422, "Supply one valid package view per photo")
 
 
-def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", previous=(), adaptive_ocr=False):
+def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", previous=(),
+                    adaptive_ocr=False, region_ocr=False):
     prefix = f"{batch}_" if batch else ""
     seen = {im.get("sha256") for im in previous}
     codes = {code for im in previous for code in im.get("barcodes", {}).get("ean13", [])}
@@ -208,9 +210,18 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
                 extra["adaptive_ocr"] = {"status": "unavailable"}
                 warnings.append(f"Photo {idx}: preview unavailable. Used full OCR.")
         resolver = GeminiSemanticResolver()
-        if "preview_boxes" in extra:
-            fields, comparison = readings(dict(boxes=boxes, quality=quality, **extra))
-            extra["adaptive_ocr"] = comparison
+        view = views[idx - 1] if views else None
+        if "preview_boxes" in extra or region_ocr:
+            photo = dict(boxes=boxes, quality=quality, image_id=image_id, view=view, **extra)
+            fields, comparison = readings(photo)
+            if comparison:
+                extra["adaptive_ocr"] = comparison
+            if region_ocr:
+                plans, raw = capture_regions(image, photo, fields)
+                fields, audit = apply_regions(fields, dict(regions=plans, region_boxes=raw))
+                extra.update(regions=audit, region_boxes=raw)
+                if any(region["status"] == "unavailable" for region in audit.values()):
+                    warnings.append(f"Photo {idx}: some regions could not be read. Earlier readings retained.")
             # Optional semantic hints remain display-only and cannot replace OCR.
             if resolver.enabled:
                 for key, hint in extract_fields(boxes, resolver).items():
@@ -230,7 +241,7 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
                               "backend": used_backend, "quality": quality, "boxes": boxes,
                               "fields": fields, "original_url": f"/files/{run_id}/{original_name}",
                               "annotated_url": f"/files/{run_id}/{annotated_name}",
-                              "view": views[idx - 1] if views else None,
+                              "view": view,
                               "barcodes": barcodes, "sha256": digest, **extra})
     # Validate the entire batch before sending any photos to shared storage.
     if cloud_store.is_cloudinary_enabled():
@@ -241,7 +252,7 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
     return image_results, warnings
 
 
-RAW_BOXES = ("boxes", "preview_boxes")
+RAW_BOXES = ("boxes", "preview_boxes", "region_boxes")
 
 
 def _stored_image(image):
@@ -251,8 +262,11 @@ def _stored_image(image):
 def _serialize_images(image_results):
     serialized = []
     for item in image_results:
+        raw = {key: [b.to_dict() for b in item[key]] for key in ("boxes", "preview_boxes") if key in item}
+        if "region_boxes" in item:
+            raw["region_boxes"] = {k: [b.to_dict() for b in boxes] for k, boxes in item["region_boxes"].items()}
         serialized.append({
-            **item, **{key: [b.to_dict() for b in item[key]] for key in RAW_BOXES if key in item},
+            **item, **raw,
             "fields": {k: v for k, v in item["fields"].items() if not k.startswith("_")},
         })
     return serialized
@@ -264,6 +278,7 @@ def scan(
     views: list[str] | None = Form(None),
     compare_food: bool = Form(False),
     adaptive_ocr: bool = Form(False),
+    region_ocr: bool = Form(False),
     backend: str = Form("paddle"),
     city: str = Form("Unknown"),
     lat: str = Form(""),
@@ -279,7 +294,7 @@ def scan(
     upload_dir, out_dir = UPLOAD_DIR/run_id, RUN_DIR/run_id
     upload_dir.mkdir(parents=True, exist_ok=True); out_dir.mkdir(parents=True, exist_ok=True)
     image_results, warnings = _process_photos(files, views, run_id, upload_dir, out_dir,
-                                              adaptive_ocr=adaptive_ocr)
+                                              adaptive_ocr=adaptive_ocr, region_ocr=region_ocr)
     if not image_results:
         return {"error": "No readable images were uploaded.", "warnings": warnings}
     rules = load_rules(RULES_PATH)
@@ -465,6 +480,7 @@ def get_result(run_id: str, sess: dict = Depends(require_roles("officer", "super
 def recapture(run_id: str, revision: int = Form(...), target: str = Form(...),
               files: list[UploadFile] = File(...), views: list[str] | None = Form(None),
               adaptive_ocr: bool = Form(False),
+              region_ocr: bool = Form(False),
               sess: dict = Depends(require_roles("officer"))):
     row = _inspection(run_id, sess)
     result = _current_result(row)
@@ -489,7 +505,8 @@ def recapture(run_id: str, revision: int = Form(...), target: str = Form(...),
     with TemporaryDirectory(dir=folder) as staging:
         work = Path(staging)
         additions, warnings = _process_photos(files, views, run_id, work / "uploads", work,
-                                              batch=batch, previous=images, adaptive_ocr=adaptive_ocr)
+                                              batch=batch, previous=images, adaptive_ocr=adaptive_ocr,
+                                              region_ocr=region_ocr)
         if not additions:
             raise HTTPException(422, warnings[0] if warnings else "No readable photos.")
         assessment = reassess(previous, images, additions, rules, target)

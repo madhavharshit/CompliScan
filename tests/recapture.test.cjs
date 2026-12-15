@@ -6,6 +6,15 @@ function inspection(...checks) {
   return { compliance: { checks, conflicts: [] } };
 }
 
+test("region-only suggestions ask for a photo until the officer verifies them", () => {
+  const run = inspection({id: "date", status: "REVIEW", field: {ocr_status: "region_only"}});
+  assert.match(targets(run, "en")[0].reason, /region OCR/);
+  assert.match(targets(run, "hi")[0].reason, /हिस्से/);
+  run.compliance.checks[0].status = "PASS";
+  run.compliance.checks[0].field.officer_verified = true;
+  assert.deepEqual(targets(run, "en"), []);
+});
+
 test("OCR disagreements take priority and preview-only fields request confirmation", () => {
   const run = inspection(
     {id: "date", status: "REVIEW", field: {ocr_status: "preview_only"}},

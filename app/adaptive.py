@@ -4,10 +4,10 @@ from decimal import Decimal
 from .declarations.extractor import extract_fields
 from .declarations.validation import invalid_reason, normalized_date, normalized_quantity
 
-REVIEW_STATUSES = {"preview_only", "disagree"}
+REVIEW_STATUSES = {"preview_only", "region_only", "disagree"}
 
 
-def _comparable(key, value):
+def comparable(key, value):
     text = " ".join(str(value).casefold().split())
     if key == "mrp" and not invalid_reason(key, text):
         return Decimal(text.replace(",", ""))
@@ -23,7 +23,7 @@ def _choose(key, full, preview):
         return "preview", "preview_only"
     if not preview:
         return "full", "full_only"
-    same = _comparable(key, full["value"]) == _comparable(key, preview["value"])
+    same = comparable(key, full["value"]) == comparable(key, preview["value"])
     status = "agree" if same else "disagree"
     valid = [not invalid_reason(key, f["value"]) for f in (full, preview)]
     if valid[0] != valid[1]:
@@ -37,7 +37,7 @@ def _choose(key, full, preview):
     return ("preview" if delta > 0 else "full"), status
 
 
-def _project(box, original, reduced):
+def project(box, original, reduced):
     return [min(original[i % 2], max(0, round(v * original[i % 2] / reduced[i % 2])))
             for i, v in enumerate(box)]
 
@@ -69,7 +69,7 @@ def select_fields(full, preview, original_size, preview_size):
             continue
         field = dict(pair[source], ocr_source=source, ocr_status=status)
         if source == "preview" and field["bbox"]:
-            field["bbox"] = _project(field["bbox"], original_size, preview_size)
+            field["bbox"] = project(field["bbox"], original_size, preview_size)
         if key == "mrp":
             # Reassessment must only count prices from independent full photos.
             field["full_mrp"] = full[key]["value"]

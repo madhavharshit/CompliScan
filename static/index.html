@@ -125,6 +125,12 @@
             <small data-i18n>During analysis, read a smaller copy of each photo too. Both readings are saved for review. This can take longer.</small>
           </span>
         </label>
+        <label class="food-option">
+          <input type="checkbox" id="region-ocr" checked>
+          <span><b data-i18n>Reread label regions</b>
+            <small data-i18n>Zoom in on the name, MRP, manufacturing date and net quantity. Up to four extra reads per photo can take longer.</small>
+          </span>
+        </label>
         <label class="food-option" id="catalogue-option">
           <input type="checkbox" id="compare-food">
           <span><b data-i18n>Compare with Open Food Facts</b>
@@ -247,6 +253,10 @@
             <summary></summary>
             <div></div>
           </details>
+          <details class="catalogue" id="sum-regions" hidden>
+            <summary></summary>
+            <div></div>
+          </details>
 
           <div class="card">
             <div class="card-head">
@@ -357,6 +367,7 @@
             <label class="ev-toggle"><input type="checkbox" id="ev-show-ocr"> <span data-i18n>Show OCR boxes</span></label>
           </div>
           <div class="ev-viewer" id="ev-viewer"><img id="ev-image" alt="Package evidence image"><div class="ev-overlay" id="ev-overlay" aria-label="OCR text regions"></div></div>
+          <p class="ev-help" id="ev-region-help" hidden data-i18n>The dashed outline shows the reread region. The solid box marks the selected text.</p>
           <p class="ev-help" data-i18n>Tap an extracted declaration above to spotlight its evidence. Use OCR boxes to inspect every detected text region.</p>
           <a class="list-row" id="ev-full" href="#" target="_blank" rel="noopener">
             <div class="lr-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2.4" stroke="currentColor" stroke-width="1.6"/><circle cx="8.3" cy="9.3" r="1.6" stroke="currentColor" stroke-width="1.5"/><path d="m4 17 5-5 3.2 3.2L16 10.5l4 4.5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
