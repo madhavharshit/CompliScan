@@ -29,6 +29,15 @@ class RapidOCREngine:
         except Exception:
             return [0, 0, 0, 0]
 
+    def text_lines(self, image):
+        lines, _ = self.ocr(cv2.cvtColor(image, cv2.COLOR_BGR2RGB), use_cls=False, use_rec=False)
+        return lines or []
+
+    def direction(self, line):
+        votes, _ = self.ocr(cv2.cvtColor(line, cv2.COLOR_BGR2RGB),
+                            use_det=False, use_cls=True, use_rec=False)
+        return votes[0] if votes else ("", 0.)
+
     def detect_text(self, image: np.ndarray) -> List[Dict[str, Any]]:
         if not self.available or image is None or image.size == 0:
             return []

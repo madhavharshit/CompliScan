@@ -20,6 +20,7 @@ from app.preprocessing.image_processing import (
 )
 from app.ocr.paddle_ocr import merge_ocr_results
 from app.ocr.rapid_ocr import get_rapid_engine
+from app.preprocessing.corrections import prepare
 from app.extraction.field_extractor import get_field_extractor
 from app.compliance.rule_engine import get_rule_engine
 from app.evidence.annotator import get_annotator, encode_image_to_base64 as annotator_encode
@@ -240,6 +241,16 @@ def _fields_to_schema(extracted_fields: List[dict]) -> List[dict]:
 @app.post("/api/preview")
 def preview(image: UploadFile = File(...)):
     """One bounded inference pass without variants, rules or annotation."""
+    return _bounded_read(image)
+
+
+@app.post("/api/corrected")
+def corrected(image: UploadFile = File(...)):
+    """Return native corrected readings and the reverse transform to the input JPEG."""
+    return _bounded_read(image, correct=True)
+
+
+def _bounded_read(image, correct=False):
     if not ocr_engine.available:
         raise HTTPException(503, "OCR model unavailable")
     limit = 1024 * 1024
@@ -255,10 +266,14 @@ def preview(image: UploadFile = File(...)):
                 raise ValueError()
             rgb = ImageOps.exif_transpose(photo).convert("RGB")
         frame = cv2.cvtColor(np.asarray(rgb), cv2.COLOR_RGB2BGR)
+        if correct:
+            aligned, transform = prepare(frame, ocr_engine)
+            return {"ocr_results": ocr_engine.detect_text(aligned) if transform["steps"] else [],
+                    "preprocessing": transform}
         return {"ocr_results": ocr_engine.detect_text(frame)}
     except (OSError, ValueError, Image.DecompressionBombError) as exc:
         raise HTTPException(422, "Invalid preview JPEG") from exc
-    except RuntimeError as exc:
+    except (RuntimeError, cv2.error, np.linalg.LinAlgError) as exc:
         raise HTTPException(503, "Preview unavailable") from exc
     finally:
         _preview_slots.release()
