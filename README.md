@@ -41,9 +41,19 @@ Open **Live capture** on localhost or HTTPS. Choose the package view and take a 
 
 The browser samples the centre of a small preview every 350 ms. Brightness, clipped highlights, edge density and Laplacian energy drive the hints and the 0–100 preview score. White packaging can resemble glare and patterned backgrounds can look sharp. The score is uncalibrated. It never blocks the shutter. Only selected photos are sent for analysis. The backend still runs its own full-image quality checks.
 
-Supported browsers can indicate EAN-13 or QR presence in the viewfinder. The server independently decodes accepted photos with ZXing, checks EAN-13 digits and saves the identifiers and QR presence per image. Different identifiers prompt a same-product check. The app does not follow QR links, store decoded QR payloads, query external product catalogues or use barcode hints to change declarations or verdicts. The original photograph still contains any visible code.
+Supported browsers can indicate EAN-13 or QR presence in the viewfinder. The server independently decodes accepted photos with ZXing, checks EAN-13 digits and saves the identifiers and QR presence per image. Different identifiers prompt a same-product check. The app does not follow QR links, store decoded QR payloads or use barcode hints to change declarations or verdicts. The original photograph still contains any visible code.
 
 The optional multipart `views` field on `POST /api/scan` repeats once per file in upload order. Values are `front`, `back`, `left`, `right`, `top`, `bottom` or `unknown`. Older clients may omit it. Each accepted image includes `view` and `barcodes` (an `ean13` array and `qr_detected` flag, or `unavailable: true` on decoder failure).
+
+## Optional food catalogue comparison
+
+On the capture screen, select **Compare with Open Food Facts** for a food package. Include a readable EAN-13 and the printed product name and net quantity. The selection resets for each inspection. API clients can send `compare_food=true` with `POST /api/scan`. The default is off. Only a single distinct, validated EAN from accepted photos can trigger a request. The lookup sends the number to Open Food Facts without photographs, OCR text, location, inspection identifiers or officer details.
+
+The officer summary, history and supervisor overview show the same saved `catalogue` snapshot. It records the source, retrieval time, barcode photos and the original OCR comparison. Later corrections update the assessment independently. The catalogue never supplies missing evidence. Name comparison handles case, spacing and punctuation. Quantities use decimal conversion within mass, volume or count. Missing readings, low confidence, incompatible units and ambiguous multipacks need manual review. Brand is shown for context because the listed brand may differ from the named manufacturer. A difference can reflect OCR or catalogue errors.
+
+Set `OPEN_FOOD_FACTS_MODE` to `staging` for development, `production` for the public catalogue (default), or `off` to disable lookups server-wide. The local SQLite files `data/off-staging.sqlite` and `data/off.sqlite` isolate the two environments. Each holds up to 2,000 product entries. Hits expire after 24 hours and confirmed misses after one hour. During an outage the app labels cached products less than seven days old as outdated. A failed lookup leaves the inspection usable. Requests use a three-second socket timeout and the shared cache admits up to 15 product requests per minute. Deployments sharing an outbound IP across hosts need a shared rate limiter.
+
+Catalogue data © [Open Food Facts contributors](https://world.openfoodfacts.org/), available under [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) and [DbCL](https://opendatacommons.org/licenses/dbcl/1-0/) for individual contents. Review the [API usage and attribution guidance](https://openfoodfacts.github.io/openfoodfacts-server/api/) before distributing or deploying.
 
 ## Evaluate real package photos
 
@@ -59,6 +69,7 @@ python -m pip check
 python scripts/smoke_test.py
 python -m unittest discover -s tests -v
 node --test tests/camera.test.cjs
+node --check static/catalogue.js
 node --check static/app.js
 node --check static/supervise/dashboard.js
 ```

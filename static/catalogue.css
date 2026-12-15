@@ -1,0 +1,23 @@
+.food-option {
+  display: flex; align-items: flex-start; gap: 12px; padding: 10px 2px;
+  color: #15212f; font-size: 14px; cursor: pointer; line-height: 1.45;
+}
+.food-option input { flex: none; width: 21px; height: 21px; margin: 0; accent-color: #0b56b0; }
+.food-option small { display: block; font-size: 13px; color: #46566a; margin-top: 3px; }
+.catalogue {
+  margin: 14px 0; padding: 16px; border-radius: 14px;
+  background: white; color: #2c3a4b; font-size: 14px; line-height: 1.5;
+  overflow-wrap: anywhere; text-align: left;
+}
+.catalogue[hidden] { display: none; }
+.catalogue h3 { font-size: 16px; margin: 0 0 6px; color: #0a2540; }
+.catalogue p { font-size: 13px; margin: 6px 0; color: #46566a; }
+.catalogue a { color: #0b56b0; text-decoration: underline; font-size: 13px; }
+.catalogue a:focus-visible { outline: 3px solid #0a2540; outline-offset: 2px; }
+.catalogue-field { border-top: 1px solid #d7e0eb; padding: 10px 0; }
+.catalogue-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 5px; }
+.catalogue-heading span { font-size: 13px; }
+.catalogue .catalogue-caution { color: #794000; background: #fff2d9; padding: 1px 6px; font-weight: 600; }
+.catalogue dl { margin: 6px 0 0; display: grid; grid-template-columns: minmax(0, 35%) 1fr; gap: 4px 12px; }
+.catalogue dt { color: #46566a; font-weight: 400; }
+.catalogue dd { margin: 0; min-width: 0; }

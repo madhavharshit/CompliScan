@@ -2051,7 +2051,15 @@ async function vDetails(el, runId) {
   }));
   const host = $("#det-tab", el);
   if (tab === "followup") paintFollowupTab(host, runId, d, fu, stage, sla, revisits, issues);
-  else if (tab === "overview") paintOverviewTab(host, runId, d, fu, r, issues, revisits);
+  else if (tab === "overview") {
+    paintOverviewTab(host, runId, d, fu, r, issues, revisits);
+    if (r.catalogue) {
+      const panel = document.createElement("section");
+      panel.className = "catalogue";
+      renderCatalogue(panel, r, LANG);
+      host.prepend(panel);
+    }
+  }
   else if (tab === "report") paintCaseReportTab(host, runId, d, fu, issues, revisits);
   else if (tab === "challan") paintChallanTab(host, runId, d, fu, stage);
   else if (tab === "legal") paintLegalTab(host, runId, d, fu, stage);

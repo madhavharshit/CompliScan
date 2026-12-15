@@ -7,6 +7,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png">
 <link rel="apple-touch-icon" href="/static/img/logo-180.png">
 <link rel="stylesheet" href="/static/styles.css">
+<link rel="stylesheet" href="/static/catalogue.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
@@ -101,6 +102,12 @@
           <button class="btn btn-outline" id="native-camera" data-i18n>Use device camera</button>
         </div>
         <p id="view-guide" role="status"></p>
+        <label class="food-option">
+          <input type="checkbox" id="compare-food">
+          <span><b data-i18n>Compare with Open Food Facts</b>
+            <small data-i18n>For food packages only. Send the barcode number, never the photos, to check the name and quantity.</small>
+          </span>
+        </label>
 
         <div class="section-title"><span data-i18n>Selected photos</span> <span class="section-sub" id="photo-count-sub"></span></div>
         <div id="photo-strip"></div>
@@ -194,6 +201,7 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
           </div>
+          <section class="catalogue" id="sum-catalogue" hidden></section>
 
           <div class="card">
             <div class="card-head">
@@ -547,6 +555,7 @@
   </div>
 </dialog>
 <script src="/static/camera.js"></script>
+<script src="/static/catalogue.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

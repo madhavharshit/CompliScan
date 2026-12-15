@@ -141,6 +141,8 @@ const I18N = {
     // Capture
     "Upload photos": "फ़ोटो अपलोड करें",
     "Live capture": "लाइव कैप्चर",
+    "Compare with Open Food Facts": "Open Food Facts से तुलना करें",
+    "For food packages only. Send the barcode number, never the photos, to check the name and quantity.": "केवल खाद्य पैकेज के लिए। नाम और मात्रा जाँचने के लिए सिर्फ़ बारकोड नंबर भेजें, फ़ोटो नहीं।",
     "Package view": "पैकेज का भाग",
     "Unspecified": "चयन करें",
     "Take photo": "फ़ोटो लें",
@@ -678,7 +680,7 @@ function mapScanDoc(entry) {
     imageCount: entry.image_count || 0,
     parentRunId: entry.parent_run_id || null,
     followUp: fu,
-    raw: entry.result ? { inspection_id: entry.inspection_id, compliance: entry.result.compliance, images: entry.result.images, disclaimer: entry.result.disclaimer, legal_notice: entry.result.legal_notice, warnings: entry.result.warnings } : null,
+    raw: entry.result ? { ...entry.result, inspection_id: entry.inspection_id } : null,
     _doc: entry,
   };
 }
@@ -1611,6 +1613,7 @@ function startCaptureFlow(origin) {
   state.resultOrigin = origin;
   if (origin !== "revisit") state.pendingParentRun = state.pendingParentRun || null;
   state.photos = [];
+  $("#compare-food").checked = false;
   readingPhotos = false;
   $("#camera-fallback").hidden = true;
   renderPhotoStrip();
@@ -1778,6 +1781,7 @@ async function runAnalysis(shots) {
       formData.append("views", shot.view || "unknown");
     });
     formData.append("backend", "paddle");
+    if ($("#compare-food").checked) formData.append("compare_food", "true");
     // Officer identity comes from the signed-in session, not the client.
     if (state.location) {
       formData.append("lat", String(state.location.lat));
@@ -1888,6 +1892,7 @@ async function openHistoryEntry(id, origin) {
           inspection_id: detail.inspection_id || detail.result.inspection_id || entry.id,
           compliance: detail.result.compliance,
           images: detail.result.images,
+          catalogue: detail.result.catalogue,
           disclaimer: detail.result.disclaimer,
           legal_notice: detail.result.legal_notice,
           warnings: detail.result.warnings || [],
@@ -1962,6 +1967,7 @@ function renderSummary(data) {
     codes.prepend(alert);
   }
   codes.hidden = !codes.childElementCount;
+  renderCatalogue($("#sum-catalogue"), data, LANG);
   const entry = currentEntry();
   const locText = state.location
     ? `${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)}`
