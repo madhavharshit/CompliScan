@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Small print review · CompliScan</title>
+<style>
+*{box-sizing:border-box}body{font:1rem/1.5 system-ui,sans-serif;color:#14283f;background:#f4f7fa;margin:auto;padding:1rem;max-width:80rem}
+header,nav,.row{display:flex;gap:.65rem;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between}h1{font-size:1.35rem}h2{font-size:1.1rem;margin:0}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(18rem,24rem);gap:1rem;margin-block:1rem}
+aside,section{background:white;padding:1rem;border-radius:.5rem;border:1px solid #bdccdc}
+section{display:grid;place-items:center;min-height:15rem;background:#10243c}
+canvas{max-width:100%;height:auto;max-height:76vh;touch-action:none;cursor:crosshair}
+button,input,select{font:inherit;min-height:44px;border:1px solid #637994;border-radius:.35rem;background:white;color:inherit;padding:.4rem .65rem}
+button{cursor:pointer}button.primary{background:#084c87;color:white}button:disabled{opacity:.6;cursor:default}
+input:not([type=checkbox]),select{width:100%;min-width:0}
+input[type=checkbox]{min-height:1rem;width:1rem;vertical-align:middle}
+:focus-visible{outline:3px solid #007282;outline-offset:3px}
+fieldset{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-block:1rem;border:0;padding:0;min-width:0}
+fieldset label{min-width:0}legend{font-weight:600}aside>*{margin-bottom:.8rem}
+#state{font-weight:600;color:#184977}#message{color:#8c260e}
+@media(max-width:760px){main{grid-template-columns:1fr}canvas{max-height:50vh}section{padding:.4rem}}
+</style>
+<header><h1>CompliScan · Independent review</h1>
+<nav aria-label="Photos"><button id="prev">Previous</button><span id="count"></span><button id="next">Next</button></nav></header>
+<main>
+<section aria-label="Unlabelled package photograph"><canvas id="photo" aria-label="Package photo. Draw a rectangle or use the coordinate inputs."></canvas></section>
+<aside>
+<h2 id="state" role="status"></h2>
+<p>Mark the main visible instance of each field. Include its label and printed value. Exclude expiry dates and serving sizes. Flag unclear or multiple instances as uncertain.</p>
+<label>Declaration <select id="field"></select></label>
+<fieldset><legend>Box edges in percent</legend>
+<label>Left<input id="left" type="number" min="0" max="100" step="any"></label>
+<label>Top<input id="top" type="number" min="0" max="100" step="any"></label>
+<label>Right<input id="right" type="number" min="0" max="100" step="any"></label>
+<label>Bottom<input id="bottom" type="number" min="0" max="100" step="any"></label>
+</fieldset>
+<div class="row"><button id="apply">Apply box</button><button id="remove">Remove box</button></div>
+<p id="fields"></p>
+<div class="row"><button id="save" class="primary">Save photo</button><button id="empty">No fields</button><button id="skip">Uncertain</button></div>
+<p>Save each photo before moving on. Download your review before closing this tab. Unfinished photos stay pending.</p>
+<label>Reviewer ID<input id="reviewer" maxlength="64" autocomplete="off"></label>
+<p><label><input id="independent" type="checkbox"> I annotated these photos independently without seeing the first labels.</label></p>
+<button id="download" class="primary">Download review</button>
+<p id="message" role="alert"></p>
+</aside></main>
+<footer>Open Food Facts contributors · See credits.txt for image attribution.</footer>
+<script>
+const bundle=__BUNDLE__, $=id=>document.getElementById(id);
+const canvas=$("photo"), ctx=canvas.getContext("2d"), field=$("field");
+const edges=["left","top","right","bottom"], records={};
+const labels={mrp:"MRP",net_quantity:"Net quantity",date:"Manufacture or packing date",manufacturer:"Manufacturer"};
+for(const key of bundle.fields) field.add(new Option(labels[key],key));
+let index=0, boxes={}, anchor=null, image=null, unsaved=false, changed=false, editing=false;
+const id=()=>bundle.ids[index];
+const warn=text=>{$("message").textContent=text};
+function draw(temp){
+  if(!image)return;
+  const w=canvas.width,h=canvas.height;
+  ctx.drawImage(image,0,0,w,h);
+  const visible={...boxes};
+  if(temp)visible[field.value]=temp;
+  for(const [key,[x,y,r,b]] of Object.entries(visible)){
+    const width=Math.max(2,w/350);
+    ctx.strokeStyle="black";ctx.lineWidth=width*2;ctx.strokeRect(x*w,y*h,(r-x)*w,(b-y)*h);
+    ctx.strokeStyle=key===field.value?"#fcdf47":"#52e6fd";ctx.lineWidth=width;ctx.strokeRect(x*w,y*h,(r-x)*w,(b-y)*h);
+  }
+}
+function refresh(){
+  const coords=boxes[field.value];
+  edges.forEach((e,i)=>$(e).value=coords?(coords[i]*100).toFixed(3):"");
+  $("fields").textContent=Object.keys(boxes).map(k=>labels[k]).join(" · ")||"No boxes drawn";
+  $("state").textContent=changed?"Unsaved changes":records[id()]===null?"Uncertain":id() in records?"Saved":"Pending";
+  editing=false;warn("");draw();
+}
+function show(n){
+  if(editing||changed)return warn("Apply your box and save the photo before moving on.");
+  index=n;boxes={...records[id()]};anchor=null;image=null;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  $("prev").disabled=!n;$("next").disabled=n===bundle.ids.length-1;
+  $("count").textContent=(n+1)+" of "+bundle.ids.length;
+  const pic=new Image();
+  pic.onload=()=>{
+    if(n!==index)return;
+    image=pic;canvas.width=pic.width;canvas.height=pic.height;draw();
+  };
+  pic.onerror=()=>{if(n===index)warn("Photo unavailable. Check the images folder.")};
+  pic.src="images/"+id()+".jpg";refresh();
+}
+function point(e){
+  const rect=canvas.getBoundingClientRect();
+  return [(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height].map(v=>Math.min(1,Math.max(0,v)));
+}
+function rectangle(e){
+  const [x,y]=point(e),[a,b]=anchor;
+  return [Math.min(x,a),Math.min(y,b),Math.max(x,a),Math.max(y,b)];
+}
+function apply(box){
+  if(!image||!box.every(v=>Number.isFinite(v)&&v>=0&&v<=1)||box[0]>=box[2]||box[1]>=box[3])
+    return warn("Enter four valid edges or draw a larger box.");
+  boxes[field.value]=box;changed=true;refresh();
+}
+canvas.onpointerdown=e=>{if(image){canvas.setPointerCapture(e.pointerId);anchor=point(e)}};
+canvas.onpointermove=e=>{if(anchor)draw(rectangle(e))};
+canvas.onpointerup=e=>{if(anchor)apply(rectangle(e));anchor=null;draw()};
+canvas.onpointercancel=()=>{anchor=null;draw()};
+for(const key of edges)$(key).oninput=()=>{editing=true};
+let selected=field.value;
+field.onchange=()=>{
+  if(editing){field.value=selected;return warn("Apply or remove your box before changing fields.")}
+  selected=field.value;refresh();
+};
+$("apply").onclick=()=>apply(edges.map(k=>$(k).valueAsNumber/100));
+$("remove").onclick=()=>{delete boxes[field.value];changed=true;refresh()};
+function save(value){
+  if(!image||editing)return warn("Wait for the photo and apply or remove any pending box.");
+  records[id()]=value;boxes={...value};unsaved=true;changed=false;refresh();
+}
+$("save").onclick=()=>Object.keys(boxes).length?save({...boxes}):warn("Select No fields or Uncertain for an empty image.");
+$("skip").onclick=()=>save(null);
+$("empty").onclick=()=>Object.keys(boxes).length?warn("Remove boxes before marking no fields."):save({});
+$("prev").onclick=()=>show(index-1);
+$("next").onclick=()=>show(index+1);
+$("download").onclick=()=>{
+  if(editing||changed||!Object.keys(records).length)return warn("Save the current photo first.");
+  const reviewer=$("reviewer").value.trim();
+  if(!/^[a-z0-9][a-z0-9._-]{1,63}$/i.test(reviewer)||!$("independent").checked)
+    return warn("Enter a reviewer ID and confirm independent annotation.");
+  const data={manifest:bundle.manifest,reviewer,independent:true,records};
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
+  link.download="second-review.json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  unsaved=false;warn("");
+};
+window.onbeforeunload=e=>{if(changed||editing||unsaved){e.preventDefault();e.returnValue=""}};
+show(0);
+</script></html>

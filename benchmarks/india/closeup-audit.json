@@ -1,0 +1,351 @@
+{
+  "engine": "tesseract 5.5.3",
+  "manifest": "46528e6055513e38fc9062af08a91967ba151d169e2cb9725fe9711a72f5df31",
+  "photos": {
+    "0e8c44675fe03e1980b707d996ba1785727f5583098a683d777478644df0e49b": {
+      "net_quantity": "no_cue"
+    },
+    "0f050ddb83175a4733babb7c88fe7a587142130287350990e26a6e59ef6198d8": {
+      "date": "cue_outside",
+      "mrp": "cue_inside",
+      "net_quantity": "cue_inside"
+    },
+    "11fc148031586a312c068615b753471e529f29a4c3d37f23a6ad446908936cf8": {
+      "mrp": "no_cue"
+    },
+    "146545d4658dae0414df3464334c5fc30235fb3e1fc02e7e66beb43c1b14626f": {
+      "date": "unlabelled_cue",
+      "manufacturer": "unlabelled_cue",
+      "mrp": "cue_inside",
+      "net_quantity": "unlabelled_cue"
+    },
+    "1538c1300539b4a707297d0fc22f2f7fe7c75d7cf21fc5cadcfd98f587a93058": {
+      "mrp": "no_cue",
+      "net_quantity": "cue_inside"
+    },
+    "17b7f7a7805a0e41e92a2d36599a6bb89cab696d7ef577e1c4bebf1ad487910e": {
+      "mrp": "cue_inside",
+      "net_quantity": "cue_inside"
+    },
+    "192f852aad3f610129f699326390997dcbb0ec76a52c3b8c3aa39c201d140903": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "1f0025ed0036b861d1ff901f4df776cea6d78c4aafb775555bfd02d7ea5fce5c": {
+      "manufacturer": "no_cue",
+      "net_quantity": "no_cue"
+    },
+    "2380656fd9fdf090bd6c5b255124a6ea9a7a3468d31a546dd97f722c2707a0de": {
+      "manufacturer": "cue_inside"
+    },
+    "2405efa978ccddfcc992a9d5c2c68135adbe3e2bf1eb2aa6e7707a780173744d": {},
+    "296e99bbb52603247985b3e3f5c3c7cbdfa6ec51fe7688632fc7e7ec241cbaf1": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "298e8f2c8835f5382ab83c61e3144c713d244d85a8a1b773e04c6e9f5d9b911b": {
+      "net_quantity": "no_cue"
+    },
+    "2cae9474a979e536f35f32a32ce1697259ec2889bec5f87b0b55cb3bcbcff12a": {
+      "date": "unlabelled_cue",
+      "manufacturer": "cue_inside"
+    },
+    "2d7b05e132af29a64e2c6716517fd310a1800aba69b1d191e71d6f01081aef98": {
+      "date": "unlabelled_cue",
+      "manufacturer": "cue_outside",
+      "net_quantity": "no_cue"
+    },
+    "2efc4fce6a4428c81fd4413647a201f367c5aacd4bdd49797fa62a72da0c2604": {
+      "date": "no_cue"
+    },
+    "2f637c78474b4ffaae03f232ac34f27734bb58761e7839c26dc0316050fdb3f2": {
+      "net_quantity": "cue_inside"
+    },
+    "320e9e3fe310d2f9251787336d8bdd4ce6e5348242552309628f315a3a07ce5b": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "32870a932d6421fecdd4808d05538a84d1d4a5e87524945f29cf51a1451c112d": {
+      "net_quantity": "no_cue"
+    },
+    "365a6b66be7d26e0bf93ebef726b4d26435128bdf65c86f0d29c7c68e0d40201": {
+      "mrp": "no_cue"
+    },
+    "365abc6d812fe3c4e84db6dd5d21a660535bf25b6955284f0e5c7c5606df9549": {},
+    "3822d366503867b2c59be4641312b5db7541339964783a968077ecc91f806b7b": {
+      "manufacturer": "no_cue",
+      "mrp": "no_cue",
+      "net_quantity": "cue_inside"
+    },
+    "3c35002b8db10510aee2945e77bb070920a99dcc6e6afc45c7cd03a418556db8": {
+      "mrp": "no_cue",
+      "net_quantity": "no_cue"
+    },
+    "3deec8c2f808ed4483a42b2f68047f2a61a7ffac4a2298daad6968333599c670": {
+      "date": "cue_outside",
+      "manufacturer": "unlabelled_cue",
+      "mrp": "no_cue",
+      "net_quantity": "cue_inside"
+    },
+    "40683bec9946b6b7645a4c42422e2925234cbac80dbe919060afeb3a1c7f8851": {
+      "date": "unlabelled_cue",
+      "manufacturer": "cue_inside"
+    },
+    "4421a621cfbe63fa7453809f4fdded24b50b4b004dc6e9d1d6c8c723d7fc9613": {},
+    "443d34cb4371f29ad8adc20a0da39ab23a84f54ae69615f407a695cf680d7343": {
+      "manufacturer": "unlabelled_cue",
+      "mrp": "unlabelled_cue",
+      "net_quantity": "cue_outside"
+    },
+    "472b1fb594535a19466a66dae5767864d03e07518d4f1f2439ab027b3991694d": {
+      "date": "no_cue",
+      "manufacturer": "no_cue",
+      "mrp": "no_cue"
+    },
+    "474887492b37b93527cfaaf43a17f6333ac13c67b9198e2178abe07df27c3e3d": {
+      "manufacturer": "cue_inside"
+    },
+    "49e44e4c743f52af8757f708aa45dfe9d2e6fff78a4a3fd7abcb40f75c090c68": {
+      "net_quantity": "no_cue"
+    },
+    "4cba58464b4c52c426d5401a0044a57e5b566e0f61120876c55b29736d170a44": {},
+    "4da1cc606119b69a201200c6e238723fab460a14a0a8be49812b8a46ec3b6c5d": {
+      "date": "no_cue",
+      "mrp": "no_cue"
+    },
+    "4f9fd5b21cfe5e8f7d768bc70088121b4da265d56383fb0048e09fae2a74032d": {
+      "manufacturer": "no_cue",
+      "net_quantity": "no_cue"
+    },
+    "516ecf8819a9dabac203643a3e802e78ffb7a759bc2b8d920a501bf7a37e441c": {
+      "date": "cue_outside",
+      "manufacturer": "cue_outside",
+      "mrp": "no_cue",
+      "net_quantity": "cue_inside"
+    },
+    "5571b7cec0531fb22842635f48144e202f4adf42519659a61deed661dccb1c92": {
+      "date": "unlabelled_cue",
+      "manufacturer": "unlabelled_cue",
+      "mrp": "unlabelled_cue",
+      "net_quantity": "cue_inside"
+    },
+    "5582942a22004ffb5e1cf372c0d6c57b15101a30d91a37b8fd5e77e110f7a2c7": {
+      "net_quantity": "cue_inside"
+    },
+    "55c479c1d69815e50d60a5435a16fe169ee9bf436c97663c45946c74c289bde4": {
+      "manufacturer": "no_cue",
+      "mrp": "no_cue"
+    },
+    "5c0cc9f6bd3eca846e36521eb657eb8479e884000451ff516a13bd99fbb84363": {
+      "date": "cue_outside",
+      "mrp": "cue_outside"
+    },
+    "5f8b5430ab6882b86e8b6103ff79a7547354f2b70b1b7cdae3566618d76d787b": {
+      "net_quantity": "cue_outside"
+    },
+    "671d384e0235b2d86f780ceed98193e5e6a397bcaa25bfb35c26f49d90671680": {
+      "manufacturer": "cue_inside",
+      "net_quantity": "unlabelled_cue"
+    },
+    "6ae53a8f252a09f2e3c591a67b928fa6900df63d13c849d01b2727fe7489b5ad": {
+      "mrp": "no_cue",
+      "net_quantity": "no_cue"
+    },
+    "6aea86acebc30a27022aa686c9e73e3d23a4764f2ce15fbda8655ccf869b39c2": {},
+    "6b329fed8101eec2ca8e067ff0aa451438a97b0643a8a9dd086675c94efed925": {
+      "net_quantity": "no_cue"
+    },
+    "700b9417588712e579b514efe3f5cf289ae1bd43c31deb634f356001f582f05d": {
+      "date": "no_cue",
+      "mrp": "cue_outside",
+      "net_quantity": "no_cue"
+    },
+    "789539481b97f884bc558c4959c0ddf7cf569204dc9a6934a506894c4375fb93": {
+      "manufacturer": "no_cue"
+    },
+    "7bc491adc2a8592dee008ed18e7b82f3fba2c8de9b81c2f77ba3f67866139b6f": {
+      "date": "no_cue",
+      "net_quantity": "cue_outside"
+    },
+    "802966f115ecd0ddd71ba7d4360ec44587b04815ec37dc831121331a23b41729": {},
+    "829217ef4f6f82aa0aaad738166462963098a1a7ac20713afc3f74ba49a2b72a": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "82d9296de3f0eb725927f8c2b90d3128ddfd4b1c109b54f99b9f66edcccef732": {
+      "manufacturer": "cue_inside",
+      "net_quantity": "cue_inside"
+    },
+    "841cda7512338194d871624c832c2e8bd8e7ebb58312d189ca3064b42d5c91a0": {},
+    "8470f0938cde132a59c7ca661a937f6000eef03b3eadc3d2acb74159e3d44a23": {
+      "date": "no_cue",
+      "mrp": "no_cue",
+      "net_quantity": "no_cue"
+    },
+    "88af3fd7bca0e812c8481c23ab339bc35a6cf209e93e8d278105bfce92c61a68": {},
+    "8a4af64a5a6b1ad3d10de2eac95b0769bcbc929551dec407838248cd42ca8461": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "8b72e8269a1424157be79fb8f584349780bb38beb4cd122d73f9689da5cf5970": {
+      "date": "no_cue",
+      "mrp": "cue_inside",
+      "net_quantity": "cue_inside"
+    },
+    "8e973f642c24095755981f2831651e2f8bc81442d698cd298afc66da6ded0373": {
+      "date": "unlabelled_cue",
+      "manufacturer": "cue_inside",
+      "mrp": "unlabelled_cue",
+      "net_quantity": "cue_inside"
+    },
+    "8f1253af3f3fad8f01260dbd67779e54da2e4c13b14452ad0094ed05e5a8b4dd": {},
+    "8f479fc96537e8a71467c7700bfb73470d1823f562487709f8a3d0397b5221f8": {
+      "net_quantity": "no_cue"
+    },
+    "90ac87b631587491068cfb8329582f65225e2b5b62b84e639219ec3e6a6dcd1c": {
+      "date": "cue_inside",
+      "manufacturer": "cue_outside",
+      "mrp": "no_cue",
+      "net_quantity": "cue_inside"
+    },
+    "90afb56dcbb757c63b21eeb22a71c833b23a424b175a17e7a94b24f977f42658": {
+      "date": "no_cue"
+    },
+    "929e06f2333fc65eceac0d78def3c68b53405c5cc2e90a7835559cb796e80210": {
+      "date": "no_cue",
+      "mrp": "no_cue",
+      "net_quantity": "no_cue"
+    },
+    "93e74cf3736cea13a55fdfd01382eaae46aacb679ff84d682a4e7b54eb6c7e9e": {
+      "mrp": "no_cue"
+    },
+    "9a863419c190a64d0030ffbbdca7eff105dd1d9d5b0cd0c236f7dd84a63ff26c": {
+      "net_quantity": "no_cue"
+    },
+    "9c45c8dad15b3d7040531a394210e9d280500b943b23286bb951c73763357509": {
+      "mrp": "no_cue"
+    },
+    "a2bdb7a06c7e2b5ec7d966738f19ebd625b1799b2bae51615e2935cdfb51470a": {
+      "net_quantity": "cue_inside"
+    },
+    "a2f04216ba8e48b0fbb6ee6fd148f329191be20192c4f71b2071379beef423e4": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "a486fd5fa8c0b71f423fdeeae3ee9ec56d45a78ac898f783cc20807f6dff05fa": {},
+    "a898a5deae73e2f306d18808f1b4d2c9270b4b97043965e826f05b22d57ba028": {
+      "date": "no_cue",
+      "manufacturer": "no_cue",
+      "mrp": "cue_outside",
+      "net_quantity": "cue_outside"
+    },
+    "ad1a438ab035a1ab644d9cd6a42474bd31063561871a85938411161371cc27da": {},
+    "af465c0657e98efe876f677b9836eaefcce4e8490ee2585f694ff6583d96e0e0": {
+      "net_quantity": "cue_outside"
+    },
+    "b10f8555a78df98994d4205da9846a2700210f0d60fc2b4a79304b71caeb9ff9": {
+      "manufacturer": "cue_outside"
+    },
+    "b527334a22539f4f2a9319af71235cc271438980bcc8bafb7d7cd6a27ceb1547": {},
+    "bb77e4d276c9d8aba35668d21a43a1b686f49a610113e690fb0ad4d165116fae": {
+      "date": "no_cue",
+      "mrp": "unlabelled_cue"
+    },
+    "bd35ad7c268335406c4602b1f658414bb9ee82af0297babeebc9361201c97d0b": {
+      "date": "unlabelled_cue",
+      "manufacturer": "cue_inside",
+      "net_quantity": "unlabelled_cue"
+    },
+    "c05a6fa840c0c2995c648abf081961552c61b2e40142fd0b8725fdd97adf8948": {},
+    "cb6984c24e558a64a7cf6e6a0146a43364a269da7909b0c21bcdc6cf5d89c660": {},
+    "cb9689fd7b0da199f713ad824cfbb83aa6e66d40594d9bca2044be2604bcc7bc": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "cca6917a96d9dd94b0fc05d2513b68440e0c8ee910d9bdcb74572a1183fd4be6": {},
+    "cedbabac2248731448221c17e149c04616176006dfcbcedaa507248997f825dd": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "cf5a3a53a7fe0a504bb86bf540cbc8cfd1b6860e473489ed621b197e79146718": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "da6c5c6440877afddd552abd6d2b52a74dc028054f2c7912fdd2e57d8cf584b0": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "db7817547a57c9f715dbf940ca6c69782fdee861d3f9a9b90913f486823074bb": {},
+    "dcb4f1d69477b4b054839b8274a8b9104512acad340c241c1a68e9ea8968a2d7": {},
+    "de6084c9ffff6045e86f1c153efdd033172ad864d0dbe0e0d27e018d1485cb5c": {
+      "date": "cue_inside",
+      "mrp": "no_cue",
+      "net_quantity": "cue_inside"
+    },
+    "df77f9143164209176010e77163004f639f876d3f9fa1fb0fb2ea2287b651b45": {
+      "date": "no_cue",
+      "mrp": "no_cue",
+      "net_quantity": "cue_inside"
+    },
+    "e188e60ff298f340bc03b2d4cee2b45846517e6435d21178dfad61989c0ecb54": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "e259d159ac6a564350e865ae57f69ea556207275d9bc53952f9b04273fd9467d": {
+      "date": "no_cue",
+      "mrp": "no_cue",
+      "net_quantity": "no_cue"
+    },
+    "e36482359b831510657e247d0eb16571f8612c6f53cf75a1038008d0a6cb97e7": {
+      "net_quantity": "cue_outside"
+    },
+    "e4f0321a5911aac2231c28e51a8728f37837d6af4aee301589ffbda43319238d": {
+      "mrp": "no_cue"
+    },
+    "e5cd68da4392939f24caedf459bab888dcb8b5fb0745147d9ed80108edb07b80": {
+      "mrp": "no_cue"
+    },
+    "e6af33f37c69d89a3b81caac5f9b007b6a1a0ed08a1c538a7a4909537b3f3c88": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "ea1d94dbbf29bcb6cf6bac4ce0c79dbb45170be410adf384a8b0353069c66142": {
+      "date": "no_cue",
+      "mrp": "no_cue",
+      "net_quantity": "cue_outside"
+    },
+    "eb4f32168dcafd503c889f59d44116f5a60678af344a24311342b0a6dc6e61a4": {
+      "net_quantity": "cue_inside"
+    },
+    "ef0a9e21bc3bac8e6e6731fd67ffc34c4e436cf559324085ef6d774e56a5e516": {
+      "date": "no_cue",
+      "manufacturer": "cue_inside"
+    },
+    "ef78ab6572effb501e4f7b2f86154ef5f75046795d27e46fcbfab192891b866b": {},
+    "f3135f252f8f59772df5ca649c60ebc0e2e50fe5a43ec96e8481a231c5d231d1": {
+      "net_quantity": "unlabelled_cue"
+    },
+    "f38d60b46567a91d80815d0abc6e5c9f9f6e4a216416d571e904f6dec87b58c9": {
+      "date": "cue_outside",
+      "manufacturer": "cue_inside",
+      "mrp": "no_cue",
+      "net_quantity": "cue_inside"
+    },
+    "f55280cd5a389e18555a05eaa527670b2ce4001cb508f77fbbf3c790779a73d7": {
+      "date": "cue_outside",
+      "manufacturer": "cue_inside",
+      "mrp": "cue_inside",
+      "net_quantity": "cue_inside"
+    },
+    "f742e7e5370bb02474b8d5c6ae532f97ecb6318ed0369810d7c7b30819845256": {
+      "mrp": "no_cue",
+      "net_quantity": "cue_inside"
+    },
+    "f86840c2e9d0ebe65638ef9b41caa4643fe2cac9579447c6a0c42b722933b0dc": {
+      "net_quantity": "no_cue"
+    },
+    "fe541744092b48a0e4609eca0dd241e4a43b76510525772652476636d6aa7f20": {
+      "date": "no_cue",
+      "mrp": "no_cue"
+    },
+    "fee659635cd02b6ef0b0d304689709e63e94ac0ab8f68892623ad3e9d2200e77": {
+      "date": "no_cue",
+      "mrp": "cue_inside",
+      "net_quantity": "cue_inside"
+    }
+  },
+  "totals": {
+    "cue_inside": 40,
+    "cue_outside": 20,
+    "no_cue": 66,
+    "unlabelled_cue": 31
+  }
+}

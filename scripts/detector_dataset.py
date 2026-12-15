@@ -116,12 +116,12 @@ def synthetic(rng, fonts):
     return image, regions
 
 
-def write_sample(out, split, stem, image, regions):
+def write_sample(out, split, stem, image, regions, classes=CLASSES):
     image.thumbnail((1280, 1280))
     image.save(out / "images" / split / f"{stem}.jpg", quality=94)
     lines = []
     for key, (x, y, r, b) in regions.items():
-        lines.append(f"{CLASSES.index(key)} {(x+r)/2:.7f} {(y+b)/2:.7f} {r-x:.7f} {b-y:.7f}\n")
+        lines.append(f"{classes.index(key)} {(x+r)/2:.7f} {(y+b)/2:.7f} {r-x:.7f} {b-y:.7f}\n")
     (out / "labels" / split / f"{stem}.txt").write_text("".join(lines))
 
 
