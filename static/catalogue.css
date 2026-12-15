@@ -4,6 +4,17 @@
 }
 .food-option input { flex: none; width: 21px; height: 21px; margin: 0; accent-color: #0b56b0; }
 .food-option small { display: block; font-size: 13px; color: #46566a; margin-top: 3px; }
+.food-option[hidden] { display: none; }
+#ocr-title-hint { font-size: 14px; line-height: 1.5; color: #794000; background: #fff2d9; padding: 8px 10px; border-radius: 8px; }
+#sum-ocr summary { cursor: pointer; color: #0a2540; font-weight: 650; padding: 6px 0; }
+#sum-ocr summary:focus-visible, #adaptive-ocr:focus-visible { outline: 3px solid #0b56b0; outline-offset: 3px; }
+#sum-ocr h3 { margin-top: 14px; }
+#sum-ocr .ocr-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#sum-ocr .ocr-pair dt { font-size: 13px; }
+#sum-ocr .ocr-pair strong { color: #0b56b0; display: block; font-size: 13px; }
+@media (max-width: 360px) {
+  #sum-ocr .ocr-pair { grid-template-columns: 1fr; }
+}
 .catalogue {
   margin: 14px 0; padding: 16px; border-radius: 14px;
   background: white; color: #2c3a4b; font-size: 14px; line-height: 1.5;

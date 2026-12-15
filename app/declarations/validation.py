@@ -37,21 +37,26 @@ def normalized_quantity(text):
     return dimension, value
 
 
-def valid_date(text: str) -> bool:
+def normalized_date(text: str):
+    """Preserve month-only precision when comparing printed dates."""
     match = re.fullmatch(r"(?:(\d{1,2})[/-])?(\d{1,2})[/-](\d{4}|\d{2})", text)
     if match:
         day, month, year = match.groups()
     else:
         match = re.fullmatch(r"(\d{4})[/-](\d{1,2})", text)
         if not match:
-            return False
+            return None
         year, month = match.groups()
         day = None
     try:
-        date(int(year) + (2000 if len(year) == 2 else 0), int(month), int(day or 1))
+        parsed = date(int(year) + (2000 if len(year) == 2 else 0), int(month), int(day or 1))
     except ValueError:
-        return False
-    return True
+        return None
+    return parsed.isoformat() if day else parsed.isoformat()[:7]
+
+
+def valid_date(text: str) -> bool:
+    return normalized_date(text) is not None
 
 
 def invalid_reason(key: str, value) -> str | None:

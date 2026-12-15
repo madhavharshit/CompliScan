@@ -37,6 +37,12 @@ const Recapture = (() => {
       } else if (check.field?.alternatives && !check.field.officer_verified) {
         priority = 1;
         reason = check.field.alternatives.join(" / ");
+      } else if (check.status === "REVIEW" && (check.field?.ocr_disputed || check.field?.ocr_status === "disagree")) {
+        priority = 1;
+        reason = tr("OCR readings differ. Check the original photo.", "OCR रीडिंग अलग हैं। मूल फ़ोटो जाँचें।");
+      } else if (check.status === "REVIEW" && check.field?.ocr_status === "preview_only") {
+        priority = 2;
+        reason = tr("Only preview OCR found this value", "यह मान केवल पूर्वावलोकन में मिला");
       } else if (comparison?.status === "different" && !check.field?.officer_verified) {
         priority = 2;
         reason = brandMismatch ? tr("Brand differs from the catalogue", "ब्रांड और कैटलॉग में अंतर है")

@@ -79,7 +79,7 @@ class InspectionAPI(unittest.TestCase):
             target.start()
             self.addCleanup(target.stop)
 
-    def prepare_recapture(self):
+    def prepare_recapture(self, **options):
         samples = RULES_PATH.parents[1] / "sample_images"
         self.first = ("front.png", (samples / "sample_compliant.png").read_bytes(), "image/png")
         self.second = ("side.png", (samples / "sample_missing_fields.png").read_bytes(), "image/png")
@@ -104,7 +104,7 @@ class InspectionAPI(unittest.TestCase):
         mock(db, "upsert_officer")
         insert = mock(db, "insert_scan")
         response = self.client.post("/api/scan", headers=self.headers, files={"files": self.first},
-                                    data={"compare_food": "true"})
+                                    data={"compare_food": "true", **options})
         self.assertEqual(response.status_code, 200, response.text[:150])
         self.row = insert.call_args.args[0]
         self.run = self.row["run_id"]
@@ -118,6 +118,49 @@ class InspectionAPI(unittest.TestCase):
                                 headers={"Authorization": "Bearer " + token},
                                 files=[("files", f) for f in photos or [self.second]],
                                 data={"revision": 0, "target": "net_quantity", **data})
+
+    def test_adaptive_recapture_preserves_both_snapshots_and_ids(self):
+        with patch("app.preview.recognize_preview", side_effect=[
+                photo("MRP Rs 35")["boxes"], photo("Net wt 90 g")["boxes"]]) as service:
+            first = self.prepare_recapture(adaptive_ocr="true")
+            response = self.append(self.first, self.second, adaptive_ocr="true")
+        self.assertEqual(service.call_count, 2)
+        self.assertEqual(response.status_code, 200, response.text[:150])
+        result = response.json()
+        self.assertEqual(result["images"][0], first["images"][0])
+        self.assertEqual(result["recaptures"][0]["previous_assessment"], first["compliance"])
+        self.assertEqual(result["compliance"]["conflicts"], [])
+        self.assertEqual(result["recaptures"][0]["comparisons"]["net_quantity"]["status"], "uncertain")
+        self.assertEqual(result["revision"], 1)
+        for image, key in zip(result["images"], ("mrp", "net_quantity")):
+            self.assertEqual(image["adaptive_ocr"]["fields"][key]["status"], "disagree")
+            self.assertEqual(image["preview_boxes"][0]["image_id"], image["image_id"])
+            self.assertNotEqual(image["boxes"][0]["text"], image["preview_boxes"][0]["text"])
+        for name, content in self.original_files.items():
+            self.assertEqual((self.path / name).read_bytes(), content)
+        update = self.collection.update_one.call_args.args[1]
+        stored = self.row["result"]["images"] + update["$push"]["result.images"]["$each"]
+        for item in stored:
+            self.assertTrue({"boxes", "preview_boxes"}.isdisjoint(item))
+        history = main._with_boxes(self.run, dict(result, images=stored[::-1]))
+        self.assertEqual(history["images"], result["images"][::-1])
+
+    def test_preview_failure_is_nonfatal_and_does_not_leak_service_details(self):
+        with patch.object(main, "recognize_reduced", side_effect=RuntimeError("private detail")):
+            result = self.prepare_recapture(adaptive_ocr="true")
+        self.assertNotIn("private detail", json.dumps(result))
+        self.assertEqual(result["images"][0]["adaptive_ocr"]["status"], "unavailable")
+        self.assertEqual(result["compliance"]["fields"]["mrp"]["value"], "25")
+        self.assertIn("preview unavailable", result["warnings"][0])
+
+    def test_legacy_client_skips_preview_and_full_failure_cannot_promote_it(self):
+        with patch.object(main, "recognize_reduced") as reduced:
+            result = self.prepare_recapture()
+            self.assertNotIn("adaptive_ocr", result["images"][0])
+            self.ocr.side_effect = RuntimeError("full pass failed")
+            self.assertEqual(self.append(adaptive_ocr="true").status_code, 422)
+            reduced.assert_not_called()
+            self.collection.update_one.assert_not_called()
 
     def test_recapture_appends_only_new_evidence_and_reuses_catalogue(self):
         first = self.prepare_recapture()

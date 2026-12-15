@@ -1,8 +1,11 @@
-"""Transient OCR hints for reduced camera photos. No storage or catalogue calls."""
+"""Bounded reduced-image OCR for temporary hints and submitted photos."""
+from dataclasses import replace
 from io import BytesIO
 import re
 from threading import BoundedSemaphore
 
+import cv2
+import numpy as np
 from fastapi import HTTPException
 from PIL import Image
 
@@ -12,6 +15,30 @@ from .finetuneocr import recognize_preview
 
 MAX_BYTES = 1024 * 1024
 _slots = BoundedSemaphore(2)
+
+
+def reduced_copy(image):
+    photo = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
+    photo.thumbnail((1280, 1280), Image.Resampling.BILINEAR)
+    return photo
+
+
+def recognize_reduced(image, image_id):
+    """Bind a fresh preview to the decoded upload, never to client-supplied text."""
+    if not _slots.acquire(blocking=False):
+        raise RuntimeError("Preview busy")
+    try:
+        photo = reduced_copy(image)
+        if min(photo.size) < 32:
+            raise ValueError("Preview too small")
+        pixels = cv2.cvtColor(np.asarray(photo), cv2.COLOR_RGB2BGR)
+        ok, jpeg = cv2.imencode(".jpg", pixels, [cv2.IMWRITE_JPEG_QUALITY, 88])
+        if not ok or jpeg.nbytes > MAX_BYTES:
+            raise ValueError("Preview exceeds the encoding limit")
+        boxes = recognize_preview(bytes(jpeg))
+        return [replace(box, image_id=image_id) for box in boxes], photo.size
+    finally:
+        _slots.release()
 
 
 def preview_declarations(stream):

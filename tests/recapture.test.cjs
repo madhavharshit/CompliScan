@@ -6,6 +6,20 @@ function inspection(...checks) {
   return { compliance: { checks, conflicts: [] } };
 }
 
+test("OCR disagreements take priority and preview-only fields request confirmation", () => {
+  const run = inspection(
+    {id: "date", status: "REVIEW", field: {ocr_status: "preview_only"}},
+    {id: "net_quantity", status: "REVIEW", field: {ocr_status: "disagree"}},
+    {id: "mrp", status: "PASS", field: {ocr_status: "disagree", officer_verified: true}},
+  );
+  run.catalogue = { comparisons: {net_quantity: {status: "different"}} };
+  const plan = targets(run, "en");
+  assert.deepEqual(plan.map(t => t.key), ["net_quantity", "date"]);
+  assert.match(plan[0].reason, /OCR readings differ/);
+  assert.match(plan[1].reason, /preview OCR/);
+  assert.match(targets(run, "hi")[0].reason, /अलग/);
+});
+
 test("price evidence takes priority over quantity, catalogue, missing fields and quality", () => {
   const run = inspection(
     { id: "readability", status: "NOT_ASSESSABLE" },

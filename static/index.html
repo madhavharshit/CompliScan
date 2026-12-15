@@ -120,6 +120,12 @@
         </section>
         <p id="capture-error" role="alert" tabindex="-1" hidden></p>
         <label class="food-option">
+          <input type="checkbox" id="adaptive-ocr" checked>
+          <span><b data-i18n>Compare OCR readings</b>
+            <small data-i18n>During analysis, read a smaller copy of each photo too. Both readings are saved for review. This can take longer.</small>
+          </span>
+        </label>
+        <label class="food-option" id="catalogue-option">
           <input type="checkbox" id="compare-food">
           <span><b data-i18n>Compare with Open Food Facts</b>
             <small data-i18n>For food packages only. Send the barcode number, never the photos, to check the name and quantity.</small>
@@ -229,6 +235,7 @@
               <div class="prod-thumb" id="sum-thumb"></div>
               <div class="product-name" id="sum-product-name">Product</div>
             </div>
+            <p id="ocr-title-hint" hidden data-i18n>Check the printed name on the original photo. Both readings can make the same mistake.</p>
             <div id="sum-prod-rows"></div>
             <div id="sum-codes" hidden></div>
             <button class="view-more" id="sum-view-more">View more
@@ -236,6 +243,10 @@
             </button>
           </div>
           <section class="catalogue" id="sum-catalogue" hidden></section>
+          <details class="catalogue" id="sum-ocr" hidden>
+            <summary></summary>
+            <div></div>
+          </details>
 
           <div class="card">
             <div class="card-head">

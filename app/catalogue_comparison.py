@@ -2,6 +2,7 @@
 import unicodedata
 import re
 
+from .adaptive import REVIEW_STATUSES
 from .barcodes import valid_ean13
 from .declarations.identity import identity_rank
 from .declarations.validation import PLACEHOLDER, normalized_quantity
@@ -22,7 +23,8 @@ def _compare(key, field, reference):
     value = field.get("value")
     if not field.get("detected") or not value or not reference:
         return "missing"
-    if field.get("confidence", 0) < .55:
+    if (field.get("confidence", 0) < .55 or field.get("ocr_disputed")
+            or field.get("ocr_status") in REVIEW_STATUSES):
         return "uncertain"
     if PLACEHOLDER.fullmatch(value) or PLACEHOLDER.fullmatch(reference):
         return "missing"
@@ -75,7 +77,8 @@ def compare_fields(fields, product):
             for extra in ("brand", "flavour"):
                 item = fields.get(extra) or {}
                 if (item.get("detected") and item.get("image_id") == field["image_id"]
-                        and item.get("confidence", 0) >= .55):
+                        and item.get("confidence", 0) >= .55 and not item.get("ocr_disputed")
+                        and item.get("ocr_status") not in REVIEW_STATUSES):
                     parts.append(_name(item["value"]))
                 else:
                     parts.append("")

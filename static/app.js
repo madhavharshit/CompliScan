@@ -196,6 +196,22 @@ const I18N = {
     "Selected photos": "चुनी गई फ़ोटो",
     "Estimated coverage": "अनुमानित कवरेज",
     "Preview label text": "लेबल का पाठ पहले पढ़ें",
+    "Compare OCR readings": "OCR रीडिंग की तुलना करें",
+    "During analysis, read a smaller copy of each photo too. Both readings are saved for review. This can take longer.": "विश्लेषण के दौरान हर फ़ोटो की छोटी प्रति भी पढ़ें। दोनों रीडिंग समीक्षा के लिए सहेजी जाती हैं। इसमें अधिक समय लग सकता है।",
+    "OCR readings": "OCR रीडिंग",
+    "Differences": "अंतर",
+    "Check the printed name on the original photo. Both readings can make the same mistake.": "मूल फ़ोटो पर छपा नाम जाँचें। दोनों रीडिंग में एक ही गलती हो सकती है।",
+    "Full photo": "मूल फ़ोटो",
+    "Preview copy": "छोटी प्रति",
+    "Selected": "चयनित",
+    "Both readings agree": "दोनों रीडिंग समान हैं",
+    "Readings differ": "रीडिंग अलग हैं",
+    "Full photo only": "केवल मूल फ़ोटो",
+    "Preview only": "केवल छोटी प्रति",
+    "Preview unavailable. Used full OCR.": "पूर्वावलोकन उपलब्ध नहीं है। मूल फ़ोटो की OCR रीडिंग ली गई।",
+    "Original readings and field confidence before officer corrections.": "अधिकारी के सुधार से पहले की मूल रीडिंग और विश्वास स्तर।",
+    "OCR readings differ. Verify the value against the original photo.": "OCR रीडिंग अलग हैं। मूल फ़ोटो से मान जाँचें।",
+    "Only preview OCR found this value. Verify it on the original photo.": "यह मान केवल छोटी प्रति में मिला। मूल फ़ोटो में जाँचें।",
     "Check original photo": "मूल फ़ोटो देखें",
     "The product name matches the photo": "उत्पाद का नाम फ़ोटो से मेल खाता है",
     "Check the product name against the original photo.": "उत्पाद का नाम मूल फ़ोटो से मिलाएँ।",
@@ -1803,12 +1819,13 @@ function startCaptureFlow(origin, addition = null, parentRun = null) {
   state.resultOrigin = origin;
   state.pendingParentRun = parentRun;
   state.photos = [];
+  if (!addition) $("#adaptive-ocr").checked = true;
   $("#compare-food").checked = false;
   const prior = addition && state.currentRun.compliance;
   const imported = !!(prior && CaptureCoverage.assessed(prior).some(row => row.key === "country_of_origin"));
   $("#import-label").checked = $("#import-label").disabled = imported;
   $("#coverage-breakdown").open = false;
-  $(".food-option").hidden = !!addition;
+  $("#catalogue-option").hidden = !!addition;
   $("#capture-error").hidden = true;
   $("#btn-proceed-analysis span").textContent = t(addition ? "Add photos and reassess" : "Proceed to analysis");
   readingPhotos = false;
@@ -2141,6 +2158,7 @@ async function runAnalysis(shots) {
 
   try {
     const formData = new FormData();
+    if ($("#adaptive-ocr").checked) formData.append("adaptive_ocr", "true");
     shots.forEach(shot => {
       formData.append("files", shot.file, shot.name);
       formData.append("views", shot.view || "unknown");
@@ -2248,6 +2266,7 @@ function stripBoxesForStorage(data) {
   // unusually dense labels from exhausting local browser storage.
   const clone = JSON.parse(JSON.stringify(data));
   (clone.images || []).forEach((img) => {
+    delete img.preview_boxes;
     img.boxes = (img.boxes || []).slice(0, 200).map(({ text, confidence, bbox }) => ({ text, confidence, bbox }));
   });
   return clone;
@@ -2300,6 +2319,47 @@ function renderResult(data) {
 }
 
 /* ---------------- Summary ---------------- */
+function renderReadings(images) {
+  const panel = $("#sum-ocr");
+  const statuses = { agree: "Both readings agree", disagree: "Readings differ",
+    full_only: "Full photo only", preview_only: "Preview only" };
+  let differences = 0, unavailable = 0, previewOnly = 0;
+  const sections = images.map((image, index) => {
+    const audit = image.adaptive_ocr;
+    if (!audit) return "";
+    const title = `<h3>${esc(t("Image"))} ${index + 1}</h3>`;
+    if (audit.status === "unavailable") {
+      unavailable++;
+      return title + `<p>${esc(t("Preview unavailable. Used full OCR."))}</p>`;
+    }
+    const rows = Object.entries(audit.fields).map(([key, pair]) => {
+      if (pair.status === "disagree") differences++;
+      if (pair.status === "preview_only") previewOnly++;
+      const caution = ["disagree", "preview_only"].includes(pair.status);
+      const cells = ["full", "preview"].map(source => {
+        const field = pair[source];
+        const prices = audit[source + "_prices"];
+        const value = key === "mrp" && prices?.length > 1 ? prices.join(" / ") : field?.value;
+        const reading = field ? esc(value) + " · " + Math.round(field.confidence * 100) + "%" : esc(t("Not detected"));
+        const selected = pair.source === source ? `<strong>${esc(t("Selected"))}</strong>` : "";
+        return `<div><dt>${esc(t(source === "full" ? "Full photo" : "Preview copy"))}</dt>
+          <dd>${reading}${selected}</dd></div>`;
+      }).join("");
+      return `<div class="catalogue-field"><div class="catalogue-heading"><b>${esc(t(FIELD_LABELS[key] || key))}</b>
+        <span class="${caution ? "catalogue-caution" : ""}">${esc(t(statuses[pair.status]))}</span></div>
+        <dl class="ocr-pair">${cells}</dl></div>`;
+    });
+    return title + (rows.join("") || esc(t("No value was extracted from the provided images.")));
+  }).join("");
+  panel.hidden = !sections;
+  panel.open = false;
+  const counts = [t("OCR readings"), t("Differences") + " " + differences];
+  if (previewOnly) counts.push(t("Preview only") + " " + previewOnly);
+  if (unavailable) counts.push(t("Preview unavailable") + " " + unavailable);
+  $("summary", panel).textContent = counts.join(" · ");
+  $("div", panel).innerHTML = `<p>${esc(t("Original readings and field confidence before officer corrections."))}</p>` + sections;
+}
+
 function renderSummary(data) {
   $("#tab-summary").classList.remove("enter");
   const c = data.compliance;
@@ -2329,6 +2389,7 @@ function renderSummary(data) {
   }
   codes.hidden = !codes.childElementCount;
   renderCatalogue($("#sum-catalogue"), data, LANG);
+  renderReadings(images);
   const declarations = CaptureCoverage.assessed(c, images);
   const resolved = declarations.filter(row => row.covered);
   $("#result-coverage-total").textContent = resolved.length + " / " + declarations.length;
@@ -2400,6 +2461,7 @@ function renderSummary(data) {
     ? `<img src="${firstImg.annotated_url}" alt="Product thumbnail">`
     : ICONS.image;
   $("#sum-product-name").textContent = (fields.product_name && fields.product_name.value) || t("Product name not detected");
+  $("#ocr-title-hint").hidden = !fields.product_name?.ocr_source || fields.product_name.officer_verified;
 
   const rowsEl = $("#sum-prod-rows");
   rowsEl.innerHTML = "";
@@ -2501,12 +2563,16 @@ function identityValue(field) {
   return field?.detected && field.confidence >= .55 ? field.value : null;
 }
 
+function needsOcrReview(field) {
+  return !field.officer_verified && (field.ocr_disputed || ["preview_only", "disagree"].includes(field.ocr_status));
+}
+
 function buildProdRow(label, f, money) {
   const row = document.createElement("div");
   row.className = "kv-row";
   if (!f || !f.detected || f.value == null) {
     row.innerHTML = `<span class="k">${esc(label)}</span><span class="v missing">${esc(t("Not detected"))}</span>`;
-  } else if ((money && (f.confidence || 0) < 0.6) || (!money && f.confidence < .55)) {
+  } else if (needsOcrReview(f) || (money && (f.confidence || 0) < 0.6) || (!money && f.confidence < .55)) {
     row.innerHTML = `<span class="k">${esc(label)}</span><span class="v unconfirmed">${money ? "₹" : ""}${esc(f.value)} (${esc(t("not confirmed"))})</span>`;
   } else {
     row.innerHTML = `<span class="k">${esc(label)}</span><span class="v">${money ? "₹" : ""}${esc(f.value)}</span>`;
@@ -2622,7 +2688,7 @@ function buildFindCard(row) {
           <span class="find-chip ${tone}">${chip}</span>
         </div>
         <div class="find-val">${esc(shortVal)}${checked ? ` <span class="verify-tag">${ICONS.check} ${esc(t("checked"))}</span>` : ""}</div>
-        <div class="find-reason">${esc(row.reason)}</div>
+        <div class="find-reason">${esc(t(row.reason))}</div>
       </div>
       <svg class="find-chev" width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
@@ -2819,7 +2885,7 @@ function renderEvidence(images) {
     let pill;
     if (!f.detected) {
       pill = `<span class="ev-conf na"><span class="ev-dash">—</span>${EV_INFO}</span>`;
-    } else if (confPct >= 85) {
+    } else if (confPct >= 85 && !needsOcrReview(f)) {
       pill = `<span class="ev-conf high">${EV_CHECK}<b>${confPct}%</b></span>`;
     } else if (confPct >= 60) {
       pill = `<span class="ev-conf mid">${EV_WARN}<b>${confPct}%</b></span>`;
@@ -2829,7 +2895,8 @@ function renderEvidence(images) {
     const val = !f.detected || f.value == null || String(f.value).trim() === ""
       ? `<span class="v not-detected">${esc(t("Not detected"))}</span>`
       : `<span class="v">${formatVal(key, f.value)}</span>`;
-    row.innerHTML = `<span class="k">${esc(t(FIELD_LABELS[key]))}</span>${val}${pill}`;
+    const source = f.ocr_source ? `<br><small>${esc(t(f.ocr_source === "preview" ? "Preview copy" : "Full photo"))}</small>` : "";
+    row.innerHTML = `<span class="k">${esc(t(FIELD_LABELS[key]))}${source}</span>${val}${pill}`;
     if (f.detected && f.bbox) {
       row.tabIndex = 0;
       row.setAttribute("role", "button");

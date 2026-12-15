@@ -5,6 +5,7 @@ import re
 from copy import deepcopy
 from pathlib import Path
 
+from .adaptive import REVIEW_STATUSES, readings
 from .declarations.extractor import extract_fields
 from .declarations.identity import IDENTITY_KEYS, identity_rank
 from .declarations.validation import invalid_reason, normalized_quantity
@@ -45,11 +46,14 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
     fields = {}
     mrp_values = []
     quantities = []
+    disputed = set()
     best_identity = None
     for image in image_results:
         # Display fields can include optional semantic hints. Keep verdicts
         # deterministic and leave those fields untouched when adding coverage.
-        extracted = extract_fields(image["boxes"])
+        extracted, audit = readings(image)
+        if audit:
+            disputed.update(key for key, pair in audit["fields"].items() if pair["status"] == "disagree")
         mrp_values.extend(extracted["_mrp_values"])
         quantities.append(extracted["net_quantity"])
         # Do not splice a logo from one photo onto a different product title.
@@ -67,6 +71,9 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
             ):
                 fields[key] = candidate
     _check_quantities(fields["net_quantity"], quantities)
+    # A different winning photo must not conceal a disagreement elsewhere.
+    for key in disputed:
+        fields[key]["ocr_disputed"] = True
     return fields, mrp_values
 
 
@@ -78,7 +85,8 @@ def evaluate(image_results: list[dict], rules: dict) -> dict:
 
     conflicts = _price_conflicts(mrp_values)
     importer = any(re.search(r"\bimport(?:ed\s+by|er)\b", b.text, re.I)
-                   for image in image_results for b in image["boxes"])
+                   for image in image_results for source in ("boxes", "preview_boxes")
+                   for b in image.get(source, []))
     return _screen(fields, image_results, rules, conflicts, importer)
 
 
@@ -93,6 +101,7 @@ def _price_conflicts(mrp_values):
 
 def _rank(key, field):
     return (bool(field.get("detected")), not invalid_reason(key, field.get("value")),
+            field.get("confidence", 0) >= .55, field.get("ocr_status") not in REVIEW_STATUSES,
             field.get("confidence", 0))
 
 
@@ -102,9 +111,9 @@ def reassess(previous, images, additions, rules, target):
     fields = deepcopy(previous["fields"])
     prices = {p for report in (previous, fresh) for conflict in report["conflicts"]
               if conflict["type"] == "MRP_CONFLICT" for p in conflict["values"]}
-    for report in [previous, fresh, *images]:
+    for report in [previous, fresh, *images, *additions]:
         mrp = (report.get("fields") or {}).get("mrp") or {}
-        printed = mrp.get("ai_value", mrp.get("value"))
+        printed = mrp.get("full_mrp", mrp.get("ai_value", mrp.get("value")))
         if printed is not None and not invalid_reason("mrp", printed):
             prices.add(float(str(printed).replace(",", "")))
 
@@ -117,7 +126,7 @@ def reassess(previous, images, additions, rules, target):
         # Keep unrelated reliable fields stable. A close-up can break a tie
         # for the requested declaration, without replacing stronger evidence.
         if (not current["detected"] or invalid_reason(key, current["value"])
-                or current["confidence"] < .55 or key == target):
+                or current["confidence"] < .55 or current.get("ocr_status") in REVIEW_STATUSES or key == target):
             new_rank, old_rank = _rank(key, candidate), _rank(key, current)
             if new_rank > old_rank or (key == target and new_rank == old_rank):
                 fields[key] = candidate
@@ -126,6 +135,10 @@ def reassess(previous, images, additions, rules, target):
                         fields[extra] = fresh["fields"][extra]
 
     combined = images + additions
+    for report in (previous, fresh):
+        for key, field in report["fields"].items():
+            if field.get("ocr_disputed") and key in fields:
+                fields[key]["ocr_disputed"] = True
     # Conflicting quantities need a human check, never an automatic violation.
     _check_quantities(fields["net_quantity"], [
         previous["fields"]["net_quantity"], fresh["fields"]["net_quantity"],
@@ -164,6 +177,10 @@ def _screen(fields, images, rules, conflicts, importer):
             status, reason = "PASS", "Officer confirmed the value and it passed the screening checks."
         elif field.get("alternatives"):
             status, reason = "REVIEW", "Different quantities found. Check the printed total and unit."
+        elif field.get("ocr_disputed") or field.get("ocr_status") == "disagree":
+            status, reason = "REVIEW", "OCR readings differ. Verify the value against the original photo."
+        elif field.get("ocr_status") == "preview_only":
+            status, reason = "REVIEW", "Only preview OCR found this value. Verify it on the original photo."
         elif field.get("confidence", 0) < .55:
             status, reason = "REVIEW", "Low confidence. Officer verification required."
         else:
