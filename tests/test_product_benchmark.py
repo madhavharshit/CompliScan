@@ -157,10 +157,15 @@ class BenchmarkTests(unittest.TestCase):
             path = folder / "images" / row["image"]
             Image.new("RGB", (400, 200)).save(path)
             row["sha256"] = sha256(path.read_bytes()).hexdigest()
-            with patch("scripts.product_benchmark.cached_pass", return_value=([], 0)), \
-                    patch("app.regions.recognize_reduced") as service:
+            for cache, endpoint in (("ocr", "/api/analyze"), ("preview-ocr", "/api/preview")):
+                (folder / cache).mkdir()
+                payload = dict(sha256=row["sha256"], engine={"version": "fixture"},
+                               endpoint=endpoint, boxes=[], seconds=0)
+                (folder / cache / (row["sha256"] + ".json")).write_text(json.dumps(payload))
+            with patch("app.regions.recognize_reduced") as service:
                 service.return_value = ([box("Green Tea", 10, 5, 300)], (400, 150))
                 result = score([row], folder, "regions")
+                self.assertEqual(result["version"], {"version": "fixture"})
                 self.assertEqual(result["title_screening"]["REVIEW"], {"exact": 1})
                 self.assertEqual(result["region_counts"]["product_name"]["selected"], 1)
                 self.assertEqual(service.call_args.args[0].shape[:2], (450, 1200))
