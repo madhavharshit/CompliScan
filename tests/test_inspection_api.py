@@ -131,6 +131,50 @@ class InspectionAPI(unittest.TestCase):
         self.assertEqual(self.client.get(path).content, b"image bytes")
         self.assertEqual(self.client.get("/files/r1/original_2.jpg").status_code, 404)
 
+    def test_mixed_identifiers_preserve_source_and_assessment(self):
+        sample = RULES_PATH.parents[1] / "sample_images" / "sample_compliant.png"
+        files = [("files", (name, sample.read_bytes(), "image/png")) for name in ("front.png", "back.png")]
+        codes = [{"ean13": [value], "qr_detected": False} for value in ("8901719134852", "8901063139329")]
+        with patch.object(main, "recognize_via_ocr_service", return_value=photo("MRP Rs 120")["boxes"]), \
+             patch.object(main.cloud_store, "is_cloudinary_enabled", return_value=False), \
+             patch.object(main, "GeminiSemanticResolver", return_value=Mock(enabled=False)), \
+             patch.object(db, "upsert_officer"), patch.object(db, "insert_scan") as insert, \
+             patch.object(main, "read_codes", side_effect=codes + [codes[0], codes[0]]):
+            mixed = self.client.post("/api/scan", headers=self.headers, files=files,
+                                     data={"views": ["back", "front"]}).json()
+            stored = insert.call_args.args[0]["result"]
+            same = self.client.post("/api/scan", headers=self.headers, files=files).json()
+        self.assertEqual([im["barcodes"] for im in stored["images"]], codes)
+        self.assertEqual([(im["filename"], im["view"]) for im in stored["images"]],
+                         [("front.png", "back"), ("back.png", "front")])
+        self.assertEqual([im["barcodes"] for im in mixed["images"]], codes)
+        self.assertIn("Different EAN-13", stored["warnings"][0])
+        self.assertFalse(same["warnings"])
+        self.assertEqual(mixed["compliance"], same["compliance"])
+
+    def test_invalid_or_misaligned_views_rejected_before_ocr(self):
+        for views in [["invalid"], ["front", "bottom"]]:
+            result = self.client.post("/api/scan", headers=self.headers, data={"views": views},
+                                      files={"files": ("test.png", b"unused", "image/png")})
+            self.assertEqual(result.status_code, 422)
+
+    def test_skipped_photo_does_not_shift_view_or_barcode(self):
+        sample = RULES_PATH.parents[1] / "sample_images" / "sample_compliant.png"
+        codes = {"ean13": ["8901719134852"], "qr_detected": False}
+        with patch.object(main, "recognize_via_ocr_service", return_value=photo("MRP Rs 120")["boxes"]), \
+             patch.object(main.cloud_store, "is_cloudinary_enabled", return_value=False), \
+             patch.object(main, "GeminiSemanticResolver", return_value=Mock(enabled=False)), \
+             patch.object(db, "upsert_officer"), patch.object(db, "insert_scan"), \
+             patch.object(main, "read_codes", return_value=codes) as decode:
+            response = self.client.post("/api/scan", headers=self.headers,
+                                        data={"views": ["front", "bottom"]},
+                                        files=[("files", ("bad.jpg", b"invalid", "image/jpeg")),
+                                               ("files", ("panel.png", sample.read_bytes(), "image/png"))])
+        self.assertEqual(response.status_code, 200)
+        image, = response.json()["images"]
+        self.assertEqual((image["image_id"], image["view"], image["barcodes"]), ("image_2", "bottom", codes))
+        decode.assert_called_once()
+
     def test_real_image_upload_with_stubbed_ocr(self):
         sample = RULES_PATH.parents[1] / "sample_images" / "sample_compliant.png"
         with patch.object(main, "recognize_via_ocr_service", return_value=photo("MRP Rs 1,299")["boxes"]), \

@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from . import db
+from .barcodes import read_codes
 from . import storage as cloud_store
 from .compliance import correct_declaration, evaluate, load_rules
 from .config import RULES_PATH, RUN_DIR, STATIC_DIR, UPLOAD_DIR
@@ -147,6 +148,7 @@ def api_change_password(payload: dict, sess: dict = Depends(require_roles("super
 @app.post("/api/scan")
 def scan(
     files: list[UploadFile] = File(...),
+    views: list[str] | None = Form(None),
     backend: str = Form("paddle"),
     city: str = Form("Unknown"),
     lat: str = Form(""),
@@ -157,6 +159,11 @@ def scan(
     # FastAPI dispatches a sync handler to its worker pool. OCR uses blocking HTTP.
     if len(files) > 6:
         raise HTTPException(422, "At most six photos per inspection")
+    if views is not None and (len(views) != len(files) or any(
+        view not in {"front", "back", "left", "right", "top", "bottom", "unknown"}
+        for view in views
+    )):
+        raise HTTPException(422, "Supply one valid package view per photo")
     if parent_run_id.strip():
         _inspection(parent_run_id.strip(), sess, allow_assignee=True)
     run_id = uuid.uuid4().hex[:12]
@@ -195,14 +202,23 @@ def scan(
         else:
             orig_url = f"/files/{run_id}/{original_name}"
             ann_url = f"/files/{run_id}/{annotated_name}"
-        image_results.append({"filename": upload.filename, "image_id": f"image_{idx}", "backend": used_backend, "quality": quality, "boxes": boxes, "fields": fields, "original_url": orig_url, "annotated_url": ann_url})
+        image_results.append({"filename": upload.filename, "image_id": f"image_{idx}",
+                              "backend": used_backend, "quality": quality, "boxes": boxes,
+                              "fields": fields, "original_url": orig_url, "annotated_url": ann_url,
+                              "view": views[idx - 1] if views else None,
+                              "barcodes": read_codes(image)})
     if not image_results:
         return {"error": "No readable images were uploaded.", "warnings": warnings}
     rules = load_rules(RULES_PATH)
     compliance = evaluate(image_results, rules)
     response = {"inspection_id":f"LM-DEMO-{run_id.upper()}", "backend_requested":backend, "rule_set_id":rules["rule_set_id"], "disclaimer":rules["disclaimer"], "legal_notice":rules.get("legal_notice"), "warnings":warnings, "images":[], "compliance":compliance}
     for item in image_results:
-        response["images"].append({"image_id":item["image_id"], "filename":item["filename"], "backend":item["backend"], "quality":item["quality"], "boxes":[b.to_dict() for b in item["boxes"]], "fields":{k:v for k,v in item["fields"].items() if not k.startswith("_")}, "original_url":item["original_url"], "annotated_url":item["annotated_url"]})
+        response["images"].append({
+            **item, "boxes": [b.to_dict() for b in item["boxes"]],
+            "fields": {k: v for k, v in item["fields"].items() if not k.startswith("_")},
+        })
+    if len({code for im in image_results for code in im["barcodes"].get("ean13", [])}) > 1:
+        warnings.append("Different EAN-13 codes detected. Check that all photos show the same product.")
     (out_dir/"result.json").write_text(json.dumps(response, indent=2, ensure_ascii=False))
     # Raw OCR snapshots stay local. MongoDB holds the authoritative assessment.
     response["revision"] = 0
@@ -271,7 +287,7 @@ def scan(
             "legal_notice": response.get("legal_notice"),
             "warnings": response["warnings"],
             "compliance": compliance,
-            "images": [{"image_id": im["image_id"], "filename": im["filename"], "backend": im["backend"], "quality": im["quality"], "annotated_url": im["annotated_url"], "original_url": im["original_url"], "fields": im["fields"]} for im in response["images"]],
+            "images": [{k: v for k, v in im.items() if k != "boxes"} for im in response["images"]],
         },
         "has_result": 1,
     })
