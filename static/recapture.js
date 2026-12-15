@@ -1,0 +1,54 @@
+// The queue guides capture only. The server independently screens each photo.
+const Recapture = (() => {
+  const guides = {
+    mrp: ["back", "MRP", "एमआरपी", "Show the full MRP, currency and tax line. Include every price sticker.", "पूरी एमआरपी, मुद्रा और कर की पंक्ति दिखाएँ। हर मूल्य स्टिकर शामिल करें।"],
+    net_quantity: ["front", "Net quantity", "शुद्ध मात्रा", "Frame the net weight or volume with its unit. Include any bonus and the printed total.", "वज़न या आयतन के साथ इकाई, अतिरिक्त मात्रा और छपी कुल मात्रा दिखाएँ।"],
+    date: ["bottom", "Packing date", "पैकिंग की तारीख", "Check the base or seal. Include MFD or PKD beside the date and batch.", "तली या सील पर तारीख और बैच के साथ MFD या PKD दिखाएँ।"],
+    product_name: ["front", "Product name", "उत्पाद का नाम", "Show the front panel with the brand, product name and variant.", "सामने के भाग में ब्रांड, उत्पाद का नाम और प्रकार दिखाएँ।"],
+    manufacturer: ["back", "Manufacturer", "निर्माता", "Include the manufacturer or packer heading and full business name.", "निर्माता या पैकर का शीर्षक और पूरा नाम दिखाएँ।"],
+    address: ["back", "Address", "पता", "Frame the full address, including city and PIN, under the company name.", "कंपनी के नाम के नीचे शहर और पिन सहित पूरा पता दिखाएँ।"],
+    consumer_care: ["back", "Consumer care", "उपभोक्ता सेवा", "Show the consumer care heading and complete phone number or email.", "उपभोक्ता सेवा शीर्षक के साथ पूरा फ़ोन नंबर या ईमेल दिखाएँ।"],
+    country_of_origin: ["back", "Country of origin", "मूल देश", "Include the origin statement and adjacent importer details.", "मूल देश और पास में छपे आयातक के विवरण दिखाएँ।"],
+    readability: ["", "Small print", "छोटे अक्षर", "Move closer to the small print. Hold steady and tilt away from glare.", "छोटे अक्षरों के पास आएँ। कैमरा स्थिर रखें और चमक से बचें।"],
+    package: ["", "Additional view", "अतिरिक्त दृश्य", "Photograph another panel of the same package.", "इसी पैकेज के दूसरे भाग की फ़ोटो लें।"],
+  };
+  const limit = 12;
+
+  function guide(key, lang) {
+    const [side, en, hi, hint, hindi] = guides[key] || guides.package;
+    return { side, title: lang === "hi" ? hi : en, hint: lang === "hi" ? hindi : hint };
+  }
+
+  function targets(run, lang) {
+    const c = run.compliance;
+    const comparisons = run.recaptures?.at(-1)?.comparisons || run.catalogue?.comparisons || {};
+    const tr = (en, hi) => lang === "hi" ? hi : en;
+    const options = [];
+    for (const key of Object.keys(guides)) {
+      const check = c.checks.find(row => row.id === key);
+      if (!check) continue;
+      const prices = key === "mrp" && c.conflicts?.find(item => item.type === "MRP_CONFLICT");
+      const comparison = comparisons[key];
+      let reason, priority;
+      if (prices) {
+        priority = 0;
+        reason = prices.values.map(v => "₹" + v).join(" / ") + tr(" · Supervisor review required", " · पर्यवेक्षक की समीक्षा आवश्यक");
+      } else if (check.field?.alternatives && !check.field.officer_verified) {
+        priority = 1;
+        reason = check.field.alternatives.join(" / ");
+      } else if (comparison?.status === "different" && !check.field?.officer_verified) {
+        priority = 2;
+        reason = tr("OCR differs from the catalogue", "OCR और कैटलॉग में अंतर है");
+      } else if (check.status !== "PASS") {
+        priority = key === "readability" ? 5 : comparison?.catalogue ? 2 : check.status === "NOT_ASSESSABLE" ? 3 : 4;
+        reason = check.status === "NOT_ASSESSABLE" ? tr("Missing or unreadable", "गायब या अपठनीय") : tr("Needs review", "समीक्षा आवश्यक");
+      } else continue;
+      if (comparison?.catalogue) reason += tr(" · Catalogue ", " · कैटलॉग ") + comparison.catalogue;
+      options.push({ key, priority, reason, ...guide(key, lang) });
+    }
+    return options.sort((a, b) => a.priority - b.priority);
+  }
+
+  return { limit, guide, targets };
+})();
+if (typeof module !== "undefined") module.exports = Recapture;

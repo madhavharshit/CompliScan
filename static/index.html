@@ -102,6 +102,7 @@
           <button class="btn btn-outline" id="native-camera" data-i18n>Use device camera</button>
         </div>
         <p id="view-guide" role="status"></p>
+        <p id="capture-error" role="alert" tabindex="-1" hidden></p>
         <label class="food-option">
           <input type="checkbox" id="compare-food">
           <span><b data-i18n>Compare with Open Food Facts</b>
@@ -183,6 +184,18 @@
             <div class="count-tile bad"><b id="sum-fail">0</b><span data-i18n>Action needed</span></div>
             <div class="count-tile warn"><b id="sum-review">0</b><span data-i18n>Needs review</span></div>
           </div>
+          <section id="retake-plan" hidden>
+            <p id="retake-update" role="status"></p>
+            <div id="retake-controls">
+              <label for="retake-target" data-i18n>Photograph next</label>
+              <select id="retake-target" aria-describedby="retake-reason retake-tip"></select>
+              <div aria-live="polite">
+                <strong id="retake-reason"></strong>
+                <p id="retake-tip"></p>
+              </div>
+              <button type="button" class="btn btn-primary" id="retake-start" data-i18n>Add close-up</button>
+            </div>
+          </section>
 
           <div class="card">
             <div class="card-head">
@@ -556,6 +569,7 @@
 </dialog>
 <script src="/static/camera.js"></script>
 <script src="/static/catalogue.js"></script>
+<script src="/static/recapture.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

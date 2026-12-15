@@ -45,6 +45,14 @@ Supported browsers can indicate EAN-13 or QR presence in the viewfinder. The ser
 
 The optional multipart `views` field on `POST /api/scan` repeats once per file in upload order. Values are `front`, `back`, `left`, `right`, `top`, `bottom` or `unknown`. Older clients may omit it. Each accepted image includes `view` and `barcodes` (an `ean13` array and `qr_detected` flag, or `unavailable: true` on decoder failure).
 
+## Targeted recapture
+
+On the summary of an open inspection, **Photograph next** lists unresolved declarations in priority order. Choose a field and select **Add close-up** for framing guidance. **Add more photos** adds a general view. Both keep the same inspection, location and follow-up. A separate **Start Re-visit** still creates a linked inspection.
+
+The owning officer can send multipart `files`, optional `views`, the current `revision` and a `target` (an active check ID or `package`) to `POST /api/inspection/{run_id}/recapture`. Each request takes up to six photos, with twelve total per inspection. Exact repeats are skipped when upload hashes are available. Conflicting EAN-13 codes, empty usable batches, stale revisions and submitted inspections cannot append evidence.
+
+Only new photos go through OCR. A successful revision appends the accepted photos and an audit record with the previous assessment, officer, timestamp, target, new image IDs and warnings. Original files, readings and verified corrections stay intact. Different printed MRPs stay flagged for supervisor review. Different quantities prompt manual review after unit conversion. Poor original photos can still trigger a readability warning. When a food catalogue snapshot exists, the new readings are compared locally against that same snapshot.
+
 ## Optional food catalogue comparison
 
 On the capture screen, select **Compare with Open Food Facts** for a food package. Include a readable EAN-13 and the printed product name and net quantity. The selection resets for each inspection. API clients can send `compare_food=true` with `POST /api/scan`. The default is off. Only a single distinct, validated EAN from accepted photos can trigger a request. The lookup sends the number to Open Food Facts without photographs, OCR text, location, inspection identifiers or officer details.
@@ -68,7 +76,7 @@ python -m pip install -r requirements-test.txt
 python -m pip check
 python scripts/smoke_test.py
 python -m unittest discover -s tests -v
-node --test tests/camera.test.cjs
+node --test tests/camera.test.cjs tests/recapture.test.cjs
 node --check static/catalogue.js
 node --check static/app.js
 node --check static/supervise/dashboard.js

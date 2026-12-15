@@ -63,19 +63,24 @@ function renderCatalogue(host, result, lang) {
     missing: tr("Incomplete data", "अधूरी जानकारी"),
   };
   for (const key of ["product_name", "net_quantity"]) {
-    const field = snapshot.comparisons[key];
+    const original = snapshot.comparisons[key];
+    const field = result.recaptures?.at(-1)?.comparisons?.[key] || original;
     const section = add(host, "div", "", "catalogue-field");
     const heading = add(section, "div", "", "catalogue-heading");
     add(heading, "b", key === "product_name" ? tr("Product name", "उत्पाद का नाम") : tr("Net quantity", "शुद्ध मात्रा"));
     add(heading, "span", statuses[field.status], field.status === "different" ? "catalogue-caution" : "");
     const rows = add(section, "dl", "");
+    if (field.image_id !== original.image_id || field.ocr !== original.ocr) {
+      add(rows, "dt", tr("First OCR", "पहला OCR"));
+      add(rows, "dd", original.ocr || "—");
+    }
     add(rows, "dt", ["OCR", photo(field.image_id)].filter(Boolean).join(" · "));
     add(rows, "dd", field.ocr || "—");
     add(rows, "dt", tr("Catalogue", "कैटलॉग"));
     add(rows, "dd", field.catalogue || "—");
   }
-  add(host, "p", tr("Original OCR before corrections. Community data does not affect screening.",
-    "सुधार से पहले का OCR। सामुदायिक जानकारी से जाँच का परिणाम नहीं बदलता।"));
+  add(host, "p", tr("Photo readings exclude officer edits. Community data does not affect screening.",
+    "फ़ोटो के OCR में अधिकारी के सुधार शामिल नहीं हैं। सामुदायिक जानकारी से जाँच का परिणाम नहीं बदलता।"));
   const credit = add(host, "a", "© Open Food Facts contributors · ODbL");
   credit.href = "https://opendatacommons.org/licenses/odbl/1-0/";
   credit.target = "_blank";

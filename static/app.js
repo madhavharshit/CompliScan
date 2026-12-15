@@ -141,6 +141,19 @@ const I18N = {
     // Capture
     "Upload photos": "फ़ोटो अपलोड करें",
     "Live capture": "लाइव कैप्चर",
+    "Photograph next": "अगली फ़ोटो लें",
+    "Add close-up": "क्लोज़-अप जोड़ें",
+    "Add photos and reassess": "फ़ोटो जोड़ें और दोबारा जाँचें",
+    "Photos kept": "सुरक्षित फ़ोटो",
+    "Photos added": "जोड़ी गई फ़ोटो",
+    "Previous": "पहले",
+    "Now": "अब",
+    "Photo limit reached": "फ़ोटो सीमा पूरी हुई",
+    "New photos only": "केवल नई फ़ोटो",
+    "Duplicate photo skipped.": "दोहराई गई फ़ोटो छोड़ दी गई।",
+    "Different EAN-13 detected. Use photos of the same package.": "अलग EAN-13 मिला। उसी पैकेज की फ़ोटो लें।",
+    "Inspection changed. Reopen it from History.": "जाँच बदल गई है। इतिहास से फिर खोलें।",
+    "Inspection submitted or changed. Reopen it from History.": "जाँच जमा हो गई है या बदल गई है। इतिहास से फिर खोलें।",
     "Compare with Open Food Facts": "Open Food Facts से तुलना करें",
     "For food packages only. Send the barcode number, never the photos, to check the name and quantity.": "केवल खाद्य पैकेज के लिए। नाम और मात्रा जाँचने के लिए सिर्फ़ बारकोड नंबर भेजें, फ़ोटो नहीं।",
     "Package view": "पैकेज का भाग",
@@ -172,7 +185,7 @@ const I18N = {
     "Add up to 6 photos of the package — front, back and close-ups of small print.": "पैकेज की अधिकतम 6 फ़ोटो जोड़ें — सामने, पीछे और छोटे अक्षरों के क्लोज़-अप।",
     "Re-visit: capture fresh photos of the same product for follow-up closure.": "रिविज़िट: फ़ॉलो-अप बंद करने के लिए उसी उत्पाद की नई फ़ोटो कैप्चर करें।",
     "Re-visit started — photos will link to the original case": "रिविज़िट शुरू — फ़ोटो मूल केस से जुड़ेंगी",
-    "Maximum {n} photos per inspection": "प्रति जाँच अधिकतम {n} फ़ोटो",
+    "Maximum {n} photos per upload": "प्रति अपलोड अधिकतम {n} फ़ोटो",
     "0 images captured": "0 चित्र कैप्चर हुए",
     "{n} of {total} images selected": "{total} में से {n} चित्र चुने गए",
     "No photos yet — upload or capture up to {n}.": "अभी कोई फ़ोटो नहीं — अधिकतम {n} अपलोड या कैप्चर करें।",
@@ -521,11 +534,54 @@ function moveTabSlider() {
   slider.style.width = active.offsetWidth + "px";
 }
 
-function retakeFlow(side) {
-  toast(side
-    ? t("Capture the {side} side — this result is saved in History.").replace("{side}", t(SIDE_LABELS[side]))
-    : t("Starting a new capture — this result is saved in History."));
-  startCaptureFlow("home");
+let recapture = null;
+
+function canAppend() {
+  const entry = currentEntry(), run = state.currentRun;
+  return !!entry && !entry.submitted && !!run?.run_id && Number.isInteger(run.revision)
+    && run.images.length < Recapture.limit;
+}
+
+function retakeFlow(side, target) {
+  if (!canAppend()) return;
+  const run = state.currentRun;
+  const key = target || "package";
+  const guide = Recapture.guide(key, LANG);
+  startCaptureFlow(state.resultOrigin, {
+    runId: run.run_id, revision: run.revision, count: run.images.length,
+    key, guide, side: side || guide.side, date: currentEntry().date,
+  });
+}
+
+function renderRecapture(run) {
+  const options = Recapture.targets(run, LANG);
+  const select = $("#retake-target");
+  const last = run.recaptures?.at(-1);
+  const allowed = canAppend();
+  $("#btn-retake-sides").classList.toggle("hidden", !allowed);
+  $("#btn-add-retake").classList.toggle("hidden", !allowed);
+  $("#retake-plan").hidden = !last && !(allowed && options.length);
+  $("#retake-controls").hidden = !allowed || !options.length;
+  const update = [];
+  if (last) {
+    update.push(t("Photos added") + " · " + last.image_ids.length);
+    const before = last.previous_assessment.fields[last.target];
+    const after = run.compliance.fields[last.target];
+    if (before && after) {
+      update.push(Recapture.guide(last.target, LANG).title + " · " +
+        t("Previous") + " " + (before.value ?? "—") + " · " + t("Now") + " " + (after.value ?? "—"));
+    }
+    if (last.warnings.length) update.push(...last.warnings.map(t));
+    if (run.images.length >= Recapture.limit) update.push(t("Photo limit reached"));
+  }
+  $("#retake-update").textContent = update.join("\n");
+  select.replaceChildren(...options.map(o => new Option(o.title, o.key)));
+  select.onchange = () => {
+    const selected = options[select.selectedIndex];
+    $("#retake-reason").textContent = selected?.reason || "";
+    $("#retake-tip").textContent = selected?.hint || "";
+  };
+  select.onchange();
 }
 
 /* ============================================================
@@ -948,6 +1004,7 @@ function wireStaticEvents() {
     showScreen("report");
   });
   $("#btn-retake-sides").addEventListener("click", () => retakeFlow());
+  $("#retake-start").addEventListener("click", () => retakeFlow(null, $("#retake-target").value));
   $("#btn-add-retake").addEventListener("click", () => retakeFlow());
   $("#sum-view-more").addEventListener("click", () => {
     const extra = $("#sum-prod-extra");
@@ -1348,8 +1405,7 @@ function renderFollowupBanner() {
 }
 
 function startRevisit(runId, origin) {
-  state.pendingParentRun = runId;
-  startCaptureFlow(origin || "home");
+  startCaptureFlow(origin || "home", null, runId);
   $("#capture-hint").textContent = t("Re-visit: capture fresh photos of the same product for follow-up closure.");
   toast(t("Re-visit started — photos will link to the original case"));
 }
@@ -1606,22 +1662,35 @@ function fillViews(select) {
 }
 
 function nextView() {
+  if (recapture) return recapture.side;
   return ["front", "back"].find(side => !state.photos.some(photo => photo.view === side)) || "";
 }
 
-function startCaptureFlow(origin) {
+function photoLimit() {
+  return Math.min(MAX_PHOTOS, Recapture.limit - (recapture?.count || 0));
+}
+
+function startCaptureFlow(origin, addition = null, parentRun = null) {
+  recapture = addition;
   state.resultOrigin = origin;
-  if (origin !== "revisit") state.pendingParentRun = state.pendingParentRun || null;
+  state.pendingParentRun = parentRun;
   state.photos = [];
   $("#compare-food").checked = false;
+  $(".food-option").hidden = !!addition;
+  $("#capture-error").hidden = true;
+  $("#btn-proceed-analysis span").textContent = t(addition ? "Add photos and reassess" : "Proceed to analysis");
   readingPhotos = false;
   $("#camera-fallback").hidden = true;
   renderPhotoStrip();
   updateCaptureState();
-  if (!state.pendingParentRun) {
+  if (addition) {
+    $("#capture-hint").textContent = state.currentRun.inspection_id + " · " +
+      t("Photos kept") + " " + addition.count + " · " + t("New photos only");
+  } else if (!state.pendingParentRun) {
     $("#capture-hint").textContent = t("Add up to 6 photos of the package — front, back and close-ups of small print.");
   }
   showScreen("capture");
+  if (addition) $("#btn-upload-photos").focus({ preventScroll: true });
 }
 
 async function addPhotoFiles(fileList, view = "") {
@@ -1631,8 +1700,8 @@ async function addPhotoFiles(fileList, view = "") {
   updateCaptureState();
   try {
     for (const file of Array.from(fileList)) {
-      if (photos.length >= MAX_PHOTOS) {
-        toast(t("Maximum {n} photos per inspection").replace("{n}", MAX_PHOTOS));
+      if (photos.length >= photoLimit()) {
+        toast(t("Photo limit reached"));
         break;
       }
       if (!file?.type.startsWith("image/")) continue;
@@ -1648,7 +1717,8 @@ async function addPhotoFiles(fileList, view = "") {
       }
       const quality = await CaptureGuide.checkPhoto(dataUrl);
       if (photos !== state.photos) return;
-      photos.push({ file, dataUrl, name: file.name, quality, view: view || imageSide({filename: file.name}) || "" });
+      const side = view || imageSide({filename: file.name}) || recapture?.side || "";
+      photos.push({ file, dataUrl, name: file.name, quality, view: side });
     }
   } catch {
     toast(t("Could not read photo"));
@@ -1665,7 +1735,7 @@ function renderPhotoStrip() {
   const strip = $("#photo-strip");
   strip.innerHTML = "";
   if (!state.photos.length) {
-    strip.innerHTML = `<div class="empty-note">${esc(t("No photos yet — upload or capture up to {n}.").replace("{n}", MAX_PHOTOS))}</div>`;
+    strip.innerHTML = `<div class="empty-note">${esc(t("No photos yet — upload or capture up to {n}.").replace("{n}", photoLimit()))}</div>`;
     return;
   }
   state.photos.forEach((shot, idx) => {
@@ -1703,15 +1773,20 @@ function collectAllShots() {
 
 function updateCaptureState() {
   const n = state.photos.length;
+  const limit = photoLimit();
   $("#capture-count").textContent = n === 0 ? t("0 images captured")
-    : t("{n} of {total} images selected").replace("{n}", n).replace("{total}", MAX_PHOTOS);
-  $("#photo-count-sub").textContent = n ? `${n} / ${MAX_PHOTOS}` : "";
+    : t("{n} of {total} images selected").replace("{n}", n).replace("{total}", limit);
+  $("#photo-count-sub").textContent = n ? `${n} / ${limit}` : "";
   $("#btn-proceed-analysis").disabled = n === 0 || readingPhotos;
   for (const button of $$("#screen-capture .capture-actions button, #native-camera")) {
-    button.disabled = readingPhotos || n >= MAX_PHOTOS;
+    button.disabled = readingPhotos || n >= limit;
+  }
+  if (recapture) {
+    $("#view-guide").textContent = recapture.guide.title + " · " + recapture.guide.hint;
+    return;
   }
   const next = nextView();
-  $("#view-guide").textContent = n === MAX_PHOTOS ? t("Maximum {n} photos per inspection").replace("{n}", MAX_PHOTOS)
+  $("#view-guide").textContent = n === MAX_PHOTOS ? t("Maximum {n} photos per upload").replace("{n}", MAX_PHOTOS)
     : state.photos.some(p => !p.view) ? t("Tag each photo to track the front and back views.")
     : next === "front" ? t("Start with the front. Include the product name and quantity.")
     : next === "back" ? t("Next, photograph the back with the declarations and barcode.")
@@ -1720,7 +1795,7 @@ function updateCaptureState() {
 
 function onProceedToAnalysis() {
   const shots = collectAllShots();
-  if (!shots.length) return;
+  if (!shots.length || _analyzingBusy || readingPhotos) return;
   runAnalysis(shots);
 }
 
@@ -1756,6 +1831,7 @@ function setRingProgress(pct) {
 }
 
 async function runAnalysis(shots) {
+  $("#capture-error").hidden = true;
   state.resultOrigin = state.resultOrigin || "home";
   _analyzingBusy = true;
   showScreen("analyzing");
@@ -1780,22 +1856,28 @@ async function runAnalysis(shots) {
       formData.append("files", shot.file, shot.name);
       formData.append("views", shot.view || "unknown");
     });
-    formData.append("backend", "paddle");
-    if ($("#compare-food").checked) formData.append("compare_food", "true");
-    // Officer identity comes from the signed-in session, not the client.
-    if (state.location) {
-      formData.append("lat", String(state.location.lat));
-      formData.append("lng", String(state.location.lng));
+    if (recapture) {
+      formData.append("target", recapture.key);
+      formData.append("revision", recapture.revision);
+    } else {
+      formData.append("backend", "paddle");
+      if ($("#compare-food").checked) formData.append("compare_food", "true");
+      if (state.location) {
+        formData.append("lat", String(state.location.lat));
+        formData.append("lng", String(state.location.lng));
+      }
+      if (state.city) formData.append("city", state.city);
+      if (state.pendingParentRun) formData.append("parent_run_id", state.pendingParentRun);
     }
-    if (state.city) formData.append("city", state.city);
-    if (state.pendingParentRun) formData.append("parent_run_id", state.pendingParentRun);
 
-    const response = await authFetch("/api/scan", { method: "POST", body: formData });
+    const path = recapture ? `/api/inspection/${recapture.runId}/recapture` : "/api/scan";
+    const response = await authFetch(path, { method: "POST", body: formData });
     const data = await response.json();
     clearInterval(stepTimer);
-    _analyzingBusy = false;
     if (!response.ok || data.error) {
-      const detail = (data.warnings && data.warnings[0]) || data.error || t("Scan failed");
+      const detail = (typeof data.detail === "string" && t(data.detail)) ||
+        (data.warnings && data.warnings[0]) || data.error || t("Scan failed");
+      if (recapture && response.status === 409 && currentEntry()) currentEntry().raw = null;
       throw new Error(detail);
     }
 
@@ -1804,15 +1886,17 @@ async function runAnalysis(shots) {
       setRingProgress(Math.round(((i + 1) / ANALYSIS_STEPS.length) * 100));
       await sleep(140);
     }
-    _analyzingBusy = false;
     setRingProgress(100);
     await sleep(280);
+    _analyzingBusy = false;
     handleScanSuccess(data, shots);
   } catch (err) {
     clearInterval(stepTimer);
     _analyzingBusy = false;
-    toast(err.message || t("Scan failed — please try again."));
+    $("#capture-error").textContent = err.message || t("Scan failed — please try again.");
+    $("#capture-error").hidden = false;
     showScreen("capture");
+    $("#capture-error").focus();
   }
 }
 
@@ -1827,7 +1911,7 @@ async function handleScanSuccess(data, shots) {
   const entry = {
     id: data.inspection_id,
     runId: data.run_id || (data.result_file || "").split("/")[2] || null,
-    date: new Date().toISOString(),
+    date: recapture?.date || new Date().toISOString(),
     product: fields.product_name && fields.product_name.value ? fields.product_name.value : t("Unnamed product"),
     manufacturer: fields.manufacturer && fields.manufacturer.value ? fields.manufacturer.value : null,
     netQuantity: fields.net_quantity && fields.net_quantity.value ? fields.net_quantity.value : null,
@@ -1836,13 +1920,14 @@ async function handleScanSuccess(data, shots) {
     failed: c.summary.failed,
     review: (c.summary.review + (c.summary.not_assessable || 0)),
     submitted: false,
-    reportGenerated: false,
+    reportGenerated: recapture ? currentEntry()?.reportGenerated || false : false,
     imageCount: (data.images || []).length,
-    parentRunId: state.pendingParentRun || null,
+    parentRunId: data.parent_run_id || null,
     followUp: data.follow_up || { status: "NONE" },
     raw: data,
   };
   state.pendingParentRun = null;
+  recapture = null;
 
   state.currentHistoryId = entry.id;
   // Optimistically show, then sync authoritative history from MongoDB
@@ -1885,24 +1970,9 @@ async function openHistoryEntry(id, origin) {
   // If raw was stripped from cache, fetch full result from server
   if (!entry.raw && entry.runId) {
     try {
-      const detail = await (await authFetch(`/api/officer/scans/${entry.runId}`)).json();
-      if (detail && detail.result) {
-        // Reconstruct a result-shaped object compatible with renderResult
-        entry.raw = {
-          inspection_id: detail.inspection_id || detail.result.inspection_id || entry.id,
-          compliance: detail.result.compliance,
-          images: detail.result.images,
-          catalogue: detail.result.catalogue,
-          disclaimer: detail.result.disclaimer,
-          legal_notice: detail.result.legal_notice,
-          warnings: detail.result.warnings || [],
-          result_file: `/files/${entry.runId}/result.json`,
-        };
-      } else {
-        // Fallback to file endpoint
-        const r = await authFetch(`/api/result/${entry.runId}`);
-        entry.raw = await r.json();
-      }
+      const response = await authFetch(`/api/result/${entry.runId}`);
+      if (!response.ok) throw new Error("Inspection unavailable");
+      entry.raw = await response.json();
       // Update cache entry
       const idx = state.history.findIndex((h) => h.id === id);
       if (idx >= 0) state.history[idx].raw = entry.raw;
@@ -1968,6 +2038,7 @@ function renderSummary(data) {
   }
   codes.hidden = !codes.childElementCount;
   renderCatalogue($("#sum-catalogue"), data, LANG);
+  renderRecapture(data);
   const entry = currentEntry();
   const locText = state.location
     ? `${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)}`
@@ -2488,7 +2559,7 @@ function renderEvidence(images) {
     tile.addEventListener("click", () => { state.evidenceIdx = i; renderEvidence(images); });
     grid.appendChild(tile);
   });
-  if (!captured.size) return;
+  if (!captured.size || !canAppend()) return;
   SIDES.filter((s) => !captured.has(s)).forEach((side) => {
     const tile = document.createElement("button");
     tile.type = "button";
@@ -2601,6 +2672,9 @@ async function submitToSupervisor() {
   });
   if (!go) return;
   entry.submitted = true;
+  renderRecapture(state.currentRun);
+  renderEvidence(state.currentRun.images || []);
+  $("#result-submit-report").style.display = "none";
   try { localStorage.setItem(historyKey(), JSON.stringify(state.history.map((h) => ({ ...h, raw: null })))); } catch (e) {}
   // Mirror to the shared database so the case shows as submitted on the dashboard.
   if (entry.runId) authFetch(`/api/inspection/${entry.runId}/submit`, { method: "POST" }).then(() => syncHistoryFromServer()).catch(() => {});
