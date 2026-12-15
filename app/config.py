@@ -17,6 +17,8 @@ RULES_PATH = ROOT / "rules" / "demo_rules.json"
 UPLOAD_DIR = ROOT / "data" / "uploads"
 RUN_DIR = ROOT / "data" / "runs"
 STATIC_DIR = ROOT / "static"
+OFF_MODE = os.environ.get("OPEN_FOOD_FACTS_MODE", "production").strip().lower()
+OFF_CACHE = ROOT / "data" / ("off-staging.sqlite" if OFF_MODE == "staging" else "off.sqlite")
 
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 RUN_DIR.mkdir(parents=True, exist_ok=True)

@@ -7,9 +7,11 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSON
 from fastapi.staticfiles import StaticFiles
 from . import db
 from .barcodes import read_codes
+from .catalogue_comparison import compare_catalogue
+from .open_food_facts import Catalogue
 from . import storage as cloud_store
 from .compliance import correct_declaration, evaluate, load_rules
-from .config import RULES_PATH, RUN_DIR, STATIC_DIR, UPLOAD_DIR
+from .config import RULES_PATH, RUN_DIR, STATIC_DIR, UPLOAD_DIR, OFF_CACHE, OFF_MODE
 from .evidence import annotate
 from .declarations.extractor import extract_fields
 from .declarations.gemini import GeminiSemanticResolver
@@ -17,6 +19,7 @@ from .finetuneocr import PROVIDER_NAME as OCR_PROVIDER_NAME, recognize_image as 
 from .ocr import MAX_UPLOAD_BYTES, image_quality, prepare_upload, assess_readability
 
 app = FastAPI(title="CompliScan", version="0.2.0")
+catalogue = Catalogue(OFF_CACHE, OFF_MODE)
 # Render/Vercel origins + local dev — allow the deployed frontend to call this API.
 try:
     from fastapi.middleware.cors import CORSMiddleware
@@ -149,6 +152,7 @@ def api_change_password(payload: dict, sess: dict = Depends(require_roles("super
 def scan(
     files: list[UploadFile] = File(...),
     views: list[str] | None = Form(None),
+    compare_food: bool = Form(False),
     backend: str = Form("paddle"),
     city: str = Form("Unknown"),
     lat: str = Form(""),
@@ -221,6 +225,8 @@ def scan(
         warnings.append("Different EAN-13 codes detected. Check that all photos show the same product.")
     (out_dir/"result.json").write_text(json.dumps(response, indent=2, ensure_ascii=False))
     # Raw OCR snapshots stay local. MongoDB holds the authoritative assessment.
+    if compare_food:
+        response["catalogue"] = compare_catalogue(image_results, compliance["fields"], catalogue)
     response["revision"] = 0
     response["run_id"] = run_id
     response["result_file"] = f"/files/{run_id}/result.json"
@@ -286,6 +292,7 @@ def scan(
             "disclaimer": response["disclaimer"],
             "legal_notice": response.get("legal_notice"),
             "warnings": response["warnings"],
+            **({"catalogue": response["catalogue"]} if compare_food else {}),
             "compliance": compliance,
             "images": [{k: v for k, v in im.items() if k != "boxes"} for im in response["images"]],
         },

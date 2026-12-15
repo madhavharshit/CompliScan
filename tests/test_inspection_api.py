@@ -1,4 +1,5 @@
 """FastAPI request tests with isolated storage and deterministic OCR fixtures."""
+import json
 import unittest
 from copy import deepcopy
 from pathlib import Path
@@ -174,6 +175,40 @@ class InspectionAPI(unittest.TestCase):
         image, = response.json()["images"]
         self.assertEqual((image["image_id"], image["view"], image["barcodes"]), ("image_2", "bottom", codes))
         decode.assert_called_once()
+
+    def test_catalogue_opt_in_preserves_the_raw_scan_and_screening(self):
+        sample = RULES_PATH.parents[1] / "sample_images" / "sample_compliant.png"
+        files = {"files": ("sample.png", sample.read_bytes(), "image/png")}
+        code = "8906010502232"
+        catalogue = {"status": "found", "source": "cache", "product": {
+            "product_name": "Other product", "quantity": "22 g"}}
+        with patch.object(main, "recognize_via_ocr_service", return_value=photo("NET WT 220g", "MRP Rs 25")["boxes"]), \
+             patch.object(main.cloud_store, "is_cloudinary_enabled", return_value=False), \
+             patch.object(main, "GeminiSemanticResolver", return_value=Mock(enabled=False)), \
+             patch.object(db, "upsert_officer"), patch.object(db, "insert_scan") as insert, \
+             patch.object(main, "read_codes", return_value={"ean13": [code]}), \
+             patch.object(main.catalogue, "lookup", side_effect=[catalogue, {"status": "unavailable"}]) as lookup:
+            plain = self.client.post("/api/scan", headers=self.headers, files=files).json()
+            lookup.assert_not_called()
+            self.assertNotIn("catalogue", plain)
+            checked = self.client.post("/api/scan", headers=self.headers, files=files,
+                                       data={"compare_food": "true"}).json()
+            lookup.assert_called_once_with(code)
+            stored = insert.call_args.args[0]
+            offline = self.client.post("/api/scan", headers=self.headers, files=files,
+                                       data={"compare_food": "true"}).json()
+        self.assertEqual(offline["catalogue"]["status"], "unavailable")
+        for result in (checked, offline):
+            self.assertEqual(result["compliance"], plain["compliance"])
+            self.assertEqual(result["warnings"], plain["warnings"])
+            self.assertEqual(result["images"][0]["fields"], plain["images"][0]["fields"])
+            self.assertEqual(result["images"][0]["boxes"], plain["images"][0]["boxes"])
+        self.assertEqual(stored["result"]["catalogue"], checked["catalogue"])
+        self.assertEqual(checked["catalogue"]["comparisons"]["net_quantity"]["status"], "different")
+        self.assertNotEqual(stored["product"], "Other product")
+        raw = json.loads((self.folder / stored["run_id"] / "result.json").read_text())
+        self.assertNotIn("catalogue", raw)
+        self.assertEqual(raw["compliance"], plain["compliance"])
 
     def test_real_image_upload_with_stubbed_ocr(self):
         sample = RULES_PATH.parents[1] / "sample_images" / "sample_compliant.png"

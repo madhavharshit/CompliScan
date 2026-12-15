@@ -743,7 +743,7 @@ def scan_exists(run_id: str) -> bool:
 
 # Heavy nested blobs excluded from list payloads (big Atlas-latency win).
 # Full results are lazy-loaded per case from the detail endpoints instead.
-_SLIM_RESULT = {"result.corrections": 0, "result.images": 0, "result.compliance.fields": 0,
+_SLIM_RESULT = {"result.corrections": 0, "result.images": 0, "result.catalogue": 0, "result.compliance.fields": 0,
                 "result.compliance.checks.field": 0}
 # Officer list: nothing in the row views touches `result`, and openHistoryEntry
 # lazy-fetches detail when raw is null — so drop the blob entirely.
