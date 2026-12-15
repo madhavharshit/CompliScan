@@ -40,6 +40,9 @@ const Recapture = (() => {
       } else if (check.status === "REVIEW" && (check.field?.ocr_disputed || check.field?.ocr_status === "disagree")) {
         priority = 1;
         reason = tr("OCR readings differ. Check the original photo.", "OCR रीडिंग अलग हैं। मूल फ़ोटो जाँचें।");
+      } else if (check.status === "REVIEW" && check.field?.ocr_status === "corrected_only") {
+        priority = 2;
+        reason = tr("Check the corrected reading on the original photo", "सुधारी हुई रीडिंग मूल फ़ोटो पर जाँचें");
       } else if (check.status === "REVIEW" && check.field?.ocr_status === "region_only") {
         priority = 2;
         reason = tr("Only region OCR found this value", "यह मान केवल चुने हुए हिस्से में मिला");

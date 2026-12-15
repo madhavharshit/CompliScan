@@ -119,6 +119,46 @@ class InspectionAPI(unittest.TestCase):
                                 files=[("files", f) for f in photos or [self.second]],
                                 data={"revision": 0, "target": "net_quantity", **data})
 
+    def test_corrected_scan_and_retake_keep_raw_native_readings_and_prior_evidence(self):
+        def corrected(jpeg, image_id):
+            text = "MRP 35" if image_id == "image_1" else "NET WT 90g"
+            box = OCRBox(text, .93, [5, 10, 170, 30], image_id=image_id, original_text=text)
+            return [box], dict(steps=["contrast"], rotation_degrees=0, size=[1280, 800],
+                               inverse=[[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+
+        with patch("app.preview.recognize_corrected", side_effect=corrected) as service:
+            first = self.prepare_recapture(preprocess_ocr="true")
+            response = self.append(self.first, self.second, preprocess_ocr="true")
+        self.assertEqual(response.status_code, 200, response.text[:150])
+        self.assertEqual(service.call_count, 2)
+        result = response.json()
+        self.assertEqual(result["images"][0], first["images"][0])
+        self.assertEqual(result["recaptures"][0]["previous_assessment"], first["compliance"])
+        self.assertFalse(result["compliance"]["conflicts"])
+        for item, key in zip(result["images"], ("mrp", "net_quantity")):
+            self.assertEqual(item["preprocessing"]["fields"][key]["status"], "disagree")
+            self.assertEqual(item["corrected_boxes"][0]["image_id"], item["image_id"])
+            self.assertNotEqual(item["corrected_boxes"][0]["text"], item["boxes"][0]["text"])
+        for name, content in self.original_files.items():
+            self.assertEqual((self.path / name).read_bytes(), content)
+        update = self.collection.update_one.call_args.args[1]
+        stored = self.row["result"]["images"] + update["$push"]["result.images"]["$each"]
+        for item in stored:
+            self.assertTrue(set(main.RAW_BOXES).isdisjoint(item))
+        restored = main._with_boxes(self.run, dict(result, images=stored[::-1]))
+        self.assertEqual(restored["images"], result["images"][::-1])
+
+    def test_corrected_service_outage_preserves_all_existing_passes(self):
+        with patch("app.preview.recognize_corrected", side_effect=RuntimeError("private detail")), \
+                patch("app.preview.recognize_preview", return_value=photo("MRP 25")["boxes"]):
+            result = self.prepare_recapture(preprocess_ocr="true", adaptive_ocr="true", region_ocr="true")
+        item = result["images"][0]
+        self.assertNotIn("private detail", json.dumps(result))
+        self.assertEqual(item["preprocessing"]["status"], "unavailable")
+        self.assertEqual(item["regions"]["mrp"]["status"], "agree")
+        self.assertTrue(item["preview_boxes"] and item["boxes"] and item["region_boxes"])
+        self.assertEqual(result["compliance"]["fields"]["mrp"]["value"], "25")
+
     def test_region_scan_recapture_and_history_keep_each_pass_separate(self):
         with patch("app.preview.recognize_preview", side_effect=[
                 photo("MRP 27")["boxes"], photo("Net wt 90g")["boxes"]]) as service:
@@ -198,6 +238,7 @@ class InspectionAPI(unittest.TestCase):
             result = self.prepare_recapture()
             self.assertNotIn("adaptive_ocr", result["images"][0])
             self.assertNotIn("regions", result["images"][0])
+            self.assertNotIn("preprocessing", result["images"][0])
             self.ocr.side_effect = RuntimeError("full pass failed")
             self.assertEqual(self.append(adaptive_ocr="true").status_code, 422)
             reduced.assert_not_called()

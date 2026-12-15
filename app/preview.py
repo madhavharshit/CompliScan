@@ -11,7 +11,7 @@ from PIL import Image
 
 from .declarations.extractor import extract_fields
 from .declarations.validation import invalid_reason, normalized_quantity
-from .finetuneocr import recognize_preview
+from .finetuneocr import recognize_corrected, recognize_preview
 
 MAX_BYTES = 1024 * 1024
 _slots = BoundedSemaphore(2)
@@ -23,7 +23,7 @@ def reduced_copy(image):
     return photo
 
 
-def recognize_reduced(image, image_id):
+def recognize_reduced(image, image_id, *, correct=False):
     """Bind a fresh preview to the decoded upload, never to client-supplied text."""
     if not _slots.acquire(blocking=False):
         raise RuntimeError("Preview busy")
@@ -35,6 +35,9 @@ def recognize_reduced(image, image_id):
         ok, jpeg = cv2.imencode(".jpg", pixels, [cv2.IMWRITE_JPEG_QUALITY, 88])
         if not ok or jpeg.nbytes > MAX_BYTES:
             raise ValueError("Preview exceeds the encoding limit")
+        if correct:
+            boxes, transform = recognize_corrected(bytes(jpeg), image_id)
+            return boxes, transform, photo.size
         boxes = recognize_preview(bytes(jpeg))
         return [replace(box, image_id=image_id) for box in boxes], photo.size
     finally:

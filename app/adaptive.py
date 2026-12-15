@@ -4,7 +4,7 @@ from decimal import Decimal
 from .declarations.extractor import extract_fields
 from .declarations.validation import invalid_reason, normalized_date, normalized_quantity
 
-REVIEW_STATUSES = {"preview_only", "region_only", "disagree"}
+REVIEW_STATUSES = {"preview_only", "region_only", "corrected_only", "disagree"}
 
 
 def comparable(key, value):

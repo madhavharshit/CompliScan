@@ -198,6 +198,18 @@ const I18N = {
     "Preview label text": "लेबल का पाठ पहले पढ़ें",
     "Compare OCR readings": "OCR रीडिंग की तुलना करें",
     "Reread label regions": "लेबल के हिस्से दोबारा पढ़ें",
+    "Correct photos for OCR": "OCR के लिए फ़ोटो सुधारें",
+    "Check perspective, glare, contrast and text direction on a copy. Extra processing can take longer. The original stays unchanged.": "एक प्रति पर कोण, चमक, कंट्रास्ट और पाठ की दिशा जाँचें। इसमें अधिक समय लग सकता है। मूल फ़ोटो सुरक्षित रहती है।",
+    "Photo corrections": "फ़ोटो में सुधार",
+    "Corrected copy": "सुधारी हुई प्रति",
+    "Corrected copy only": "केवल सुधारी हुई प्रति में",
+    "Correction unavailable": "सुधार उपलब्ध नहीं",
+    "No correction needed": "सुधार की आवश्यकता नहीं",
+    "Perspective": "परिप्रेक्ष्य",
+    "Glare reduction": "चमक में कमी",
+    "Adaptive contrast": "अनुकूली कंट्रास्ट",
+    "Text rotation": "पाठ का घुमाव",
+    "Only the corrected copy showed this value. Verify it on the original photo.": "यह मान केवल सुधारी हुई प्रति में मिला। मूल फ़ोटो में जाँचें।",
     "Zoom in on the name, MRP, manufacturing date and net quantity. Up to four extra reads per photo can take longer.": "नाम, एमआरपी, निर्माण तिथि और शुद्ध मात्रा को बड़ा करके पढ़ें। हर फ़ोटो पर चार अतिरिक्त रीडिंग तक का समय लग सकता है।",
     "Region OCR": "चुने हुए हिस्से की OCR",
     "Region only": "केवल चुने हुए हिस्से में",
@@ -1831,6 +1843,7 @@ function startCaptureFlow(origin, addition = null, parentRun = null) {
   state.photos = [];
   if (!addition) $("#adaptive-ocr").checked = true;
   if (!addition) $("#region-ocr").checked = true;
+  if (!addition) $("#preprocess-ocr").checked = true;
   $("#compare-food").checked = false;
   const prior = addition && state.currentRun.compliance;
   const imported = !!(prior && CaptureCoverage.assessed(prior).some(row => row.key === "country_of_origin"));
@@ -2171,6 +2184,7 @@ async function runAnalysis(shots) {
     const formData = new FormData();
     if ($("#adaptive-ocr").checked) formData.append("adaptive_ocr", "true");
     if ($("#region-ocr").checked) formData.append("region_ocr", "true");
+    if ($("#preprocess-ocr").checked) formData.append("preprocess_ocr", "true");
     shots.forEach(shot => {
       formData.append("files", shot.file, shot.name);
       formData.append("views", shot.view || "unknown");
@@ -2280,6 +2294,7 @@ function stripBoxesForStorage(data) {
   (clone.images || []).forEach((img) => {
     delete img.preview_boxes;
     delete img.region_boxes;
+    delete img.corrected_boxes;
     img.boxes = (img.boxes || []).slice(0, 200).map(({ text, confidence, bbox }) => ({ text, confidence, bbox }));
   });
   return clone;
@@ -2332,29 +2347,40 @@ function renderResult(data) {
 }
 
 /* ---------------- Summary ---------------- */
-function renderReadings(images, regional = false) {
-  const panel = $(regional ? "#sum-regions" : "#sum-ocr");
+function renderReadings(images, kind) {
+  const regional = kind === "regions", corrected = kind === "preprocessing";
+  const panel = $(corrected ? "#sum-corrections" : regional ? "#sum-regions" : "#sum-ocr");
+  const heading = corrected ? "Photo corrections" : regional ? "Region OCR" : "OCR readings";
+  const only = corrected ? "Corrected copy only" : regional ? "Region only" : "Preview only";
+  const missing = corrected ? "Correction unavailable" : regional ? "Region unavailable" : "Preview unavailable";
+  const steps = {perspective: "Perspective", glare: "Glare reduction", contrast: "Adaptive contrast", orientation: "Text rotation"};
   const statuses = { agree: "Both readings agree", disagree: "Readings differ",
     region_only: "Region only", unavailable: "Region unavailable", weak: "Weak or ambiguous",
-    not_detected: "Not detected",
+    not_detected: "Not detected", corrected_only: "Corrected copy only",
     full_only: "Full photo only", preview_only: "Preview only" };
   let differences = 0, unavailable = 0, single = 0;
   const sections = images.map((image, index) => {
-    const audit = regional ? image.regions : image.adaptive_ocr;
+    const audit = image[kind];
     if (!audit) return "";
-    const title = `<h3>${esc(t("Image"))} ${index + 1}</h3>`;
+    let title = `<h3>${esc(t("Image"))} ${index + 1}</h3>`;
     if (audit.status === "unavailable") {
       unavailable++;
-      return title + `<p>${esc(t("Preview unavailable. Used full OCR."))}</p>`;
+      return title + `<p>${esc(t(corrected ? missing : "Preview unavailable. Used full OCR."))}</p>`;
+    }
+    if (corrected) {
+      if (audit.status === "unchanged") return title + `<p>${esc(t("No correction needed"))}</p>`;
+      const applied = audit.steps.map(step => t(steps[step]) + (step === "orientation" ? " " + audit.rotation_degrees + "°" : ""));
+      title += `<p>${esc(applied.join(" · "))}</p>`;
     }
     const rows = Object.entries(regional ? audit : audit.fields).map(([key, pair]) => {
       if (pair.status === "disagree") differences++;
       if (pair.status === "unavailable") unavailable++;
-      if (["preview_only", "region_only"].includes(pair.status)) single++;
-      const caution = ["disagree", "preview_only", "region_only", "weak", "unavailable"].includes(pair.status);
-      const labels = regional ? {prior: "Earlier reading", candidate: "Region OCR"}
+      if (["preview_only", "region_only", "corrected_only"].includes(pair.status)) single++;
+      const caution = ["disagree", "preview_only", "region_only", "corrected_only", "weak", "unavailable"].includes(pair.status);
+      const labels = regional || corrected ? {prior: "Earlier reading", candidate: corrected ? "Corrected copy" : "Region OCR"}
         : {full: "Full photo", preview: "Preview copy"};
-      const chosen = regional ? (pair.selected ? "candidate" : "prior")
+      const superseded = !corrected && image.preprocessing?.fields?.[key]?.selected;
+      const chosen = regional || corrected ? (pair.selected ? "candidate" : "prior")
         : (image.regions?.[key]?.selected ? null : pair.source);
       const cells = Object.entries(labels).map(([source, label]) => {
         const field = pair[source];
@@ -2362,7 +2388,7 @@ function renderReadings(images, regional = false) {
         const value = key === "mrp" && prices?.length > 1 ? prices.join(" / ") : field?.value;
         const empty = source === "candidate" && pair.status === "unavailable" ? "Region unavailable" : "Not detected";
         const reading = field ? esc(value) + " · " + Math.round(field.confidence * 100) + "%" : esc(t(empty));
-        const selected = field && chosen === source ? `<strong>${esc(t("Selected"))}</strong>` : "";
+        const selected = field && !superseded && chosen === source ? `<strong>${esc(t("Selected"))}</strong>` : "";
         return `<div><dt>${esc(t(label))}</dt>
           <dd>${reading}${selected}</dd></div>`;
       }).join("");
@@ -2374,9 +2400,9 @@ function renderReadings(images, regional = false) {
   }).join("");
   panel.hidden = !sections;
   panel.open = false;
-  const counts = [t(regional ? "Region OCR" : "OCR readings"), t("Differences") + " " + differences];
-  if (single) counts.push(t(regional ? "Region only" : "Preview only") + " " + single);
-  if (unavailable) counts.push(t(regional ? "Region unavailable" : "Preview unavailable") + " " + unavailable);
+  const counts = [t(heading), t("Differences") + " " + differences];
+  if (single) counts.push(t(only) + " " + single);
+  if (unavailable) counts.push(t(missing) + " " + unavailable);
   $("summary", panel).textContent = counts.join(" · ");
   $("div", panel).innerHTML = `<p>${esc(t("Original readings and field confidence before officer corrections."))}</p>` + sections;
 }
@@ -2410,8 +2436,9 @@ function renderSummary(data) {
   }
   codes.hidden = !codes.childElementCount;
   renderCatalogue($("#sum-catalogue"), data, LANG);
-  renderReadings(images);
-  renderReadings(images, true);
+  renderReadings(images, "adaptive_ocr");
+  renderReadings(images, "regions");
+  renderReadings(images, "preprocessing");
   const declarations = CaptureCoverage.assessed(c, images);
   const resolved = declarations.filter(row => row.covered);
   $("#result-coverage-total").textContent = resolved.length + " / " + declarations.length;
@@ -2586,7 +2613,7 @@ function identityValue(field) {
 }
 
 function needsOcrReview(field) {
-  return !field.officer_verified && (field.ocr_disputed || ["preview_only", "region_only", "disagree"].includes(field.ocr_status));
+  return !field.officer_verified && (field.ocr_disputed || ["preview_only", "region_only", "corrected_only", "disagree"].includes(field.ocr_status));
 }
 
 function buildProdRow(label, f, money) {
@@ -2917,7 +2944,7 @@ function renderEvidence(images) {
     const val = !f.detected || f.value == null || String(f.value).trim() === ""
       ? `<span class="v not-detected">${esc(t("Not detected"))}</span>`
       : `<span class="v">${formatVal(key, f.value)}</span>`;
-    const sources = {region: "Region OCR", preview: "Preview copy", full: "Full photo"};
+    const sources = {corrected: "Corrected copy", region: "Region OCR", preview: "Preview copy", full: "Full photo"};
     const source = f.ocr_source ? `<br><small>${esc(t(sources[f.ocr_source]))}</small>` : "";
     row.innerHTML = `<span class="k">${esc(t(FIELD_LABELS[key]))}${source}</span>${val}${pill}`;
     if (f.detected && f.bbox) {

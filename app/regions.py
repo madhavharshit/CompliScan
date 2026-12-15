@@ -118,6 +118,58 @@ def _candidate(key, boxes, plan):
     return field, prices
 
 
+def reconcile(selected, key, candidate, prices, info, source, *, sideways=False):
+    """Compare a whole declaration without treating a derivative as a new photo."""
+    current = selected[key]
+    if not candidate:
+        info["status"] = "not_detected"
+        return
+    if prices:
+        info["prices"] = prices
+    if (candidate["confidence"] < .55 or invalid_reason(key, candidate["value"])
+            or (key == "date" and EXPIRY.search(candidate["source_text"] or ""))):
+        info["status"] = "weak"
+        return
+    same = comparable(key, candidate["value"]) == comparable(key, current["value"])
+    multiple = len(prices) > 1
+    if multiple or (current["detected"] and not same):
+        status = "disagree"
+    elif current["detected"]:
+        status = "agree"
+    else:
+        status = source + "_only"
+    info["status"] = status
+    # Never replace an equally reliable full reading with a truncated reading.
+    choose = not multiple and (bool(invalid_reason(key, current["value"]))
+                               or candidate["confidence"] > current["confidence"])
+    if sideways and same and not multiple and candidate["confidence"] >= .8 and current["bbox"]:
+        # Horizontal row grouping can merge several vertical lines into one
+        # panel-sized box. A matching upright line gives a tighter spotlight.
+        def area(rect):
+            return (rect[2] - rect[0]) * (rect[3] - rect[1])
+
+        if 2 * area(candidate["bbox"]) < area(current["bbox"]):
+            choose = True
+    if sideways and key == "manufacturer" and current["detected"] and candidate["confidence"] >= .8:
+        # A vertical panel may have been concatenated onto the company line.
+        mixed = sum(bool(cue.search(current["value"])) for cue in CUES.values())
+        if mixed >= 2 and not any(cue.search(candidate["value"]) for cue in CUES.values()):
+            choose = True
+    if key == "product_name" and current["detected"] and not same:
+        prior = comparable(key, current["value"])
+        title = comparable(key, candidate["value"])
+        extension = f" {prior} " in f" {title} " and CATEGORY.search(title)
+        choose = current["confidence"] < .55 or (bool(extension)
+                                                 and candidate["confidence"] >= current["confidence"])
+    if choose:
+        info["selected"] = True
+        selected[key] = dict(candidate, ocr_source=source, ocr_status=current.get("ocr_status", status))
+        if key == "mrp":
+            selected[key]["full_mrp"] = current.get("full_mrp", current["value"])
+    if status == "disagree":
+        selected[key] = dict(selected[key], ocr_status="disagree")
+
+
 def apply_regions(fields, photo):
     """Reconcile independent fields without joining fragments or adding price stickers."""
     selected, audit = dict(fields), {}
@@ -131,40 +183,7 @@ def apply_regions(fields, photo):
             continue
         candidate, prices = _candidate(key, boxes, plan)
         info.update(size=plan["size"], candidate=candidate)
-        if not candidate:
-            info["status"] = "not_detected"
-            continue
-        if prices:
-            info["prices"] = prices
-        if (candidate["confidence"] < .55 or invalid_reason(key, candidate["value"])
-                or (key == "date" and EXPIRY.search(candidate["source_text"] or ""))):
-            info["status"] = "weak"
-            continue
-        same = comparable(key, candidate["value"]) == comparable(key, current["value"])
-        multiple = len(prices) > 1
-        if multiple or (current["detected"] and not same):
-            status = "disagree"
-        elif current["detected"]:
-            status = "agree"
-        else:
-            status = "region_only"
-        info["status"] = status
-        # Never replace an equally reliable full reading with a truncated crop.
-        choose = not multiple and (bool(invalid_reason(key, current["value"]))
-                                   or candidate["confidence"] > current["confidence"])
-        if key == "product_name" and current["detected"] and not same:
-            prior = comparable(key, current["value"])
-            title = comparable(key, candidate["value"])
-            extension = f" {prior} " in f" {title} " and CATEGORY.search(title)
-            choose = current["confidence"] < .55 or (bool(extension)
-                                                     and candidate["confidence"] >= current["confidence"])
-        if choose:
-            info["selected"] = True
-            selected[key] = dict(candidate, ocr_source="region", ocr_status=current.get("ocr_status", status))
-            if key == "mrp":
-                selected[key]["full_mrp"] = current.get("full_mrp", current["value"])
-        if status == "disagree":
-            selected[key] = dict(selected[key], ocr_status="disagree")
+        reconcile(selected, key, candidate, prices, info, "region")
     return selected, audit
 
 

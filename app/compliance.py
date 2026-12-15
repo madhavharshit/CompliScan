@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .adaptive import REVIEW_STATUSES, comparable
 from .regions import photo_readings
+from .preprocessing import apply_corrected
 from .declarations.extractor import extract_fields
 from .declarations.identity import IDENTITY_KEYS, identity_rank
 from .declarations.validation import invalid_reason, normalized_quantity
@@ -39,10 +40,13 @@ def _check_quantities(field, readings):
         field["alternatives"] = list(quantities.values())
 
 
+DERIVED_ONLY = {"region_only", "corrected_only"}
+
+
 def _region_conflict(key, first, second):
-    """A crop-only number from another photo warrants review, never an extra sticker."""
+    """A derived number from another photo warrants review, never an extra sticker."""
     return (key in {"mrp", "date"} and first and second
-            and any(f.get("ocr_status") == "region_only" for f in (first, second))
+            and any(f.get("ocr_status") in DERIVED_ONLY for f in (first, second))
             and all(f.get("detected") and not invalid_reason(key, f["value"]) for f in (first, second))
             and comparable(key, first["value"]) != comparable(key, second["value"]))
 
@@ -61,6 +65,9 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
         # Display fields can include optional semantic hints. Keep verdicts
         # deterministic and leave those fields untouched when adding coverage.
         extracted, _, regions = photo_readings(image)
+        extracted, corrected = apply_corrected(extracted, image)
+        if corrected.get("net_quantity", {}).get("prior"):
+            quantities.append(corrected["net_quantity"]["prior"])
         disputed.update(key for key, field in extracted.items()
                         if not key.startswith("_") and field.get("ocr_status") == "disagree")
         if regions.get("net_quantity", {}).get("prior"):
@@ -78,7 +85,7 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
             current = fields.get(key)
             if _region_conflict(key, current, candidate):
                 disputed.add(key)
-            if current and "region_only" in (current.get("ocr_status"), candidate.get("ocr_status")):
+            if current and any(f.get("ocr_status") in DERIVED_ONLY for f in (current, candidate)):
                 if _rank(key, candidate) > _rank(key, current):
                     fields[key] = candidate
                 continue
@@ -102,7 +109,7 @@ def evaluate(image_results: list[dict], rules: dict) -> dict:
 
     conflicts = _price_conflicts(mrp_values)
     importer = any(re.search(r"\bimport(?:ed\s+by|er)\b", b.text, re.I)
-                   for image in image_results for source in ("boxes", "preview_boxes")
+                   for image in image_results for source in ("boxes", "preview_boxes", "corrected_boxes")
                    for b in image.get(source, []))
     return _screen(fields, image_results, rules, conflicts, importer)
 
@@ -205,6 +212,8 @@ def _screen(fields, images, rules, conflicts, importer):
             status, reason = "REVIEW", "Only preview OCR found this value. Verify it on the original photo."
         elif field.get("ocr_status") == "region_only":
             status, reason = "REVIEW", "Only region OCR found this value. Verify it on the original photo."
+        elif field.get("ocr_status") == "corrected_only":
+            status, reason = "REVIEW", "Only the corrected copy showed this value. Verify it on the original photo."
         elif field.get("confidence", 0) < .55:
             status, reason = "REVIEW", "Low confidence. Officer verification required."
         else:

@@ -6,6 +6,14 @@ function inspection(...checks) {
   return { compliance: { checks, conflicts: [] } };
 }
 
+test("corrected-only values require confirmation on the original photo", () => {
+  const run = inspection({id: "mrp", status: "REVIEW", field: {ocr_status: "corrected_only"}});
+  assert.match(targets(run, "en")[0].reason, /original photo/);
+  assert.match(targets(run, "hi")[0].reason, /मूल फ़ोटो/);
+  run.compliance.checks[0].status = "PASS";
+  assert.deepEqual(targets(run, "en"), []);
+});
+
 test("region-only suggestions ask for a photo until the officer verifies them", () => {
   const run = inspection({id: "date", status: "REVIEW", field: {ocr_status: "region_only"}});
   assert.match(targets(run, "en")[0].reason, /region OCR/);

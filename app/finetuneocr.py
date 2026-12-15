@@ -48,6 +48,10 @@ def recognize_preview(jpeg: bytes) -> list[OCRBox]:
     return _request_boxes(jpeg, "preview.jpg", "preview", "preview", 8)
 
 
+def recognize_corrected(jpeg, image_id):
+    return _request_boxes(jpeg, "label.jpg", image_id, "corrected", 8)
+
+
 def _request_boxes(jpeg, filename, image_id, endpoint, timeout):
     import urllib.request
     import urllib.error
@@ -97,4 +101,6 @@ def _request_boxes(jpeg, filename, image_id, endpoint, timeout):
         except Exception:
             conf = 0.0
         boxes.append(OCRBox(text, conf, [x1, y1, x2, y2], image_id=image_id, original_text=text))
+    if endpoint == "corrected":
+        return boxes, payload.get("preprocessing")
     return boxes

@@ -131,6 +131,12 @@
             <small data-i18n>Zoom in on the name, MRP, manufacturing date and net quantity. Up to four extra reads per photo can take longer.</small>
           </span>
         </label>
+        <label class="food-option">
+          <input type="checkbox" id="preprocess-ocr" checked>
+          <span><b data-i18n>Correct photos for OCR</b>
+            <small data-i18n>Check perspective, glare, contrast and text direction on a copy. Extra processing can take longer. The original stays unchanged.</small>
+          </span>
+        </label>
         <label class="food-option" id="catalogue-option">
           <input type="checkbox" id="compare-food">
           <span><b data-i18n>Compare with Open Food Facts</b>
@@ -254,6 +260,10 @@
             <div></div>
           </details>
           <details class="catalogue" id="sum-regions" hidden>
+            <summary></summary>
+            <div></div>
+          </details>
+          <details class="catalogue" id="sum-corrections" hidden>
             <summary></summary>
             <div></div>
           </details>
