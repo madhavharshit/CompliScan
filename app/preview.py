@@ -1,0 +1,59 @@
+"""Transient OCR hints for reduced camera photos. No storage or catalogue calls."""
+from io import BytesIO
+import re
+from threading import BoundedSemaphore
+
+from fastapi import HTTPException
+from PIL import Image
+
+from .declarations.extractor import extract_fields
+from .declarations.validation import invalid_reason, normalized_quantity
+from .finetuneocr import recognize_preview
+
+MAX_BYTES = 1024 * 1024
+_slots = BoundedSemaphore(2)
+
+
+def preview_declarations(stream):
+    data = stream.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, "Preview too large")
+    try:
+        with Image.open(BytesIO(data), formats=["JPEG"]) as photo:
+            if min(photo.size) < 32 or max(photo.size) > 1280:
+                raise ValueError()
+            photo.load()
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Invalid preview JPEG") from exc
+
+    if not _slots.acquire(blocking=False):
+        raise HTTPException(429, "Preview busy")
+    try:
+        boxes = recognize_preview(data)
+    except RuntimeError as exc:
+        raise HTTPException(503, "Preview unavailable") from exc
+    finally:
+        _slots.release()
+
+    return hints_from_boxes(boxes)
+
+
+def hints_from_boxes(boxes):
+    fields = extract_fields(boxes)
+    prices = sorted(set(fields["_mrp_values"]))
+    hints = {}
+    for key, field in fields.items():
+        if key.startswith("_") or not field["detected"]:
+            continue
+        value = field["value"]
+        reliable = field["confidence"] >= .55 and not invalid_reason(key, value)
+        hint = {"value": str(value)[:180], "reliable": reliable}
+        if key == "net_quantity":
+            amount = normalized_quantity(value)
+            if amount:
+                hint["unit_key"] = f"{amount[0]}-{amount[1].normalize()}"
+        if key == "mrp" and len(prices) > 1:
+            hint.update(reliable=False, value=" / ".join(map(str, prices)))
+        hints[key] = hint
+    imported = any(re.search(r"\bimport(?:ed\s+by|er)\b", b.text, re.I) for b in boxes)
+    return {"fields": hints, "import_evidence": imported, "prices": prices}

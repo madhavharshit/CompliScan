@@ -193,6 +193,19 @@ const I18N = {
     "Different EAN-13 codes. Check that all photos show the same product.": "अलग-अलग EAN-13 कोड मिले। जाँचें कि सभी फ़ोटो एक ही उत्पाद की हैं।",
     "Selected photos": "चुनी गई फ़ोटो",
     "Estimated coverage": "अनुमानित कवरेज",
+    "Preview label text": "लेबल का पाठ पहले पढ़ें",
+    "Check original photo": "मूल फ़ोटो देखें",
+    "The product name matches the photo": "उत्पाद का नाम फ़ोटो से मेल खाता है",
+    "Check the product name against the original photo.": "उत्पाद का नाम मूल फ़ोटो से मिलाएँ।",
+    "Send smaller copies of selected photos to the OCR service before analysis. Preview readings are temporary.": "विश्लेषण से पहले चुनी गई फ़ोटो की छोटी प्रतियाँ OCR सेवा को भेजें। ये रीडिंग अस्थायी हैं।",
+    "OCR preview": "OCR पूर्वावलोकन",
+    "Reading label…": "लेबल पढ़ रहे हैं…",
+    "Preview unavailable. You can still run full analysis.": "पूर्वावलोकन उपलब्ध नहीं है। पूरा विश्लेषण कर सकते हैं।",
+    "No declarations read. Try a close-up.": "कोई घोषणा नहीं पढ़ी गई। क्लोज़-अप लें।",
+    "Check these readings against the print. Full analysis checks the originals.": "इन रीडिंग को छपे पाठ से मिलाएँ। पूरा विश्लेषण मूल फ़ोटो की जाँच करता है।",
+    "Conflicting readings": "अलग-अलग रीडिंग",
+    "Check both labels. Keep all photos for full analysis.": "दोनों लेबल जाँचें। पूरे विश्लेषण के लिए सभी फ़ोटो रखें।",
+    "Retry preview": "फिर से पढ़ें",
     "Check declarations": "घोषणाएँ जाँचें",
     "Declaration coverage": "घोषणाओं का कवरेज",
     "Estimates use photo quality and view labels. Edit the visible declarations on each photo. OCR checks the text when you proceed.": "अनुमान फ़ोटो की गुणवत्ता और चुने हुए भाग पर आधारित हैं। हर फ़ोटो में दिख रही घोषणाएँ बदलें। आगे बढ़ने पर OCR पाठ जाँचेगा।",
@@ -637,7 +650,13 @@ async function navigateToTab(screen) {
 }
 
 function showScreen(name, opts = {}) {
-  if (name !== "capture") camera?.close();
+  if (name !== "capture") {
+    camera?.close();
+    if ($("#preview-ocr").checked) {
+      stopPreviews();
+      updateCaptureState();
+    }
+  }
   $$(".screen").forEach((el) => el.classList.remove("active"));
   const el = $("#screen-" + name);
   if (el) el.classList.add("active");
@@ -1008,6 +1027,15 @@ function wireStaticEvents() {
     e.target.value = "";
   });
   $("#btn-proceed-analysis").addEventListener("click", onProceedToAnalysis);
+  $("#preview-ocr").addEventListener("change", () => {
+    if (!$("#preview-ocr").checked) stopPreviews();
+    updateCaptureState();
+  });
+  $("#preview-retry").addEventListener("click", () => {
+    for (const shot of state.photos) if (shot.preview?.failed) delete shot.preview;
+    $("#preview-ocr").focus();
+    updateCaptureState();
+  });
   $("#import-label").addEventListener("change", () => {
     renderPhotoStrip();
     updateCaptureState();
@@ -1694,6 +1722,49 @@ async function confirmOutcome(h, result, btn) {
    ============================================================ */
 let camera;
 let readingPhotos = false;
+const previews = OcrPreview.queue((shot, signal) => OcrPreview.read(shot, signal, authFetch), updateCaptureState);
+
+function stopPreviews() {
+  previews.sync([]);
+  $("#preview-ocr").checked = false;
+  for (const shot of state.photos) delete shot.preview;
+}
+
+function renderPreviews(enabled) {
+  $("#capture-plan-title").textContent = t(enabled ? "OCR preview" : "Estimated coverage");
+  $("#estimate-help").hidden = enabled;
+  $("#preview-retry").hidden = !enabled || !state.photos.some(shot => shot.preview?.failed);
+  $$("#photo-strip .capture-photo").forEach((tile, i) => {
+    const output = tile.querySelector(".preview-readings");
+    const details = tile.querySelector(".shot-fields");
+    const title = t(enabled ? "Check original photo" : "Visible declarations");
+    const summary = details.querySelector("summary");
+    summary.textContent = title;
+    summary.setAttribute("aria-label", title + " · " + t("Image") + " " + (i + 1));
+    details.classList.toggle("previewing", enabled);
+    const confirm = tile.querySelector(".confirm-title");
+    const result = state.photos[i]?.preview;
+    confirm.hidden = !enabled || !result?.fields?.product_name?.reliable;
+    confirm.querySelector("input").checked = !!result?.titleConfirmed;
+    output.replaceChildren();
+    if (!enabled) return;
+    if (!result || result.failed) {
+      output.textContent = t(result ? "Preview unavailable. You can still run full analysis." : "Reading label…");
+      return;
+    }
+    const list = document.createElement("ul");
+    for (const [key, reading] of Object.entries(result.fields)) {
+      if (!FIELD_LABELS[key]) continue;
+      const li = document.createElement("li");
+      const label = document.createElement("strong");
+      label.textContent = t(FIELD_LABELS[key]);
+      li.append(label, " · " + reading.value);
+      if (!reading.reliable || (key === "product_name" && !result.titleConfirmed)) li.append(" · " + t("Needs review"));
+      list.append(li);
+    }
+    output.append(list.childElementCount ? list : t("No declarations read. Try a close-up."));
+  });
+}
 
 function fillViews(select) {
   select.replaceChildren(new Option(t("Unspecified"), ""));
@@ -1702,6 +1773,7 @@ function fillViews(select) {
 
 function capturePlan() {
   return CaptureCoverage.plan(state.photos, {
+    preview: $("#preview-ocr").checked,
     imported: $("#import-label").checked,
     previous: recapture ? state.currentRun.compliance : null,
     images: recapture ? state.currentRun.images : [],
@@ -1720,6 +1792,7 @@ function photoLimit() {
 }
 
 function startCaptureFlow(origin, addition = null, parentRun = null) {
+  stopPreviews();
   recapture = addition;
   state.resultOrigin = origin;
   state.pendingParentRun = parentRun;
@@ -1871,7 +1944,7 @@ function renderPhotoStrip() {
     select.setAttribute("aria-describedby", `frame-pick-${idx} frame-note-${idx}`);
     select.addEventListener("change", () => {
       shot.view = select.value;
-      for (const input of $$("input", tile)) {
+      for (const input of $$(".shot-fields input", tile)) {
         input.checked = CaptureCoverage.includes(shot, input.value, recapture);
       }
       showFrameAdvice();
@@ -1891,6 +1964,20 @@ function renderPhotoStrip() {
       (strip.querySelectorAll("button")[idx] || strip.querySelector("button") || $("#btn-upload-photos")).focus();
     });
     tile.appendChild(photoDeclarations(shot, idx));
+    const readings = document.createElement("div");
+    readings.className = "preview-readings";
+    tile.append(readings);
+    const confirm = document.createElement("label");
+    confirm.className = "coverage-choice confirm-title";
+    confirm.hidden = true;
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.addEventListener("change", () => {
+      shot.preview.titleConfirmed = input.checked;
+      updateCaptureState();
+    });
+    confirm.append(input, t("The product name matches the photo"));
+    tile.append(confirm);
     strip.appendChild(tile);
   });
   showFrameAdvice();
@@ -1903,6 +1990,7 @@ function collectAllShots() {
 function renderCoverageRows(list, rows, analyzed = false) {
   const labels = {
     detected: "Detected", verified: "Officer-checked", review: "Needs review",
+    preview: "OCR preview", conflict: "Conflicting readings",
     marked: "Marked", estimated: "Estimated", weak: "Check quality",
     typed: "Officer entry only", pending: "Recheck after OCR", missing: analyzed ? "Not detected" : "Capture needed",
   };
@@ -1911,13 +1999,18 @@ function renderCoverageRows(list, rows, analyzed = false) {
     const value = document.createElement("strong");
     value.textContent = t(labels[status]);
     if (analyzed && source >= 0) value.textContent += " · " + t("Image") + " " + (source + 1);
-    if (["missing", "weak", "review", "pending", "typed"].includes(status)) value.className = "needs-check";
+    if (["missing", "weak", "review", "pending", "typed", "conflict"].includes(status)) value.className = "needs-check";
     li.append(t(FIELD_LABELS[key]), value);
     return li;
   }));
 }
 
 function captureHint(plan, atLimit) {
+  if (plan.gaps.some(row => row.status === "conflict")) return t("Check both labels. Keep all photos for full analysis.");
+  if ($("#preview-ocr").checked && (plan.ready || !state.photos.length ||
+      state.photos.some(shot => !shot.preview || shot.preview.failed))) {
+    return t("Check these readings against the print. Full analysis checks the originals.");
+  }
   if (plan.ready) return recapture
     ? t("Proceed to reassess the new photos. Other gaps may remain.")
     : t("Check that the MRP, date and small print are visible before proceeding.");
@@ -1927,8 +2020,12 @@ function captureHint(plan, atLimit) {
     return issue ? t(CaptureGuide.prompts[issue]) : t("Preview unavailable");
   }
   if (plan.unassigned) return t("Tag a view or mark what you can read under Visible declarations.");
+  if ($("#preview-ocr").checked && plan.next === "product_name" &&
+      state.photos.some(shot => shot.preview?.fields?.product_name?.reliable && shot.quality?.issue === "ready")) {
+    return t("Check the product name against the original photo.");
+  }
   if (recapture && recapture.key !== "package") return recapture.guide.title + " · " + recapture.guide.hint;
-  if (plan.next === "country_of_origin") return t("Include the country of origin and mark it under Visible declarations.");
+  if (plan.next === "country_of_origin" && !$("#preview-ocr").checked) return t("Include the country of origin and mark it under Visible declarations.");
   if (plan.next === "product_name") return t("Start with the front. Include the product name and quantity.");
   if (plan.next === "mrp" && plan.gaps.some(r => r.key === "manufacturer")) {
     return t("Photograph the back. Include the MRP, manufacturer, address and consumer care details.");
@@ -1940,17 +2037,26 @@ function captureHint(plan, atLimit) {
 
 function captureStatus(plan) {
   if (!state.photos.length) return t("0 images captured");
+  if ($("#preview-ocr").checked) {
+    if (state.photos.some(shot => !shot.preview)) return t("Reading label…");
+    if (state.photos.some(shot => shot.preview.failed)) return t("Preview unavailable. You can still run full analysis.");
+    if (plan.gaps.some(row => row.status === "conflict")) return t("Conflicting readings");
+  }
   if (plan.ready) return t(recapture ? "Ready to reassess" : "Ready for analysis");
   if (!plan.hasClear) return t("Try a clearer photo.");
   if (recapture && recapture.key !== "package") return t("Check the new photo") + " · " + recapture.guide.title;
   if (plan.gaps.length === 1) {
     const gap = plan.gaps[0];
-    return t(gap.status === "weak" ? "Check quality" : "Capture needed") + " · " + t(FIELD_LABELS[gap.key]);
+    const action = gap.status === "review" ? "Needs review" : gap.status === "weak" ? "Check quality" : "Capture needed";
+    return t(action) + " · " + t(FIELD_LABELS[gap.key]);
   }
   return t("{n} gaps in coverage").replace("{n}", plan.gaps.length);
 }
 
 function updateCaptureState() {
+  const enabled = $("#preview-ocr").checked;
+  previews.sync(enabled ? state.photos.slice() : []);
+  renderPreviews(enabled);
   const n = state.photos.length;
   const limit = photoLimit();
   $("#photo-count-sub").textContent = n ? `${n} / ${limit}` : "";

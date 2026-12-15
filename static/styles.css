@@ -591,6 +591,13 @@ a { color: inherit; }
 #capture-progress { width: 100%; height: 10px; display: block; margin: 6px 0; accent-color: var(--blue-700); }
 #capture-plan[data-ready] progress { accent-color: #157a3b; }
 #view-guide, #coverage-breakdown p { margin: 4px 0; }
+#preview-disclosure { margin: 0; font-size: 13px; }
+#preview-retry { padding: 10px 0; border: 0; background: transparent; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.preview-readings { grid-column: 1 / -1; font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.confirm-title { grid-column: 1 / -1; font-size: 14px; }
+.preview-readings:empty, .confirm-title[hidden], .shot-fields.previewing :is(p, label) { display: none; }
+.preview-readings ul { padding: 0; margin: 4px 0; list-style: none; }
+.preview-readings li { padding: 4px 0; border-top: 1px solid var(--border); }
 #capture-plan summary, #result-coverage summary, .shot-fields summary {
   padding: 9px 0; font-weight: 650; font-size: 14px; cursor: pointer;
 }

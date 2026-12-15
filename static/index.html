@@ -108,9 +108,12 @@
           </div>
           <progress id="capture-progress" aria-labelledby="capture-plan-title" value="0" max="7"></progress>
           <p id="view-guide" role="status" aria-atomic="true"></p>
+          <label class="coverage-choice"><input type="checkbox" id="preview-ocr" aria-describedby="preview-disclosure"><span data-i18n>Preview label text</span></label>
+          <p id="preview-disclosure" data-i18n>Send smaller copies of selected photos to the OCR service before analysis. Preview readings are temporary.</p>
+          <button id="preview-retry" type="button" hidden data-i18n>Retry preview</button>
           <details id="coverage-breakdown">
             <summary data-i18n>Check declarations</summary>
-            <p data-i18n>Estimates use photo quality and view labels. Edit the visible declarations on each photo. OCR checks the text when you proceed.</p>
+            <p id="estimate-help" data-i18n>Estimates use photo quality and view labels. Edit the visible declarations on each photo. OCR checks the text when you proceed.</p>
             <ul class="coverage-list" id="capture-fields"></ul>
             <label class="coverage-choice"><input type="checkbox" id="import-label"><span data-i18n>Importer details are printed on the package</span></label>
           </details>
@@ -593,6 +596,7 @@
 <script src="/static/catalogue.js"></script>
 <script src="/static/recapture.js"></script>
 <script src="/static/coverage.js"></script>
+<script src="/static/preview.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

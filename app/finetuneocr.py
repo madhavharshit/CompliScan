@@ -38,27 +38,37 @@ def service_health() -> dict:
 
 def recognize_image(image, filename: str, image_id: str) -> list[OCRBox]:
     """Send one image to the finetuneocr OCR service, return standard boxes."""
+    ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    if not ok:
+        raise RuntimeError("Could not encode capture for OCR service.")
+    return _request_boxes(bytes(encoded), filename, image_id, "analyze", FINETUNEOCR_TIMEOUT)
+
+
+def recognize_preview(jpeg: bytes) -> list[OCRBox]:
+    return _request_boxes(jpeg, "preview.jpg", "preview", "preview", 8)
+
+
+def _request_boxes(jpeg, filename, image_id, endpoint, timeout):
     import urllib.request
     import urllib.error
     import json
     import uuid
 
-    ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 92])
-    if not ok:
-        raise RuntimeError("Could not encode capture for OCR service.")
     boundary = uuid.uuid4().hex
     body = (
         f"--{boundary}\r\n"
         f'Content-Disposition: form-data; name="image"; filename="{filename or "capture.jpg"}"\r\n'
         f"Content-Type: image/jpeg\r\n\r\n"
-    ).encode() + bytes(encoded) + f"\r\n--{boundary}--\r\n".encode()
+    ).encode() + jpeg + f"\r\n--{boundary}--\r\n".encode()
 
     req = urllib.request.Request(
-        f"{FINETUNEOCR_URL}/api/analyze", data=body,
+        f"{FINETUNEOCR_URL}/api/{endpoint}", data=body,
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"}, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=FINETUNEOCR_TIMEOUT) as res:
+        with urllib.request.urlopen(req, timeout=timeout) as res:
             payload = json.loads(res.read())
+        if not isinstance(payload, dict) or not isinstance(payload.get("ocr_results"), list):
+            raise ValueError("Invalid OCR response")
     except urllib.error.HTTPError as exc:
         try:
             detail = json.loads(exc.read()).get("detail", "")
@@ -73,6 +83,8 @@ def recognize_image(image, filename: str, image_id: str) -> list[OCRBox]:
 
     boxes: list[OCRBox] = []
     for item in payload.get("ocr_results", []):
+        if not isinstance(item, dict):
+            continue
         text = str(item.get("text", "")).strip()
         if not text:
             continue

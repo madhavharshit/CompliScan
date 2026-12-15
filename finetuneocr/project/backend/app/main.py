@@ -5,7 +5,10 @@ import cv2
 import numpy as np
 import logging
 import time
+from io import BytesIO
+from threading import BoundedSemaphore
 from typing import List
+from PIL import Image, ImageOps
 
 from app.models.schemas import AnalysisResponse, HealthResponse, MultiAnalysisResponse
 from app.preprocessing.image_processing import (
@@ -24,6 +27,7 @@ from app.evidence.annotator import get_annotator, encode_image_to_base64 as anno
 import os
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_IMAGES = 6
+_preview_slots = BoundedSemaphore(2)
 
 
 def _unrotate_box(bbox: List[int], w: int, h: int, code: int) -> List[int]:
@@ -231,6 +235,33 @@ def _fields_to_schema(extracted_fields: List[dict]) -> List[dict]:
         }
         for f in extracted_fields
     ]
+
+
+@app.post("/api/preview")
+def preview(image: UploadFile = File(...)):
+    """One bounded inference pass without variants, rules or annotation."""
+    if not ocr_engine.available:
+        raise HTTPException(503, "OCR model unavailable")
+    limit = 1024 * 1024
+    contents = image.file.read(limit + 1)
+    if len(contents) > limit:
+        raise HTTPException(413, "Preview too large")
+    if not _preview_slots.acquire(blocking=False):
+        raise HTTPException(429, "Preview busy")
+    try:
+        # Reject oversized dimensions before allocating a decoded frame.
+        with Image.open(BytesIO(contents), formats=["JPEG"]) as photo:
+            if min(photo.size) < 32 or max(photo.size) > 1280:
+                raise ValueError()
+            rgb = ImageOps.exif_transpose(photo).convert("RGB")
+        frame = cv2.cvtColor(np.asarray(rgb), cv2.COLOR_RGB2BGR)
+        return {"ocr_results": ocr_engine.detect_text(frame)}
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise HTTPException(422, "Invalid preview JPEG") from exc
+    except RuntimeError as exc:
+        raise HTTPException(503, "Preview unavailable") from exc
+    finally:
+        _preview_slots.release()
 
 
 @app.post("/api/analyze", response_model=AnalysisResponse)

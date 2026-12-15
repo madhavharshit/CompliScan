@@ -57,7 +57,11 @@ Open **Check declarations** for a coverage estimate. The front suggests product 
 
 Each declaration counts once. A preview with a quality warning or an unavailable preview cannot fill a gap by itself. **Ready for analysis** means the selected views appear to cover the checklist. Check the printed MRP and date, since even a sharp panel can lack the expected text. You can proceed with gaps. For a targeted recapture, a clear new view of the requested declaration is enough to recommend reassessment.
 
-The estimate and manual marks stay in the capture screen. No photo is sent by the checklist. On completion, **Declaration coverage** uses the saved screening checks and shows source image numbers where available. Unresolved conflicts and officer entries without photographic support stay separate from detected declarations. The importer option helps plan photos only. The server independently checks for importer evidence.
+The default checklist runs locally. Turn on **Preview label text** to send reduced JPEG copies of selected stills to the OCR service, one at a time. Each preview is limited to 1280 pixels on the longest edge and 1 MiB. A single OCR pass replaces the view estimates with provisional readings. Check them against the print. Weak readings and conflicting prices or quantities need review. You can retry failed previews or proceed with the originals at any time.
+
+Use **Check original photo** to compare the suggested name with the printed title. Confirm the name only when it matches. This counts toward capture readiness only. Turning preview off restores manual marks. Leaving capture clears the readings and confirmation. Preview creates no inspection, saves no evidence and makes no catalogue or Gemini request. Deploy both services together for preview support. The officer app uses `POST /api/preview` with one multipart `image`. The internal OCR service should only be reachable by the inspection app.
+
+On completion, **Declaration coverage** uses the saved screening checks and shows source image numbers where available. Unresolved conflicts and officer entries without photographic support stay separate from detected declarations. The importer option helps plan photos only. The server independently checks for importer evidence.
 
 ## Targeted recapture
 
@@ -90,7 +94,8 @@ python -m pip install -r requirements-test.txt
 python -m pip check
 python scripts/smoke_test.py
 python -m unittest discover -s tests -v
-node --test tests/camera.test.cjs tests/recapture.test.cjs tests/coverage.test.cjs
+(cd finetuneocr/project/backend && python -m unittest discover -s tests -v)
+node --test tests/*.test.cjs
 node --check static/catalogue.js
 node --check static/app.js
 node --check static/supervise/dashboard.js

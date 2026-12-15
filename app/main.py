@@ -10,6 +10,7 @@ from . import db
 from .barcodes import read_codes
 from .catalogue_comparison import compare_catalogue, compare_recapture
 from .open_food_facts import Catalogue
+from .preview import preview_declarations
 from . import storage as cloud_store
 from .compliance import correct_declaration, evaluate, load_rules, reassess
 from .config import RULES_PATH, RUN_DIR, STATIC_DIR, UPLOAD_DIR, OFF_CACHE, OFF_MODE
@@ -148,6 +149,12 @@ def api_change_password(payload: dict, sess: dict = Depends(require_roles("super
     if not db.change_supervisor_password(sess["user_id"], str(payload.get("current", "")), new):
         raise HTTPException(status_code=401, detail="Current password is incorrect")
     return {"status": "ok"}
+
+@app.post("/api/preview")
+def preview_photo(image: UploadFile = File(...), sess: dict = Depends(require_roles("officer"))):
+    """Read one optional preview. Never create, amend or submit an inspection."""
+    return _no_cache(JSONResponse(preview_declarations(image.file)))
+
 
 def _validate_photos(files, views):
     if len(files) > 6:
