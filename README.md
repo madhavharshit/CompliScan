@@ -37,7 +37,7 @@ Keep this demo on a trusted local network with synthetic data. Name-based office
 
 ## Guided capture and barcodes
 
-Open **Live capture** on localhost or HTTPS. Choose the package view and take a photo. Review the view labels before analysis. The app suggests front and back photos from those labels and checks for exact duplicates in the selection. Uploads and the device camera remain available when live preview is unsupported or permission is denied.
+Open **Live capture** on localhost or HTTPS. Choose the package view and take a photo. Review the view labels before analysis. The app suggests the next view based on outstanding declarations and checks for exact duplicates in the selection. Uploads and the device camera remain available when live preview is unsupported or permission is denied.
 
 The browser samples the centre of a small preview every 350 ms. Brightness, clipped highlights, edge density and Laplacian energy drive the hints and the 0–100 preview score. White packaging can resemble glare and patterned backgrounds can look sharp. The score is uncalibrated. It never blocks the shutter. Only selected photos are sent for analysis. The backend still runs its own full-image quality checks.
 
@@ -50,6 +50,14 @@ The optional multipart `views` field on `POST /api/scan` repeats once per file i
 By default, each tap in **Live capture** compares up to three frames on the device, roughly 140 ms apart. Hold the package steady for a moment. The app prefers frames without warnings, then compares preview scores. A tie keeps the earlier frame. Only the chosen frame becomes a full-resolution JPEG in the selection. The other samples stay in temporary camera buffers. Uncheck the option for a single shutter frame. Cancel discards the pending capture.
 
 When two or more photos can be scored, the app highlights a clear winner and compares repeated views separately. Check the print yourself if the scores tie, all frames have warnings or a preview is unavailable. Changing view labels or removing a photo updates the advice. A higher score does not guarantee better OCR. All selected photos, including other views and close-ups, are sent in selection order when you proceed. This also applies to targeted recapture.
+
+### Capture completeness
+
+Open **Check declarations** for a coverage estimate. The front suggests product name and quantity, the back suggests MRP, manufacturer, address and consumer care, and the top or bottom suggests a date. If importer details appear, select that option to include country of origin. Use **Visible declarations** under each photo to mark the text you can read, including declarations on side panels and combined labels. Explicit edits override the view suggestions for that photo.
+
+Each declaration counts once. A preview with a quality warning or an unavailable preview cannot fill a gap by itself. **Ready for analysis** means the selected views appear to cover the checklist. Check the printed MRP and date, since even a sharp panel can lack the expected text. You can proceed with gaps. For a targeted recapture, a clear new view of the requested declaration is enough to recommend reassessment.
+
+The estimate and manual marks stay in the capture screen. No photo is sent by the checklist. On completion, **Declaration coverage** uses the saved screening checks and shows source image numbers where available. Unresolved conflicts and officer entries without photographic support stay separate from detected declarations. The importer option helps plan photos only. The server independently checks for importer evidence.
 
 ## Targeted recapture
 
@@ -82,7 +90,7 @@ python -m pip install -r requirements-test.txt
 python -m pip check
 python scripts/smoke_test.py
 python -m unittest discover -s tests -v
-node --test tests/camera.test.cjs tests/recapture.test.cjs
+node --test tests/camera.test.cjs tests/recapture.test.cjs tests/coverage.test.cjs
 node --check static/catalogue.js
 node --check static/app.js
 node --check static/supervise/dashboard.js

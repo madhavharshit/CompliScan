@@ -101,7 +101,20 @@
           <p role="status" data-i18n>Live preview unavailable. Use your device camera or upload a photo.</p>
           <button class="btn btn-outline" id="native-camera" data-i18n>Use device camera</button>
         </div>
-        <p id="view-guide" role="status"></p>
+        <section id="capture-plan" aria-labelledby="capture-plan-title">
+          <div class="plan-heading">
+            <strong id="capture-plan-title" data-i18n>Estimated coverage</strong>
+            <span id="capture-total"></span>
+          </div>
+          <progress id="capture-progress" aria-labelledby="capture-plan-title" value="0" max="7"></progress>
+          <p id="view-guide" role="status" aria-atomic="true"></p>
+          <details id="coverage-breakdown">
+            <summary data-i18n>Check declarations</summary>
+            <p data-i18n>Estimates use photo quality and view labels. Edit the visible declarations on each photo. OCR checks the text when you proceed.</p>
+            <ul class="coverage-list" id="capture-fields"></ul>
+            <label class="coverage-choice"><input type="checkbox" id="import-label"><span data-i18n>Importer details are printed on the package</span></label>
+          </details>
+        </section>
         <p id="capture-error" role="alert" tabindex="-1" hidden></p>
         <label class="food-option">
           <input type="checkbox" id="compare-food">
@@ -117,7 +130,7 @@
       </div>
       <div class="capture-footer">
         <div class="capture-count" id="capture-count">0 images captured</div>
-        <button class="btn btn-primary" id="btn-proceed-analysis" disabled>
+        <button class="btn btn-primary" id="btn-proceed-analysis" aria-describedby="capture-count view-guide" disabled>
           <span data-i18n>Proceed to analysis</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m9 6 6 6-6 6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
@@ -185,6 +198,10 @@
             <div class="count-tile bad"><b id="sum-fail">0</b><span data-i18n>Action needed</span></div>
             <div class="count-tile warn"><b id="sum-review">0</b><span data-i18n>Needs review</span></div>
           </div>
+          <details id="result-coverage">
+            <summary><span data-i18n>Declaration coverage</span> <span id="result-coverage-total"></span></summary>
+            <ul class="coverage-list" id="result-fields"></ul>
+          </details>
           <section id="retake-plan" hidden>
             <p id="retake-update" role="status"></p>
             <div id="retake-controls">
@@ -575,6 +592,7 @@
 <script src="/static/camera.js"></script>
 <script src="/static/catalogue.js"></script>
 <script src="/static/recapture.js"></script>
+<script src="/static/coverage.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

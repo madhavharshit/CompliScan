@@ -580,11 +580,36 @@ a { color: inherit; }
 #screen-capture :focus-visible, #live-camera :focus-visible {
   outline: 3px solid var(--navy-900); outline-offset: 2px; box-shadow: 0 0 0 6px white;
 }
-#view-guide, #camera-fallback, #sum-codes {
+#capture-plan, #camera-fallback, #sum-codes {
   background: var(--blue-50); color: var(--navy-800);
   padding: 12px; border-radius: 10px; margin: 12px 0;
   font-size: 14px; line-height: 1.5; overflow-wrap: anywhere;
 }
+#capture-plan[data-ready] { background: var(--success-bg); color: #11572e; }
+.plan-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+#capture-total { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 700; }
+#capture-progress { width: 100%; height: 10px; display: block; margin: 6px 0; accent-color: var(--blue-700); }
+#capture-plan[data-ready] progress { accent-color: #157a3b; }
+#view-guide, #coverage-breakdown p { margin: 4px 0; }
+#capture-plan summary, #result-coverage summary, .shot-fields summary {
+  padding: 9px 0; font-weight: 650; font-size: 14px; cursor: pointer;
+}
+#coverage-breakdown { margin-bottom: -7px; }
+.coverage-list { margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.45; }
+.coverage-list li {
+  display: flex; justify-content: space-between; gap: 12px; padding: 7px 0;
+  align-items: baseline; border-top: 1px solid #baccdf;
+}
+.coverage-list strong { text-align: right; color: #11572e; }
+.coverage-list .needs-check { color: #804100; }
+.coverage-choice { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
+.coverage-choice input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--blue-700); }
+.shot-fields { grid-column: 1 / -1; color: var(--navy-800); font-size: 14px; margin-top: -6px; }
+.capture-photo .shot-fields img { width: 100%; max-height: 42vh; aspect-ratio: auto; object-fit: contain; }
+#result-coverage { margin: 12px 0; background: white; padding: 4px 14px; border-radius: 10px; }
+#result-coverage-total { color: var(--blue-700); }
+#result-coverage summary:focus-visible { outline: 3px solid var(--navy-900); }
+#screen-capture #capture-count[data-ready] { color: #11572e; font-weight: 700; }
 #camera-fallback, #sum-codes strong { background: var(--warning-bg); color: #754400; }
 #sum-codes strong { display: block; padding: 8px; margin-bottom: 6px; }
 #camera-fallback p { margin: 0 0 10px; }

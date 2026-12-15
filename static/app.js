@@ -192,6 +192,30 @@ const I18N = {
     "Barcode check unavailable": "बारकोड जाँच उपलब्ध नहीं",
     "Different EAN-13 codes. Check that all photos show the same product.": "अलग-अलग EAN-13 कोड मिले। जाँचें कि सभी फ़ोटो एक ही उत्पाद की हैं।",
     "Selected photos": "चुनी गई फ़ोटो",
+    "Estimated coverage": "अनुमानित कवरेज",
+    "Check declarations": "घोषणाएँ जाँचें",
+    "Declaration coverage": "घोषणाओं का कवरेज",
+    "Estimates use photo quality and view labels. Edit the visible declarations on each photo. OCR checks the text when you proceed.": "अनुमान फ़ोटो की गुणवत्ता और चुने हुए भाग पर आधारित हैं। हर फ़ोटो में दिख रही घोषणाएँ बदलें। आगे बढ़ने पर OCR पाठ जाँचेगा।",
+    "Importer details are printed on the package": "पैकेज पर आयातक का विवरण छपा है",
+    "Visible declarations": "दिख रही घोषणाएँ",
+    "Suggested from the view. Tick only what you can read in this photo.": "चुने हुए भाग के अनुसार सुझाव हैं। सिर्फ़ वही चुनें जो इस फ़ोटो में पढ़ सकते हैं।",
+    "Estimated": "अनुमानित",
+    "Marked": "चयनित",
+    "Detected": "पता चला",
+    "Check quality": "गुणवत्ता जाँचें",
+    "Recheck after OCR": "OCR के बाद फिर जाँचें",
+    "Ready for analysis": "विश्लेषण के लिए तैयार",
+    "Ready to reassess": "फिर जाँचने के लिए तैयार",
+    "Officer entry only": "केवल अधिकारी की प्रविष्टि",
+    "Check that the MRP, date and small print are visible before proceeding.": "आगे बढ़ने से पहले एमआरपी, तारीख और छोटे अक्षर जाँचें।",
+    "Photograph the back. Include the MRP, manufacturer, address and consumer care details.": "पीछे का भाग लें। एमआरपी, निर्माता, पता और उपभोक्ता सेवा विवरण दिखाएँ।",
+    "Proceed to reassess the new photos. Other gaps may remain.": "नई फ़ोटो की फिर जाँच करें। अन्य घोषणाएँ अभी भी बाकी हो सकती हैं।",
+    "Tag a view or mark what you can read under Visible declarations.": "भाग चुनें या दिख रही घोषणाओं में जो पढ़ सकते हैं उसे चुनें।",
+    "Review the selected photos or proceed with gaps.": "चुनी गई फ़ोटो जाँचें या अधूरी जानकारी के साथ आगे बढ़ें।",
+    "Try a clearer photo.": "अधिक साफ़ फ़ोटो लें।",
+    "{n} gaps in coverage": "कवरेज में {n} घोषणाएँ बाकी",
+    "Check the new photo": "नई फ़ोटो जाँचें",
+    "Include the country of origin and mark it under Visible declarations.": "मूल देश दिखाएँ और उसे दिख रही घोषणाओं में चुनें।",
     "Proceed to analysis": "विश्लेषण पर जाएँ",
     "Add up to 6 photos of the package — front, back and close-ups of small print.": "पैकेज की अधिकतम 6 फ़ोटो जोड़ें — सामने, पीछे और छोटे अक्षरों के क्लोज़-अप।",
     "Re-visit: capture fresh photos of the same product for follow-up closure.": "रिविज़िट: फ़ॉलो-अप बंद करने के लिए उसी उत्पाद की नई फ़ोटो कैप्चर करें।",
@@ -984,6 +1008,10 @@ function wireStaticEvents() {
     e.target.value = "";
   });
   $("#btn-proceed-analysis").addEventListener("click", onProceedToAnalysis);
+  $("#import-label").addEventListener("change", () => {
+    renderPhotoStrip();
+    updateCaptureState();
+  });
 
   // Per-screen refresh (in-place, no navigation)
   ["#history-refresh", "#reports-refresh", "#profile-refresh", "#followup-refresh"].forEach((sel) => {
@@ -1672,9 +1700,19 @@ function fillViews(select) {
   for (const side of SIDES) select.add(new Option(t(SIDE_LABELS[side]), side));
 }
 
+function capturePlan() {
+  return CaptureCoverage.plan(state.photos, {
+    imported: $("#import-label").checked,
+    previous: recapture ? state.currentRun.compliance : null,
+    images: recapture ? state.currentRun.images : [],
+    target: recapture,
+  });
+}
+
 function nextView() {
-  if (recapture) return recapture.side;
-  return ["front", "back"].find(side => !state.photos.some(photo => photo.view === side)) || "";
+  if (recapture?.side) return recapture.side;
+  const key = capturePlan().next;
+  return key ? Recapture.guide(key, LANG).side : "";
 }
 
 function photoLimit() {
@@ -1687,6 +1725,10 @@ function startCaptureFlow(origin, addition = null, parentRun = null) {
   state.pendingParentRun = parentRun;
   state.photos = [];
   $("#compare-food").checked = false;
+  const prior = addition && state.currentRun.compliance;
+  const imported = !!(prior && CaptureCoverage.assessed(prior).some(row => row.key === "country_of_origin"));
+  $("#import-label").checked = $("#import-label").disabled = imported;
+  $("#coverage-breakdown").open = false;
   $(".food-option").hidden = !!addition;
   $("#capture-error").hidden = true;
   $("#btn-proceed-analysis span").textContent = t(addition ? "Add photos and reassess" : "Proceed to analysis");
@@ -1775,6 +1817,35 @@ function showFrameAdvice() {
   });
 }
 
+function photoDeclarations(shot, index) {
+  const details = document.createElement("details");
+  details.className = "shot-fields";
+  const summary = document.createElement("summary");
+  summary.textContent = t("Visible declarations");
+  summary.setAttribute("aria-label", summary.textContent + " · " + t("Image") + " " + (index + 1));
+  const preview = document.createElement("img");
+  preview.alt = t("Image") + " " + (index + 1);
+  preview.src = shot.dataUrl;
+  const help = document.createElement("p");
+  help.textContent = t("Suggested from the view. Tick only what you can read in this photo.");
+  details.append(summary, preview, help);
+  for (const key of CaptureCoverage.keys($("#import-label").checked)) {
+    const label = document.createElement("label");
+    label.className = "coverage-choice";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = key;
+    input.checked = CaptureCoverage.includes(shot, key, recapture);
+    input.addEventListener("change", () => {
+      shot.marks = { ...shot.marks, [key]: input.checked };
+      updateCaptureState();
+    });
+    label.append(input, t(FIELD_LABELS[key]));
+    details.appendChild(label);
+  }
+  return details;
+}
+
 function renderPhotoStrip() {
   const strip = $("#photo-strip");
   strip.innerHTML = "";
@@ -1800,6 +1871,9 @@ function renderPhotoStrip() {
     select.setAttribute("aria-describedby", `frame-pick-${idx} frame-note-${idx}`);
     select.addEventListener("change", () => {
       shot.view = select.value;
+      for (const input of $$("input", tile)) {
+        input.checked = CaptureCoverage.includes(shot, input.value, recapture);
+      }
       showFrameAdvice();
       updateCaptureState();
     });
@@ -1816,6 +1890,7 @@ function renderPhotoStrip() {
       updateCaptureState();
       (strip.querySelectorAll("button")[idx] || strip.querySelector("button") || $("#btn-upload-photos")).focus();
     });
+    tile.appendChild(photoDeclarations(shot, idx));
     strip.appendChild(tile);
   });
   showFrameAdvice();
@@ -1825,26 +1900,74 @@ function collectAllShots() {
   return state.photos;
 }
 
+function renderCoverageRows(list, rows, analyzed = false) {
+  const labels = {
+    detected: "Detected", verified: "Officer-checked", review: "Needs review",
+    marked: "Marked", estimated: "Estimated", weak: "Check quality",
+    typed: "Officer entry only", pending: "Recheck after OCR", missing: analyzed ? "Not detected" : "Capture needed",
+  };
+  list.replaceChildren(...rows.map(({ key, status, source }) => {
+    const li = document.createElement("li");
+    const value = document.createElement("strong");
+    value.textContent = t(labels[status]);
+    if (analyzed && source >= 0) value.textContent += " · " + t("Image") + " " + (source + 1);
+    if (["missing", "weak", "review", "pending", "typed"].includes(status)) value.className = "needs-check";
+    li.append(t(FIELD_LABELS[key]), value);
+    return li;
+  }));
+}
+
+function captureHint(plan, atLimit) {
+  if (plan.ready) return recapture
+    ? t("Proceed to reassess the new photos. Other gaps may remain.")
+    : t("Check that the MRP, date and small print are visible before proceeding.");
+  if (atLimit) return t("Review the selected photos or proceed with gaps.");
+  if (state.photos.length && !plan.hasClear) {
+    const issue = state.photos.at(-1).quality?.issue;
+    return issue ? t(CaptureGuide.prompts[issue]) : t("Preview unavailable");
+  }
+  if (plan.unassigned) return t("Tag a view or mark what you can read under Visible declarations.");
+  if (recapture && recapture.key !== "package") return recapture.guide.title + " · " + recapture.guide.hint;
+  if (plan.next === "country_of_origin") return t("Include the country of origin and mark it under Visible declarations.");
+  if (plan.next === "product_name") return t("Start with the front. Include the product name and quantity.");
+  if (plan.next === "mrp" && plan.gaps.some(r => r.key === "manufacturer")) {
+    return t("Photograph the back. Include the MRP, manufacturer, address and consumer care details.");
+  }
+  if (!plan.next) return Recapture.guide("package", LANG).hint;
+  const guide = Recapture.guide(plan.next, LANG);
+  return guide.title + " · " + guide.hint;
+}
+
+function captureStatus(plan) {
+  if (!state.photos.length) return t("0 images captured");
+  if (plan.ready) return t(recapture ? "Ready to reassess" : "Ready for analysis");
+  if (!plan.hasClear) return t("Try a clearer photo.");
+  if (recapture && recapture.key !== "package") return t("Check the new photo") + " · " + recapture.guide.title;
+  if (plan.gaps.length === 1) {
+    const gap = plan.gaps[0];
+    return t(gap.status === "weak" ? "Check quality" : "Capture needed") + " · " + t(FIELD_LABELS[gap.key]);
+  }
+  return t("{n} gaps in coverage").replace("{n}", plan.gaps.length);
+}
+
 function updateCaptureState() {
   const n = state.photos.length;
   const limit = photoLimit();
-  $("#capture-count").textContent = n === 0 ? t("0 images captured")
-    : t("{n} of {total} images selected").replace("{n}", n).replace("{total}", limit);
   $("#photo-count-sub").textContent = n ? `${n} / ${limit}` : "";
   $("#btn-proceed-analysis").disabled = n === 0 || readingPhotos;
   for (const button of $$("#screen-capture .capture-actions button, #native-camera")) {
     button.disabled = readingPhotos || n >= limit;
   }
-  if (recapture) {
-    $("#view-guide").textContent = recapture.guide.title + " · " + recapture.guide.hint;
-    return;
-  }
-  const next = nextView();
-  $("#view-guide").textContent = n === MAX_PHOTOS ? t("Maximum {n} photos per upload").replace("{n}", MAX_PHOTOS)
-    : state.photos.some(p => !p.view) ? t("Tag each photo to track the front and back views.")
-    : next === "front" ? t("Start with the front. Include the product name and quantity.")
-    : next === "back" ? t("Next, photograph the back with the declarations and barcode.")
-    : t("Check the MRP and date. Add a close-up if needed.");
+  const plan = capturePlan();
+  const total = plan.rows.length, covered = total - plan.gaps.length;
+  $("#capture-total").textContent = covered + " / " + total;
+  $("#capture-progress").max = total;
+  $("#capture-progress").value = covered;
+  $("#capture-plan").toggleAttribute("data-ready", plan.ready);
+  $("#capture-count").toggleAttribute("data-ready", plan.ready);
+  renderCoverageRows($("#capture-fields"), plan.rows);
+  $("#view-guide").textContent = captureHint(plan, n >= limit);
+  $("#capture-count").textContent = captureStatus(plan);
 }
 
 function onProceedToAnalysis() {
@@ -2092,6 +2215,10 @@ function renderSummary(data) {
   }
   codes.hidden = !codes.childElementCount;
   renderCatalogue($("#sum-catalogue"), data, LANG);
+  const declarations = CaptureCoverage.assessed(c, images);
+  const resolved = declarations.filter(row => row.covered);
+  $("#result-coverage-total").textContent = resolved.length + " / " + declarations.length;
+  renderCoverageRows($("#result-fields"), declarations, true);
   renderRecapture(data);
   const entry = currentEntry();
   const locText = state.location
