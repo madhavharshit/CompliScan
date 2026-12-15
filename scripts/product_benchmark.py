@@ -21,7 +21,7 @@ from scripts.benchmark_ocr import tesseract_boxes
 from app.compliance import evaluate, load_rules
 from app.config import RULES_PATH
 from app.ocr import OCRBox, assess_readability, decode_upload, image_quality
-from app.preview import hints_from_boxes
+from app.preview import hints_from_boxes, reduced_copy
 
 FIELDS = ("mrp", "net_quantity", "date", "product_name", "brand", "flavour", "country_of_origin",
           "manufacturer", "address", "consumer_care")
@@ -108,22 +108,28 @@ def outcome(field, expected, observed):
     return "exact" if match(field, expected) == match(field, observed) else "wrong"
 
 
+def cached_pass(row, folder, preview, versions):
+    cache = "preview-ocr" if preview else "ocr"
+    endpoint = "/api/preview" if preview else "/api/analyze"
+    cached = json.loads((folder / cache / (row["sha256"] + ".json")).read_text())
+    if cached["sha256"] != row["sha256"] or cached.get("endpoint", "/api/analyze") != endpoint:
+        raise ValueError("OCR cache mismatch")
+    versions.add(json.dumps(cached["engine"], sort_keys=True))
+    boxes = [OCRBox(b["text"], b["confidence"], b["bbox"], image_id=row["id"],
+                    original_text=b["text"]) for b in cached["boxes"]]
+    return boxes, cached["seconds"]
+
+
 def score(rows, folder, engine):
     rules = load_rules(RULES_PATH)
     by_field, by_view, total = defaultdict(Counter), defaultdict(Counter), Counter()
     failures, timings, versions = [], [], set()
+    title_screening = defaultdict(Counter)
     for row in rows:
         path = checked_photo(row, folder)
-        if engine in ("rapid", "preview"):
-            cache = "preview-ocr" if engine == "preview" else "ocr"
-            endpoint = "/api/preview" if engine == "preview" else "/api/analyze"
-            cached = json.loads((folder / cache / (row["sha256"] + ".json")).read_text())
-            if cached["sha256"] != row["sha256"] or cached.get("endpoint", "/api/analyze") != endpoint:
-                raise ValueError("OCR cache mismatch")
-            versions.add(json.dumps(cached["engine"], sort_keys=True))
-            boxes = [OCRBox(b["text"], b["confidence"], b["bbox"], image_id=row["id"],
-                            original_text=b["text"]) for b in cached["boxes"]]
-            timings.append(cached["seconds"])
+        if engine in ("rapid", "preview", "adaptive"):
+            boxes, seconds = cached_pass(row, folder, engine == "preview", versions)
+            timings.append(seconds)
         else:
             start = perf_counter()
             boxes = tesseract_boxes(path, row["id"])
@@ -136,11 +142,22 @@ def score(rows, folder, engine):
             image = decode_upload(path.read_bytes())
             quality = image_quality(image)
             quality["readability"] = assess_readability(image, boxes)
-            result = evaluate([dict(boxes=boxes, quality=quality, image_id=row["id"])], rules)
+            photo = dict(boxes=boxes, quality=quality, image_id=row["id"])
+            if engine == "adaptive":
+                reduced, seconds = cached_pass(row, folder, True, versions)
+                photo.update(preview_boxes=reduced, preview_size=reduced_copy(image).size)
+                timings[-1] += seconds
+            result = evaluate([photo], rules)
             values = {key: field.get("normalized_value") for key, field in result["fields"].items()}
         for key, expected in row["expected"].items():
             observed = values.get(key)
             label = outcome(key, expected, observed)
+            if engine == "adaptive" and key == "product_name":
+                title = result["fields"][key]
+                status = next(c["status"] for c in result["checks"] if c["id"] == key)
+                title_screening["selected"][title.get("ocr_source", "missing")] += 1
+                title_screening["comparison"][title.get("ocr_status", "missing")] += 1
+                title_screening[status][label] += 1
             for counter in (by_field[key], by_view[row["view"]], total):
                 counter[label] += 1
             if label not in ("correct_absence", "exact"):
@@ -152,7 +169,8 @@ def score(rows, folder, engine):
     return dict(engine=engine, version=version, rules=rules["rule_set_id"],
                 photos=len(rows), products=len({r["product"] for r in rows}),
                 splits=sorted({r["split"] for r in rows}), overall=total, by_field=by_field,
-                by_view=by_view, failures=failures, seconds_per_image=timings)
+                by_view=by_view, failures=failures, seconds_per_image=timings,
+                **({"title_screening": title_screening} if engine == "adaptive" else {}))
 
 
 def export_yolo(rows, folder, dest):
@@ -234,7 +252,7 @@ def main():
     parser.add_argument("--manifest", type=Path, default=ROOT / "benchmarks/india/pilot.json")
     parser.add_argument("--data", type=Path, default=ROOT / "data/phase3")
     parser.add_argument("--split", choices=SPLITS, default="dev")
-    parser.add_argument("--engine", choices=["rapid", "preview", "tesseract"], default="rapid")
+    parser.add_argument("--engine", choices=["rapid", "preview", "adaptive", "tesseract"], default="rapid")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     rows = json.loads(args.manifest.read_text())
@@ -265,6 +283,8 @@ def main():
             if args.engine == "tesseract":
                 parser.error("Tesseract runs directly during scoring")
             infer(files, args.data, preview=args.engine == "preview")
+            if args.engine == "adaptive":
+                infer(files, args.data, preview=True)
 
 
 if __name__ == "__main__":

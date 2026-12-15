@@ -82,6 +82,14 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(results["manifest_sha256"], sha256(manifest.read_bytes()).hexdigest())
         for run in results["runs"].values():
             self.assertEqual(sum(run["overall"].values()), sum(len(r["expected"]) for r in rows))
+        adaptive = json.loads((manifest.parent / "adaptive-results.json").read_text())
+        self.assertEqual(adaptive["manifest_sha256"], results["manifest_sha256"])
+        screening = adaptive["title_screening"]
+        for key in ("selected", "comparison"):
+            self.assertEqual(sum(screening[key].values()), len(rows))
+        for label, total in adaptive["by_field"]["product_name"].items():
+            self.assertEqual(sum(screening[status].get(label, 0)
+                                 for status in ("PASS", "REVIEW", "NOT_ASSESSABLE")), total)
 
     def test_preview_cache_is_separate_and_only_reliable_readings_count(self):
         with TemporaryDirectory() as tmp:
@@ -105,6 +113,33 @@ class BenchmarkTests(unittest.TestCase):
                 self.assertEqual(score([row], folder, "preview")["overall"], {label: 1})
             with self.assertRaises(FileNotFoundError):
                 score([row], folder, "rapid")
+
+    def test_adaptive_scoring_requires_matched_passes_and_records_review(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for name in ("images", "ocr", "preview-ocr"):
+                (folder / name).mkdir()
+            row = dict(self.rows[0], expected={"product_name": "Green Tea"})
+            path = folder / "images" / row["image"]
+            Image.new("RGB", (400, 220)).save(path)
+            row["sha256"] = sha256(path.read_bytes()).hexdigest()
+            name = row["sha256"] + ".json"
+            full = dict(sha256=row["sha256"], engine={"version": "1"}, seconds=1,
+                        boxes=[dict(text="Black Tea", bbox=[20, 5, 300, 60], confidence=.8)])
+            (folder / "ocr" / name).write_text(json.dumps(full))
+            reduced = dict(full, endpoint="/api/preview",
+                           boxes=[dict(text="Green Tea", bbox=[20, 5, 300, 60], confidence=.99)])
+            cache = folder / "preview-ocr" / name
+            for override, error in ((dict(endpoint="/api/analyze"), "cache mismatch"),
+                                    (dict(sha256="wrong"), "cache mismatch"),
+                                    (dict(engine={"version": "2"}), "Mixed RapidOCR")):
+                cache.write_text(json.dumps(dict(reduced, **override)))
+                with self.assertRaisesRegex(ValueError, error):
+                    score([row], folder, "adaptive")
+            cache.write_text(json.dumps(reduced))
+            result = score([row], folder, "adaptive")
+            self.assertEqual(result["title_screening"]["REVIEW"], {"exact": 1})
+            self.assertEqual(result["title_screening"]["selected"], {"preview": 1})
 
     def test_manifest_and_cross_split_guards(self):
         validate(self.rows)

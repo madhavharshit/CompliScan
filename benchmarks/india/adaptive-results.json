@@ -1,0 +1,72 @@
+{
+  "engine": "adaptive",
+  "version": {
+    "onnxruntime": "1.32.0",
+    "rapidocr-onnxruntime": "1.4.4"
+  },
+  "rules": "PCR-SCREEN-2.0",
+  "photos": 50,
+  "products": 50,
+  "splits": [
+    "test"
+  ],
+  "overall": {
+    "exact": 23,
+    "missed": 8,
+    "wrong": 28,
+    "correct_absence": 3
+  },
+  "by_field": {
+    "product_name": {
+      "exact": 21,
+      "wrong": 28,
+      "missed": 1
+    },
+    "net_quantity": {
+      "missed": 4,
+      "exact": 1
+    },
+    "mrp": {
+      "correct_absence": 3,
+      "exact": 1
+    },
+    "country_of_origin": {
+      "missed": 2
+    },
+    "date": {
+      "missed": 1
+    }
+  },
+  "by_view": {
+    "front": {
+      "exact": 23,
+      "missed": 8,
+      "wrong": 28,
+      "correct_absence": 3
+    }
+  },
+  "title_screening": {
+    "selected": {
+      "full": 30,
+      "preview": 19,
+      "missing": 1
+    },
+    "comparison": {
+      "agree": 33,
+      "disagree": 16,
+      "missing": 1
+    },
+    "PASS": {
+      "exact": 17,
+      "wrong": 16
+    },
+    "REVIEW": {
+      "wrong": 12,
+      "exact": 4
+    },
+    "NOT_ASSESSABLE": {
+      "missed": 1
+    }
+  },
+  "manifest_sha256": "5c6fa71730bd3c2568fa64c37e72fc18937fcd9ed7711ad0bc079ee787cd6590"
+}

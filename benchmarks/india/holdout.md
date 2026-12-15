@@ -2,6 +2,22 @@
 
 Both OCR paths matched the printed title on 14 of 50 front photos. A brand alone, a flavour or one line of a stacked name often replaced the title. For instance, both returned “Amul” for a “Pasteurised Butter” pack. The capture screen now asks the officer to compare a suggested name with the original before counting it. Confirmation affects capture guidance only.
 
+## Phase 5.3 paired replay
+
+The [adaptive results](adaptive-results.json) use the same photo hashes, labels and cached responses as Phase 5.2. The selector compares complete declarations and prioritizes valid syntax and field confidence. For differing titles with both scores at least 0.55, the preview wins if its score is at most 0.03 below the full score. This preference was chosen before replay based on the earlier preview results. The evaluation set has been reused and the labels still await independent review.
+
+| Title outcome | Full OCR | Preview hints | Adaptive selection |
+| --- | ---: | ---: | ---: |
+| Exact | 18 | 22 | 21 |
+| Wrong | 31 | 25 | 28 |
+| Missed | 1 | 3 | 1 |
+
+Adaptive selection gained four exact titles and lost one compared with full OCR. It lost one exact title compared with preview. The app selected 30 full readings and 19 preview readings. One photo had no detected title. The standalone preview column counts only reliable hints. Full and adaptive columns include proposed values that still require review.
+
+All 16 disagreements went to review, including 12 wrong suggestions and four correct ones. Among 33 matching readings, **16 wrong titles passed screening**. Both paths use the same OCR engine and extractor. Agreement alone provides limited assurance. Check the original photo. The small set of other labels included one exact quantity out of five, one exact price, three correctly absent prices and three missed origin or date declarations.
+
+With both caches present, run `holdout score --engine adaptive --out data/phase5/adaptive.json` using the function below. On a fresh dataset `holdout infer --engine adaptive` generates both caches. The scorer checks hashes, endpoints and matching engine versions. Cached durations are summed for paired replay and cannot measure live analysis latency.
+
 ## Phase 5.2 replay
 
 The [paired results](identity-results.json) use the unchanged 50 photo hashes, expected titles and cached OCR responses. The baseline at [f945c43](https://github.com/sawaransh/CompliScan/commit/f945c434fe3a2057deaeadf411c354f88edfec25) was replayed before editing. Development used synthetic fixtures and the 12 title-labelled photos from the earlier pilot. The revised selector combines aligned words and neighbouring rows, reads printed identity cues and keeps brand and flavour separate from the title.

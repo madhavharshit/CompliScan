@@ -71,6 +71,16 @@ Use **Check original photo** to compare the suggested name with the printed titl
 
 On completion, **Declaration coverage** uses the saved screening checks and shows source image numbers where available. Unresolved conflicts and officer entries without photographic support stay separate from detected declarations. The importer option helps plan photos only. The server independently checks for importer evidence.
 
+## Adaptive OCR
+
+**Compare OCR readings** starts enabled in the officer app. On analysis and recapture, the server runs full OCR and reads a fresh JPEG of each accepted photo at up to 1280 pixels and 1 MiB. This adds one OCR request per photo and can take longer. The earlier optional capture preview stays temporary. The server regenerates the smaller copy from the submitted original so the two passes share the same photo ID and orientation. API clients opt in with multipart `adaptive_ocr=true` on scan or recapture. If the reduced pass is unavailable, full analysis continues with a warning. A failed full pass still skips the photo.
+
+Each pass extracts complete declarations separately. Valid syntax takes priority, then field confidence (OCR confidence multiplied by the extraction weight). Ties favour the full photo. For differing product names with both scores at least 0.55, preview can win within 0.03 of the full score to preserve grouped titles. When the names differ, brand and flavour stay with the chosen name. Scores are heuristics and agreement gives no confidence bonus.
+
+Open **OCR readings** in the summary to compare values, field confidence and the selected source per image. Prices, units and dates use normalized comparisons. Disagreement on any photo or a selected preview-only declaration prompts officer review. A second reading of a price on the same photo cannot create an extra price sticker. Conflicting full-photo prices remain flagged after edits. Brand and flavour remain advisory. Check the printed title even if both readings agree.
+
+The per-photo `adaptive_ocr` record retains candidates and their native coordinates after corrections and recaptures. Selected evidence boxes use original photo coordinates. The raw `boxes` and `preview_boxes` arrays stay in local snapshots and are restored by photo ID when available. The saved comparison remains available if local snapshots expire.
+
 ## Targeted recapture
 
 On the summary of an open inspection, **Photograph next** lists unresolved declarations in priority order. Choose a field and select **Add close-up** for framing guidance. **Add more photos** adds a general view. Both keep the same inspection, location and follow-up. A separate **Start Re-visit** still creates a linked inspection.
@@ -93,7 +103,7 @@ Catalogue data © [Open Food Facts contributors](https://world.openfoodfacts.org
 
 The [India pilot](benchmarks/india/README.md) includes 27 photograph references, an offline annotation reviewer, RapidOCR replay, a Tesseract comparison and a two-class YOLO export. Use this development set to diagnose errors. It cannot measure accuracy on unseen packages.
 
-The [front-label evaluation](benchmarks/india/holdout.md) compares full and preview OCR on 50 additional products. With Phase 5.2, full analysis matched 18 titles and preview matched 22, up from 14 each. Preview titles require a visual check before they count toward capture readiness. The labels await independent review. Brand and flavour accuracy remain unmeasured on these photos.
+The [front-label evaluation](benchmarks/india/holdout.md) compares three approaches on 50 additional products. Full OCR matched 18 titles, preview matched 22 and adaptive selection matched 21. Both readings agreed on 16 wrong titles. Preview titles require a visual check before they count toward capture readiness. The labels await independent review. Brand and flavour accuracy remain unmeasured on these photos.
 
 ## Verify a change
 
