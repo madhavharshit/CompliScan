@@ -1,0 +1,127 @@
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from PIL import Image
+
+from app.declarations.extractor import extract_fields
+from app.declarations.spatial import nearby_quantity
+from app.ocr import OCRBox
+from scripts.product_benchmark import (
+    ROOT, build_review, checked_photo, export_yolo, outcome, validate,
+)
+
+
+def box(text, x, y, width, height=20, photo="back"):
+    return OCRBox(text, .95, [x, y, x+width, y+height], image_id=photo,
+                  original_text=text, normalized_text=text)
+
+
+class SpatialTests(unittest.TestCase):
+    def test_quantity_under_label_ignores_neighbouring_column(self):
+        fields = extract_fields([box("NETQUANTITY:", 10, 10, 180),
+                                 box("Nutrition", 400, 10, 120), box("250ml", 20, 35, 90)])
+        self.assertEqual(fields["net_quantity"]["normalized_value"], "250 ml")
+        self.assertEqual(fields["net_quantity"]["source_text"], "NETQUANTITY: 250ml")
+        self.assertEqual(fields["net_quantity"]["bbox"], [10, 10, 190, 55])
+
+    def test_spatial_pairing_rejects_ambiguous_or_unrelated_values(self):
+        label = box("Net Weight", 10, 10, 140)
+        for values in ([box("10g", 170, 10, 50), box("50g", 10, 35, 50)],
+                       [box("10g", 170, 10, 50, photo="front")],
+                       [box("10g", 800, 10, 50)]):
+            self.assertEqual(nearby_quantity([label, *values]), (None, None))
+
+    def test_bonus_needs_printed_and_consistent_total(self):
+        for text, value in [("80g+10gEXTRA=90g", "90 g"), ("80g + 10g", None),
+                            ("80g + 10g = 95g", None), ("80g + 10ml = 90g", None)]:
+            fields = extract_fields([box("NET WEIGHT:", 0, 0, 150), box(text, 160, 0, 300)])
+            self.assertEqual(fields["net_quantity"]["normalized_value"], value, text)
+
+    def test_compact_price_origin_and_month(self):
+        fields = extract_fields([box("MRPRS.", 0, 0, 80), box("10.00", 95, 0, 50),
+                                 box("MadeInIndia", 0, 40, 130), box("Packaging:", 0, 80, 120),
+                                 box("JUN/25", 135, 80, 100)])
+        self.assertEqual(fields["mrp"]["normalized_value"], 10)
+        self.assertEqual(fields["country_of_origin"]["normalized_value"], "India")
+        self.assertEqual(fields["date"]["normalized_value"], "06/2025")
+        expiry = extract_fields([box("Expiry:", 0, 0, 110), box("JUN/25", 120, 0, 100)])
+        self.assertIsNone(expiry["date"]["value"])
+
+    def test_overlapping_detection_with_price_and_split_unit(self):
+        fields = extract_fields([box("total MRP 10.00", 0, 0, 220), box("80g", 20, 0, 50)])
+        self.assertEqual(fields["mrp"]["normalized_value"], 10)
+        fields = extract_fields([box("MRP 100", 0, 0, 180), box("g", 120, 0, 30)])
+        self.assertIsNone(fields["mrp"]["value"])
+
+    def test_preserve_horizontal_and_stacked_titles(self):
+        fine = [box("Nutrition", 0, 150, 100), box("Net weight", 0, 200, 100),
+                box("MRP 15", 0, 250, 100)]
+        for second in (box("Milk", 135, 0, 100, 40), box("Milk", 0, 45, 100, 40)):
+            fields = extract_fields([box("River", 0, 0, 120, 40), second, *fine])
+            self.assertEqual(fields["product_name"]["value"], "River Milk")
+
+
+class BenchmarkTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = json.loads((ROOT / "benchmarks/india/pilot.json").read_text())
+
+    def test_manifest_and_cross_split_guards(self):
+        validate(self.rows)
+        for key in ("group", "product", "sha256", "image", "id"):
+            a, b = deepcopy(self.rows[:2])
+            b["split"] = "test"
+            b[key] = a[key]
+            with self.assertRaises(ValueError, msg=key):
+                validate([a, b])
+
+    def test_invalid_region_and_image_path(self):
+        for bad in ([-.1, 0, .9, .8], [.2, .4, .1, .7], [0, 0, 1, 1.1]):
+            row = deepcopy(self.rows[0])
+            row["regions"]["mrp"] = bad
+            with self.assertRaises(ValueError):
+                validate([row])
+        with self.assertRaises(ValueError):
+            validate([dict(self.rows[0], image="../photo.jpg")])
+
+    def test_visible_and_absence_outcomes_are_separate(self):
+        self.assertEqual(outcome("net_quantity", "1 L", "1l"), "exact")
+        self.assertEqual(outcome("product_name", "Rice-Cakes", "rice cakes"), "exact")
+        self.assertEqual(outcome("mrp", 5, 3), "wrong")
+        self.assertEqual(outcome("mrp", 5, None), "missed")
+        self.assertEqual(outcome("mrp", None, 5), "false_positive")
+        self.assertEqual(outcome("mrp", None, None), "correct_absence")
+
+    def test_partial_labels_are_excluded_and_absences_export_empty(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "images").mkdir()
+            rows = deepcopy(self.rows[:3])
+            for n, row in enumerate(rows):
+                path = folder / "images" / row["image"]
+                Image.new("RGB", (100+n, 120)).save(path)
+                row["sha256"] = sha256(path.read_bytes()).hexdigest()
+            rows[1].update(expected={"mrp": 10}, regions={"mrp": [0, 0, .5, .5]})
+            rows[2].update(expected={"mrp": None, "net_quantity": None}, regions={})
+            validate(rows)
+            dest = folder / "out"
+            self.assertEqual(export_yolo(rows, folder, dest)["exported"], 2)
+            labels = dest / "labels/dev"
+            self.assertEqual(len((labels / (rows[0]["id"]+".txt")).read_text().splitlines()), 2)
+            self.assertFalse((labels / (rows[1]["id"]+".txt")).exists())
+            self.assertEqual((labels / (rows[2]["id"]+".txt")).read_text(), "")
+            path.write_bytes(b"changed")
+            with self.assertRaises(ValueError):
+                checked_photo(rows[2], folder)
+
+    def test_review_escapes_inline_json(self):
+        with TemporaryDirectory() as tmp:
+            page = build_review([{"note": "</script><script>bad()"}], {}, Path(tmp))
+            self.assertNotIn("</script><script>", page.read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

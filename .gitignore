@@ -40,3 +40,4 @@ build/
 .pytest_cache/
 .coverage
 htmlcov/
+data/phase3/

@@ -2,6 +2,7 @@ from __future__ import annotations
 import re
 from ..ocr import OCRBox
 from .validation import PRICE
+from .spatial import display_heading, nearby_quantity, named_month
 from .normalizer import normalize, normalize_for_match
 
 # Window-join guards: lines farther apart than this are never one declaration.
@@ -163,13 +164,31 @@ def extract_fields(boxes: list[OCRBox], semantic_resolver=None) -> dict:
     lines = _lines(boxes)
     entries = [_row_entry(line) for line in lines if line]
     prices = list(_prices(entries))
+    # An overlapping detection from another variant can obscure a complete
+    # price inside a row. Never join unrelated fragments from raw boxes.
+    for line in lines:
+        for box in line:
+            # Only recover self-contained amounts in overlapping detections.
+            # Adjacent boxes can contain a continuation, unit or decimal.
+            if not any(box.bbox[0] <= other.bbox[0] and other.bbox[2] <= box.bbox[2]
+                       for other in line if other is not box):
+                continue
+            for hit in PRICE.finditer(normalize_for_match(box.text)):
+                amount = hit[1].replace(",", "")
+                if re.fullmatch(r"\d+\.\d{2}", amount) and not any(
+                        value == amount and item.image_id == box.image_id for value, item in prices):
+                    prices.append((amount, box))
     mrp, mrp_box = max(prices, key=lambda p: p[1].confidence, default=(None, None))
     qty, qty_box = _match_windows(
         entries, r"\bnet\s*(?:quantity|qty|wt|weight|contents?)?\s*[:\-]?\s*"
-                 r"(\d+(?:\.\d+)?\s*(?:kg|mg|g|ml|cl|l|pcs?|pieces?))\b")
+                 r"(\d+(?:\.\d+)?\s*(?:kg|mg|g|ml|cl|l|pcs?|pieces?))\b(?!\s*\+)")
+    if not qty:
+        qty, qty_box = nearby_quantity(boxes)
     if qty:
         qty = re.sub(r"\s*([a-z]+)$", r" \1", qty.lower())
     date, date_box = _match_windows(entries, r"\b(?:mfd|mfg|manufacturing date|packed on|packing date|date of packing)\s*[:\-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2})(?![\d/-])")
+    if not date:
+        date, date_box = named_month(boxes)
     manufacturer, manufacturer_box = _manufacturer_block(entries)
     if not manufacturer:
         manufacturer, manufacturer_box = _match_windows(entries, r"(?:manufactured\s*(?:by|and\s*packed\s*by)|packed\s*by|imported\s*by|mfd\s+by)\s*[:\-]?\s*(.+)")
@@ -187,6 +206,14 @@ def extract_fields(boxes: list[OCRBox], semantic_resolver=None) -> dict:
         if idx >= 0 and idx+1 < len(entries) and any(c.isdigit() for c in entries[idx+1][0]): address, address_box = entries[idx+1]
     consumer, consumer_box = _match_windows(entries, r"(?:customer\s*care|consumer\s*care|care\s*line|helpline|toll\s*free)\s*[:\-]?\s*(.+)")
     origin, origin_box = _match_windows(entries, r"(?:country\s+of\s+origin|made\s+in)\s*[:\-]?\s*(.+)")
-    product, product_box = _product_name(entries)
+    if not origin:
+        for b in boxes:
+            compact = re.fullmatch(r"(?:madein|countryoforigin)[:.-]?([a-z]{3,25})", b.text, re.I)
+            if compact:
+                origin, origin_box = compact[1].title(), b
+                break
+    product, product_box = display_heading(boxes)
+    if not product:
+        product, product_box = _product_name(entries)
     mrp_values = [float(value) for value, _ in prices]
     return {"product_name": _field(product, product_box, .70), "manufacturer": _field(manufacturer, manufacturer_box, .90), "address": _field(address, address_box, .78), "net_quantity": _field(qty, qty_box, .95), "mrp": _field(mrp, mrp_box, .97, float(mrp) if mrp else None), "date": _field(date, date_box, .92), "consumer_care": _field(consumer, consumer_box, .88), "country_of_origin": _field(origin, origin_box, .90), "_mrp_values": mrp_values}

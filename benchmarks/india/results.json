@@ -1,0 +1,179 @@
+{
+  "manifest_sha256": "18a4dd72f9c3687760a9e7cbfa139c4973cf2d46075fd9aecfe39b6170772704",
+  "baseline_commit": "6381e05504dd0f295a5ed6225486d555356895ac",
+  "split": "dev",
+  "runs": {
+    "before": {
+      "engine": "rapid",
+      "version": {
+        "onnxruntime": "1.23.2",
+        "rapidocr-onnxruntime": "1.4.4"
+      },
+      "rules": "PCR-SCREEN-2.0",
+      "photos": 27,
+      "products": 26,
+      "overall": {
+        "missed": 14,
+        "wrong": 12,
+        "exact": 6,
+        "correct_absence": 12
+      },
+      "by_field": {
+        "net_quantity": {
+          "missed": 7,
+          "exact": 3,
+          "correct_absence": 6
+        },
+        "mrp": {
+          "missed": 3,
+          "exact": 3,
+          "correct_absence": 6
+        },
+        "product_name": {
+          "wrong": 12
+        },
+        "country_of_origin": {
+          "missed": 3
+        },
+        "date": {
+          "missed": 1
+        }
+      }
+    },
+    "after": {
+      "engine": "rapid",
+      "version": {
+        "onnxruntime": "1.23.2",
+        "rapidocr-onnxruntime": "1.4.4"
+      },
+      "rules": "PCR-SCREEN-2.0",
+      "photos": 27,
+      "products": 26,
+      "overall": {
+        "exact": 19,
+        "wrong": 7,
+        "correct_absence": 12,
+        "missed": 6
+      },
+      "by_field": {
+        "net_quantity": {
+          "exact": 6,
+          "correct_absence": 6,
+          "missed": 4
+        },
+        "mrp": {
+          "exact": 5,
+          "correct_absence": 6,
+          "missed": 1
+        },
+        "product_name": {
+          "exact": 5,
+          "wrong": 7
+        },
+        "country_of_origin": {
+          "missed": 1,
+          "exact": 2
+        },
+        "date": {
+          "exact": 1
+        }
+      }
+    },
+    "tesseract-before": {
+      "engine": "tesseract",
+      "version": "tesseract 5.5.3",
+      "rules": "PCR-SCREEN-2.0",
+      "photos": 27,
+      "products": 26,
+      "overall": {
+        "missed": 26,
+        "correct_absence": 12,
+        "wrong": 6
+      },
+      "by_field": {
+        "net_quantity": {
+          "missed": 10,
+          "correct_absence": 6
+        },
+        "mrp": {
+          "missed": 6,
+          "correct_absence": 6
+        },
+        "product_name": {
+          "missed": 6,
+          "wrong": 6
+        },
+        "country_of_origin": {
+          "missed": 3
+        },
+        "date": {
+          "missed": 1
+        }
+      }
+    },
+    "tesseract-after": {
+      "engine": "tesseract",
+      "version": "tesseract 5.5.3",
+      "rules": "PCR-SCREEN-2.0",
+      "photos": 27,
+      "products": 26,
+      "overall": {
+        "missed": 25,
+        "correct_absence": 12,
+        "wrong": 7
+      },
+      "by_field": {
+        "net_quantity": {
+          "missed": 10,
+          "correct_absence": 6
+        },
+        "mrp": {
+          "missed": 6,
+          "correct_absence": 6
+        },
+        "product_name": {
+          "missed": 5,
+          "wrong": 7
+        },
+        "country_of_origin": {
+          "missed": 3
+        },
+        "date": {
+          "missed": 1
+        }
+      }
+    },
+    "crop-results": {
+      "engine": "rapid",
+      "version": {
+        "onnxruntime": "1.23.2",
+        "rapidocr-onnxruntime": "1.4.4"
+      },
+      "rules": "PCR-SCREEN-2.0",
+      "products": 10,
+      "overall": {
+        "missed": 7,
+        "exact": 8,
+        "wrong": 2
+      },
+      "by_field": {
+        "mrp": {
+          "missed": 3,
+          "wrong": 1,
+          "exact": 2
+        },
+        "net_quantity": {
+          "missed": 4,
+          "exact": 5,
+          "wrong": 1
+        },
+        "date": {
+          "exact": 1
+        }
+      },
+      "regions": 17,
+      "source_photos": 10,
+      "mode": "manual_crops"
+    }
+  }
+}

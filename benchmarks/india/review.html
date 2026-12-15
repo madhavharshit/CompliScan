@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CompliScan · Field review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f6;color:#152b35;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main,header>div{max-width:1200px;margin:auto;padding:20px 32px}header{background:#102c35;color:white}header>div,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header b{font-size:20px;letter-spacing:-.6px}header b span{color:#64e3bd}.push{margin-left:auto}small,.hint,footer{color:#52686f;font-size:13px}header small{color:#b8d2d6}h1{font-size:28px;margin:4px 0;letter-spacing:-.8px}h2{font-size:17px;margin:0 0 12px}button,input,select{font:inherit;color:inherit;padding:8px 12px;background:white;border:1px solid #cbd7da;border-radius:7px;max-width:100%}button{cursor:pointer;font-weight:550}button:hover,select:hover{border-color:#208670}button:disabled{opacity:.45;cursor:default}header button{color:#0a352e;background:#7aedc4;border:none}.metrics{display:flex;gap:28px;margin:14px 0 18px;flex-wrap:wrap}.metrics b{font-size:22px;display:block}.metrics div{border-left:2px solid #22a180;padding-left:14px}nav{margin:12px 0}.grid{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(350px,1fr);gap:18px}article,aside{border:1px solid #d4dede;border-radius:13px;background:#fff;padding:18px;min-width:0}#stage{position:relative;display:flex;align-items:center;justify-content:center;height:54vh;background:#edf1f1;overflow:hidden;border-radius:8px;margin:12px 0}#photo{max-height:100%;max-width:100%;user-select:none;touch-action:none;cursor:crosshair}#stage i{position:absolute;pointer-events:none;border:2px solid #0affd1;box-shadow:0 0 0 1px #18353488;background:#0affd120}#stage i.active{border-color:#ffca51;background:#ffca5122}a{color:#0d705e}#facts{white-space:pre-line;padding:10px 0;overflow-wrap:anywhere}#facts div{padding:8px 10px;border-left:3px solid #12a37a;margin-bottom:7px;background:#f3faf8}#facts .miss{border-color:#ca6327;background:#fff6ed}#facts b{display:block}input{width:100%}.row>*{min-width:0}#save{color:white;background:#116656}p{margin:9px 0}label{display:block;margin:12px 0 4px;font-weight:550}footer{margin-top:20px}#message{color:#0a604c;font-weight:600}hr{border:0;border-top:1px solid #d4dede;margin:15px 0}@media(max-width:780px){.grid{grid-template-columns:1fr}main,header>div{padding:15px}#stage{height:42vh}.metrics{gap:12px}}
+</style></head><body>
+<header><div><b>Compli<span>Scan</span></b><small>INDIA &nbsp; / &nbsp; DEVELOPMENT PILOT</small><button id="export" class="push">Download labels ↓</button></div></header>
+<main><h1>Package evidence review</h1>
+<div class="hint"><span id="engine"></span> · Original benchmark results stay fixed while you edit the draft labels.</div>
+<div class="metrics" id="stats"></div>
+<nav><button id="back">← Previous</button><select aria-label="Photo" id="choose"></select><button id="next">Next →</button><button class="push" id="errors">Next mismatch</button></nav>
+<div class="grid"><article><div class="row"><strong id="title"></strong><a id="full" class="push" target="_blank" rel="noopener">Full image ↗</a></div>
+<div id="stage"><img id="photo" draggable="false" alt="Selected product photograph"></div>
+<p id="note"></p><small id="source"></small></article>
+<aside><h2>Reference and extracted values</h2>
+<div id="facts"></div><hr><h2>Review an annotation</h2>
+<div class="row"><select id="field" aria-label="Field"></select><select id="kind" aria-label="Visibility"><option value="visible">Visible</option><option value="absent">Absent in photo</option><option value="skip">Exclude</option></select></div>
+<label for="value">Reference value</label><input id="value" placeholder="Enter the printed value">
+<p class="hint">Drag on the photo to draw a box for the selected field. Its box is yellow. Exclude unreadable or ambiguous text.</p>
+<div class="row"><button id="save">Apply label</button><button id="remove">Clear box</button></div>
+<p id="message" role="status"></p><p class="hint">Apply each change, then download the labels before closing this page. Changes stay in this tab.</p></aside></div>
+<footer>Images © Open Food Facts contributors · <a href="https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/tutorials/license-be-on-the-legal-side/">Image and database licences</a>. A missing field in a photograph says nothing about the rest of the package.</footer></main>
+<script>
+const bundle=__PILOT_DATA__;
+const $=id=>document.getElementById(id), rows=bundle.rows, draft=structuredClone(rows);
+const names={mrp:"MRP",net_quantity:"Net quantity",date:"Packing date",product_name:"Product name",country_of_origin:"Origin",manufacturer:"Manufacturer",consumer_care:"Consumer care",address:"Address"};
+const photo=$("photo"), stage=$("stage"), field=$("field"), kind=$("kind"), val=$("value");
+let index=0, box=null, anchor=null, dirty=false;
+const failures=r=>bundle.score.failures.filter(f=>f.id===r.id);
+const total=bundle.score.overall;
+$("engine").textContent=bundle.score.engine==="rapid"?"RapidOCR":"Tesseract";
+$("errors").disabled=!bundle.score.failures.length;
+const display=v=>v==null?"—":String(v);
+for(const [key,title] of Object.entries(names)) field.add(new Option(title,key));
+rows.forEach((r,i)=>$("choose").add(new Option((i+1)+" / "+rows.length+" · "+r.group+" · "+r.view+(failures(r).length?"  •":""),i)));
+for(const [label,n] of [["Photos",rows.length],["Barcodes",bundle.score.products],["Visible matches",(total.exact||0)+" / "+((total.exact||0)+(total.wrong||0)+(total.missed||0))],["Missed",total.missed||0],["Wrong value",total.wrong||0],["False positives",total.false_positive||0]]){
+ const d=document.createElement("div"), b=document.createElement("b");b.textContent=n;d.append(b,label);$("stats").append(d);
+}
+function draw(){
+ stage.querySelectorAll("i").forEach(el=>el.remove());
+ const img=photo.getBoundingClientRect(), outer=stage.getBoundingClientRect();
+ const regions={...draft[index].regions,[field.value]:box};
+ for(const [key,b] of Object.entries(regions)){
+  if(!b)continue;
+  const el=document.createElement("i");el.className=key===field.value?"active":"";
+  Object.assign(el.style,{left:(img.left-outer.left+b[0]*img.width)+"px",top:(img.top-outer.top+b[1]*img.height)+"px",width:(b[2]-b[0])*img.width+"px",height:(b[3]-b[1])*img.height+"px"});
+  stage.append(el);
+ }
+}
+function edit(){
+ const r=draft[index], k=field.value, v=r.expected[k];kind.value=v===null?"absent":v===undefined?"skip":"visible";
+ val.value=v??"";val.disabled=kind.value!=="visible";box=r.regions[k]||null;$("message").textContent="";draw();
+}
+function show(n){
+ index=n;const r=rows[n];$("choose").value=n;$("back").disabled=n===0;$("next").disabled=n===rows.length-1;
+ $("title").textContent=r.group.toUpperCase()+" · "+r.product;
+ photo.src=$("full").href="images/"+r.image;$("note").textContent=r.note;
+ const link=document.createElement("a");link.href="https://world.openfoodfacts.org/product/"+encodeURIComponent(r.product);link.textContent="Open Food Facts ↗";
+ $("source").replaceChildren("Photo by "+r.credit+" · ",link);
+ $("facts").replaceChildren();
+ for(const [k,v] of Object.entries(r.expected)){
+  const f=failures(r).find(a=>a.field===k), line=document.createElement("div"), label=document.createElement("b");
+  label.textContent=names[k];line.className=f?"miss":"";
+  line.append(label, f?display(v)+" → "+display(f.observed):display(v)+" · "+(v===null?"Correct absence":"Match"));$("facts").append(line);
+ }
+ field.value=failures(r)[0]?.field||Object.keys(r.expected)[0];edit();
+}
+function point(e){
+ const r=photo.getBoundingClientRect(),clamp=x=>Math.min(1,Math.max(0,x));
+ return [clamp((e.clientX-r.left)/r.width),clamp((e.clientY-r.top)/r.height)];
+}
+photo.onpointerdown=e=>{if(kind.value!=="visible")return;photo.setPointerCapture(e.pointerId);anchor=point(e)};
+photo.onpointermove=e=>{if(!anchor)return;const [x,y]=point(e);box=[Math.min(x,anchor[0]),Math.min(y,anchor[1]),Math.max(x,anchor[0]),Math.max(y,anchor[1])];draw()};
+photo.onpointerup=photo.onpointercancel=()=>{anchor=null};
+photo.onload=draw;window.onresize=draw;field.onchange=edit;
+kind.onchange=()=>{val.disabled=kind.value!=="visible";if(val.disabled)box=null;draw()};
+$("remove").onclick=()=>{box=null;draw()};
+$("save").onclick=()=>{
+ const r=draft[index], k=field.value, raw=val.value.trim(), v=k==="mrp"?Number(raw):raw;
+ if(kind.value==="visible"&&(!raw||(k==="mrp"&&(!Number.isFinite(v)||v<=0))||(box&&(box[0]>=box[2]||box[1]>=box[3])))){
+  $("message").textContent="Check the value and box size.";return;
+ }
+ delete r.regions[k];delete r.expected[k];
+ if(kind.value!=="skip")r.expected[k]=kind.value==="visible"?v:null;
+ if(kind.value==="visible"&&box)r.regions[k]=box;
+ dirty=true;$("message").textContent="Draft updated. Download to save.";
+};
+$("export").onclick=()=>{
+ if(draft.some(r=>!Object.keys(r.expected).length)&&!confirm("Omit photos with no remaining labels?"))return;
+ if(!draft.some(r=>Object.keys(r.expected).length)){$("message").textContent="Keep at least one labelled photograph.";return;}
+ const a=document.createElement("a");a.download="reviewed.json";
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(draft.filter(r=>Object.keys(r.expected).length),null,2)],{type:"application/json"}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);dirty=false;
+};
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=""}};
+$("back").onclick=()=>show(index-1);$("next").onclick=()=>show(index+1);
+$("choose").onchange=e=>show(Number(e.target.value));
+$("errors").onclick=()=>{for(let i=1;i<=rows.length;i++){let n=(index+i)%rows.length;if(failures(rows[n]).length){show(n);break}}};
+show(0);
+</script></body></html>

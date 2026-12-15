@@ -1,0 +1,563 @@
+[
+  {
+    "id": "01-7",
+    "product": "8901719134852",
+    "group": "parle",
+    "view": "back",
+    "split": "dev",
+    "image": "01-7.jpg",
+    "photo": "7",
+    "credit": "chunkieramos",
+    "sha256": "9f7a23790674fb23d483c6b5af4d607c4b1595e5c543cb34fc12bcbd1586aae8",
+    "expected": {
+      "net_quantity": "90 g",
+      "mrp": 10
+    },
+    "regions": {
+      "mrp": [
+        0.67,
+        0.17,
+        0.89,
+        0.26
+      ],
+      "net_quantity": [
+        0.197,
+        0.188,
+        0.644,
+        0.27
+      ]
+    },
+    "note": "80 g plus 10 g extra. Score the printed total."
+  },
+  {
+    "id": "02-5",
+    "product": "8901063139329",
+    "group": "britannia",
+    "view": "front",
+    "split": "dev",
+    "image": "02-5.jpg",
+    "photo": "5",
+    "credit": "foodless",
+    "sha256": "8f532ae18a9906d1f0a5ca189827063dce61f6d20fe5cb0400a49d222af3198a",
+    "expected": {
+      "product_name": "Bourbon"
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "03-15",
+    "product": "8902080000227",
+    "group": "pepsico",
+    "view": "front",
+    "split": "dev",
+    "image": "03-15.jpg",
+    "photo": "15",
+    "credit": "foodiq",
+    "sha256": "898a3a58316e7353d36310dfd42332e63912601280f220963fec2fe2afed6dc0",
+    "expected": {
+      "product_name": "Sting"
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "04-2",
+    "product": "8906010500764",
+    "group": "balaji",
+    "view": "back",
+    "split": "dev",
+    "image": "04-2.jpg",
+    "photo": "2",
+    "credit": "bipin",
+    "sha256": "de0aa5283280eef4504aa6665aacb3934b1b6acc0acdc5d5e83a5f3363a1ce46",
+    "expected": {
+      "net_quantity": "25 g",
+      "mrp": 5
+    },
+    "regions": {
+      "net_quantity": [
+        0.13,
+        0.73,
+        0.63,
+        0.802
+      ],
+      "mrp": [
+        0.12,
+        0.79,
+        0.74,
+        0.873
+      ]
+    },
+    "note": "Exclude the per-gram unit price."
+  },
+  {
+    "id": "05-4",
+    "product": "8901063093522",
+    "group": "britannia",
+    "view": "nutrition",
+    "split": "dev",
+    "image": "05-4.jpg",
+    "photo": "4",
+    "credit": "thed0ct0r",
+    "sha256": "738726b615152246a109a515b34f640e265bd76026446d5ca184601d9268e04c",
+    "expected": {
+      "net_quantity": null,
+      "mrp": null
+    },
+    "regions": {},
+    "note": "Per 100 g is a nutritional reference."
+  },
+  {
+    "id": "06-3",
+    "product": "8901058017687",
+    "group": "maggi",
+    "view": "front",
+    "split": "dev",
+    "image": "06-3.jpg",
+    "photo": "3",
+    "credit": "macrofactor",
+    "sha256": "ef9f6815cf64996edb1ffce86bbf698d138cb6bd55ee9200f1fb212768ff8a9b",
+    "expected": {
+      "product_name": "2-Minute Noodles"
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "07-1",
+    "product": "8901063162914",
+    "group": "britannia",
+    "view": "front",
+    "split": "dev",
+    "image": "07-1.jpg",
+    "photo": "1",
+    "credit": "smoothie-app",
+    "sha256": "5955c0bd2a8fe151a29a8cc7c40846ab3288fa355f2574fa4b0037d2fe086a58",
+    "expected": {
+      "product_name": "Marie Gold",
+      "mrp": 10,
+      "net_quantity": "64 g"
+    },
+    "regions": {
+      "mrp": [
+        0.53,
+        0.773,
+        0.79,
+        0.804
+      ],
+      "net_quantity": [
+        0.575,
+        0.752,
+        0.76,
+        0.778
+      ]
+    },
+    "note": "Printed MRP and weight are in the bottom strip. The cashback above is separate."
+  },
+  {
+    "id": "08-2",
+    "product": "8906010500559",
+    "group": "balaji",
+    "view": "nutrition",
+    "split": "dev",
+    "image": "08-2.jpg",
+    "photo": "2",
+    "credit": "openfoodfacts-contributors",
+    "sha256": "b975f094a46660ec2d19690bbc1ac9f86a6c729bba46de661e60288f080de585",
+    "expected": {
+      "net_quantity": null,
+      "mrp": null
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "09-14",
+    "product": "8901764042911",
+    "group": "coca-cola",
+    "view": "ingredients",
+    "split": "dev",
+    "image": "09-14.jpg",
+    "photo": "14",
+    "credit": "chunkieramos",
+    "sha256": "d2598a7ba476e91041c91f94396f60a14289da0cb7a7fc6a2b8c76b72de9f7f4",
+    "expected": {
+      "net_quantity": null,
+      "mrp": null
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "10-3",
+    "product": "8906010500245",
+    "group": "balaji",
+    "view": "front",
+    "split": "dev",
+    "image": "10-3.jpg",
+    "photo": "3",
+    "credit": "kiliweb",
+    "sha256": "6c76d9e20567cf6ed6d310799e75cf7cd7ff42a1a8528a722583658fae2ca826",
+    "expected": {
+      "product_name": "Masala Sev Murmura"
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "11-4",
+    "product": "8906010502232",
+    "group": "balaji",
+    "view": "back",
+    "split": "dev",
+    "image": "11-4.jpg",
+    "photo": "4",
+    "credit": "mithilonline",
+    "sha256": "b3a43e6259857e86c07a44e27face2750ea48b4b3e2d0d719c5eb8fe559e4e20",
+    "expected": {
+      "net_quantity": "22 g"
+    },
+    "regions": {
+      "net_quantity": [
+        0.501,
+        0.525,
+        0.678,
+        0.558
+      ]
+    },
+    "note": "Fold obscures price. Exclude it from scoring."
+  },
+  {
+    "id": "12-1",
+    "product": "8906010500900",
+    "group": "balaji",
+    "view": "back",
+    "split": "dev",
+    "image": "12-1.jpg",
+    "photo": "1",
+    "credit": "smoothie-app",
+    "sha256": "055733730aba534e402a6653753ee63353b22b8d92152a53baa53c5b3faceb33",
+    "expected": {
+      "net_quantity": "22 g",
+      "mrp": 5
+    },
+    "regions": {
+      "net_quantity": [
+        0.58,
+        0.43,
+        0.89,
+        0.47
+      ],
+      "mrp": [
+        0.58,
+        0.465,
+        0.96,
+        0.515
+      ]
+    },
+    "note": ""
+  },
+  {
+    "id": "12-6",
+    "product": "8906010500900",
+    "group": "balaji",
+    "view": "front",
+    "split": "dev",
+    "image": "12-6.jpg",
+    "photo": "6",
+    "credit": "renuka",
+    "sha256": "697d3a0bb5d59579fd5bff56e244ad2e496b2c21efe10e330d0fcaadb7e8f59a",
+    "expected": {
+      "product_name": "Wheelos"
+    },
+    "regions": {},
+    "note": "Different capture of the same barcode. Keep in the same group."
+  },
+  {
+    "id": "14-8",
+    "product": "8901764032912",
+    "group": "coca-cola",
+    "view": "bottle",
+    "split": "dev",
+    "image": "14-8.jpg",
+    "photo": "8",
+    "credit": "hema",
+    "sha256": "65fe9cfb1c97576348ff260113234c45f6299d2462fa5d316390ce7abe24f8c3",
+    "expected": {
+      "net_quantity": "250 ml",
+      "country_of_origin": "India"
+    },
+    "regions": {
+      "net_quantity": [
+        0.31,
+        0.798,
+        0.432,
+        0.898
+      ]
+    },
+    "note": "Price refers to the neck. Do not infer it."
+  },
+  {
+    "id": "15-4",
+    "product": "7622202225512",
+    "group": "mondelez",
+    "view": "nutrition",
+    "split": "dev",
+    "image": "15-4.jpg",
+    "photo": "4",
+    "credit": "macrofactor",
+    "sha256": "295dde494e7484fcc4f275bd871dfc41d4e46373f9ac11be73b935fd5cbf3db8",
+    "expected": {
+      "net_quantity": null,
+      "mrp": null
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "16-10",
+    "product": "8904043901015",
+    "group": "tata",
+    "view": "back",
+    "split": "dev",
+    "image": "16-10.jpg",
+    "photo": "10",
+    "credit": "abishek",
+    "sha256": "51f1dbe89a71f3ce530aaa744e4c18434d4200a8c85ddd0feaee5ac646767224",
+    "expected": {
+      "net_quantity": "1 kg",
+      "mrp": 30,
+      "date": "06/2025"
+    },
+    "regions": {
+      "net_quantity": [
+        0.737,
+        0.79,
+        0.924,
+        0.831
+      ],
+      "mrp": [
+        0.542,
+        0.835,
+        0.748,
+        0.872
+      ],
+      "date": [
+        0.54,
+        0.87,
+        0.75,
+        0.915
+      ]
+    },
+    "note": "JUN/25 is the packing month. Ignore use-by."
+  },
+  {
+    "id": "17-5",
+    "product": "8901058000290",
+    "group": "maggi",
+    "view": "front",
+    "split": "dev",
+    "image": "17-5.jpg",
+    "photo": "5",
+    "credit": "foodless",
+    "sha256": "c7622d1672a1f7d21cd08a005c4de62ae534206ca04d304526a48d617013154d",
+    "expected": {
+      "product_name": "2-Minute Noodles"
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "20-5",
+    "product": "8906017290040",
+    "group": "bisleri",
+    "view": "ingredients",
+    "split": "dev",
+    "image": "20-5.jpg",
+    "photo": "5",
+    "credit": "karx9",
+    "sha256": "a22a0ffcb2e386b3e48dcd9eff39873084ab701fdbaf10053cb230ca00bea8c5",
+    "expected": {
+      "net_quantity": null,
+      "mrp": null
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "21-2",
+    "product": "3948764042911",
+    "group": "coca-cola",
+    "view": "bottle",
+    "split": "dev",
+    "image": "21-2.jpg",
+    "photo": "2",
+    "credit": "krishanti",
+    "sha256": "3eaaf3e84ef79e4359ff66e63423ad44a7b291433c9368f4bf86b14e0ed052e8",
+    "expected": {
+      "net_quantity": "250 ml",
+      "country_of_origin": "India"
+    },
+    "regions": {
+      "net_quantity": [
+        0.355,
+        0.644,
+        0.563,
+        0.75
+      ]
+    },
+    "note": ""
+  },
+  {
+    "id": "22-4",
+    "product": "8901719129988",
+    "group": "parle",
+    "view": "front",
+    "split": "dev",
+    "image": "22-4.jpg",
+    "photo": "4",
+    "credit": "unknown-tester",
+    "sha256": "de0997a1e810fa504d133a439fc4335edf731afd8aa8c4cb976fe7e6451a8308",
+    "expected": {
+      "product_name": "Happy Happy"
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "23-1",
+    "product": "7622202334009",
+    "group": "mondelez",
+    "view": "back",
+    "split": "dev",
+    "image": "23-1.jpg",
+    "photo": "1",
+    "credit": "halal-food",
+    "sha256": "94d04970c72a4f16a5cac27f8b5b7433b121cc127f0cf1bb81d460090cee868d",
+    "expected": {
+      "net_quantity": "11 g",
+      "mrp": 10
+    },
+    "regions": {
+      "net_quantity": [
+        0.032,
+        0.742,
+        0.28,
+        0.823
+      ],
+      "mrp": [
+        0.059,
+        0.592,
+        0.33,
+        0.711
+      ]
+    },
+    "note": ""
+  },
+  {
+    "id": "24-1",
+    "product": "8906010500627",
+    "group": "balaji",
+    "view": "front",
+    "split": "dev",
+    "image": "24-1.jpg",
+    "photo": "1",
+    "credit": "smoothie-app",
+    "sha256": "fd0c58fdfebbc6574ee3552c3938f1d782a57891fea2dbb81410ec33d64bf618",
+    "expected": {
+      "product_name": "Chataka Pataka"
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "25-3",
+    "product": "8901030921667",
+    "group": "kissan",
+    "view": "ingredients",
+    "split": "dev",
+    "image": "25-3.jpg",
+    "photo": "3",
+    "credit": "dranujbarot",
+    "sha256": "eccd4b112bc79d26e0088ba18dc28e0d3babe2896087702ac98c2d8434770792",
+    "expected": {
+      "net_quantity": null,
+      "mrp": null,
+      "product_name": "Tomato Ketchup"
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "26-7",
+    "product": "8901764092206",
+    "group": "coca-cola",
+    "view": "bottle",
+    "split": "dev",
+    "image": "26-7.jpg",
+    "photo": "7",
+    "credit": "krishanti",
+    "sha256": "678818561d8ae43c05ccca78c2e36a04988812b8adfadd7ad46b7ca72d174f97",
+    "expected": {
+      "country_of_origin": "India"
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "27-1",
+    "product": "8901030535895",
+    "group": "bru",
+    "view": "front",
+    "split": "dev",
+    "image": "27-1.jpg",
+    "photo": "1",
+    "credit": "krishanti",
+    "sha256": "b76af71b1cfa8334163e0d6fbbc5f63d191d5ce62301d83bd987831cf793f0ef",
+    "expected": {
+      "product_name": "Bru Instant"
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "28-5",
+    "product": "8901030897542",
+    "group": "kissan",
+    "view": "front",
+    "split": "dev",
+    "image": "28-5.jpg",
+    "photo": "5",
+    "credit": "foodless",
+    "sha256": "052807b4c0569efa7e3cef0e719c5e552afb242f7e95af0b336d1a66578b3ade",
+    "expected": {
+      "product_name": "Fresh Tomato Ketchup"
+    },
+    "regions": {},
+    "note": ""
+  },
+  {
+    "id": "29-8",
+    "product": "8901764082405",
+    "group": "coca-cola",
+    "view": "bottle",
+    "split": "dev",
+    "image": "29-8.jpg",
+    "photo": "8",
+    "credit": "abishek",
+    "sha256": "409da5da2ce2e1f2090894fb1c3234fca3d1f74035683f7c8e2831ef08a0709b",
+    "expected": {
+      "net_quantity": "1 l"
+    },
+    "regions": {
+      "net_quantity": [
+        0.5,
+        0.8,
+        0.75,
+        0.96
+      ]
+    },
+    "note": ""
+  }
+]

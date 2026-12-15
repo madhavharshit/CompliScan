@@ -35,6 +35,10 @@ Keep this demo on a trusted local network with synthetic data. Name-based office
 5. MongoDB stores the current assessment. An officer correction submits a field, text value and current revision. One conditional update records the previous value, editor, time and revised summary. Stale edits and edits to submitted inspections are rejected. Legacy inspections require a fresh scan for editing. Existing follow-ups remain open for human disposition.
 6. The application protects local images and results by inspection ownership, assignment or supervisor role. Browser image requests use a path-scoped HttpOnly session cookie. Raw local files supply optional OCR boxes and cannot override the current assessment.
 
+## Evaluate real package photos
+
+The [India pilot](benchmarks/india/README.md) includes 27 photograph references, an offline annotation reviewer, RapidOCR replay, a Tesseract comparison and a two-class YOLO export. Use this development set to diagnose errors. It cannot measure accuracy on unseen packages.
+
 ## Verify a change
 
 Run these commands from the project root in a virtual environment. The API tests substitute storage and OCR responses, so the database and OCR service can stay offline.

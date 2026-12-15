@@ -18,6 +18,7 @@ def normalize_for_match(text: str) -> str:
     Applied to the working copy used by regex only; evidence keeps `normalize`.
     """
     value = normalize(text)
+    value = re.sub(r"\bMRP\s*RS\.?(?=\s|\d|$)", "MRP ₹ ", value, flags=re.I)
     value = value.replace("₹", " ₹ ").replace("|", "I")
     value = re.sub(r"\bM\s*R\s*P\b", "MRP", value, flags=re.I)
     value = re.sub(r"\bM\s*F\s*[GD]\b", lambda m: "MFD" if "D" in m.group(0).upper() else "MFG", value)
