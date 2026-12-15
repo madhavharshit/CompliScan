@@ -85,6 +85,8 @@ Catalogue data © [Open Food Facts contributors](https://world.openfoodfacts.org
 
 The [India pilot](benchmarks/india/README.md) includes 27 photograph references, an offline annotation reviewer, RapidOCR replay, a Tesseract comparison and a two-class YOLO export. Use this development set to diagnose errors. It cannot measure accuracy on unseen packages.
 
+The [front-label evaluation](benchmarks/india/holdout.md) compares full and preview OCR on 50 additional products. Both matched 14 of 50 titles exactly. Preview titles require a visual check before they count toward capture readiness. The labels await independent review, and the sample has too few fine-print fields to estimate inspection accuracy.
+
 ## Verify a change
 
 Run these commands from the project root in a virtual environment. The API tests substitute storage and OCR responses, so the database and OCR service can stay offline.

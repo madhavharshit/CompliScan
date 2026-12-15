@@ -21,6 +21,7 @@ from scripts.benchmark_ocr import tesseract_boxes
 from app.compliance import evaluate, load_rules
 from app.config import RULES_PATH
 from app.ocr import OCRBox, assess_readability, decode_upload, image_quality
+from app.preview import hints_from_boxes
 
 FIELDS = ("mrp", "net_quantity", "date", "product_name", "country_of_origin",
           "manufacturer", "address", "consumer_care")
@@ -113,11 +114,11 @@ def score(rows, folder, engine):
     failures, timings, versions = [], [], set()
     for row in rows:
         path = checked_photo(row, folder)
-        image = decode_upload(path.read_bytes())
-        quality = image_quality(image)
-        if engine == "rapid":
-            cached = json.loads((folder / "ocr" / (row["sha256"] + ".json")).read_text())
-            if cached["sha256"] != row["sha256"]:
+        if engine in ("rapid", "preview"):
+            cache = "preview-ocr" if engine == "preview" else "ocr"
+            endpoint = "/api/preview" if engine == "preview" else "/api/analyze"
+            cached = json.loads((folder / cache / (row["sha256"] + ".json")).read_text())
+            if cached["sha256"] != row["sha256"] or cached.get("endpoint", "/api/analyze") != endpoint:
                 raise ValueError("OCR cache mismatch")
             versions.add(json.dumps(cached["engine"], sort_keys=True))
             boxes = [OCRBox(b["text"], b["confidence"], b["bbox"], image_id=row["id"],
@@ -127,10 +128,18 @@ def score(rows, folder, engine):
             start = perf_counter()
             boxes = tesseract_boxes(path, row["id"])
             timings.append(round(perf_counter() - start, 3))
-        quality["readability"] = assess_readability(image, boxes)
-        result = evaluate([dict(boxes=boxes, quality=quality, image_id=row["id"])], rules)
+        if engine == "preview":
+            hints = hints_from_boxes(boxes)["fields"]
+            # Score hints before browser quality and title confirmation checks.
+            values = {key: hint["value"] for key, hint in hints.items() if hint["reliable"]}
+        else:
+            image = decode_upload(path.read_bytes())
+            quality = image_quality(image)
+            quality["readability"] = assess_readability(image, boxes)
+            result = evaluate([dict(boxes=boxes, quality=quality, image_id=row["id"])], rules)
+            values = {key: field.get("normalized_value") for key, field in result["fields"].items()}
         for key, expected in row["expected"].items():
-            observed = result["fields"][key]["normalized_value"]
+            observed = values.get(key)
             label = outcome(key, expected, observed)
             for counter in (by_field[key], by_view[row["view"]], total):
                 counter[label] += 1
@@ -172,9 +181,10 @@ def export_yolo(rows, folder, dest):
     return dict(exported=len(eligible), skipped=len(rows)-len(eligible), classes=DETECT)
 
 
-def infer(files, folder):
+def infer(files, folder, preview=False):
+    dest = folder / ("preview-ocr" if preview else "ocr")
     subprocess.run([sys.executable, str(ROOT / "scripts/run_local_ocr.py"),
-                    "--out", folder / "ocr", *files], check=True, stdout=sys.stderr)
+                    "--out", dest, *(["--preview"] if preview else []), *files], check=True, stdout=sys.stderr)
 
 
 def crop_probe(rows, folder):
@@ -224,7 +234,7 @@ def main():
     parser.add_argument("--manifest", type=Path, default=ROOT / "benchmarks/india/pilot.json")
     parser.add_argument("--data", type=Path, default=ROOT / "data/phase3")
     parser.add_argument("--split", choices=SPLITS, default="dev")
-    parser.add_argument("--engine", choices=["rapid","tesseract"], default="rapid")
+    parser.add_argument("--engine", choices=["rapid", "preview", "tesseract"], default="rapid")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     rows = json.loads(args.manifest.read_text())
@@ -252,7 +262,9 @@ def main():
         files = [checked_photo(row, args.data, args.action == "fetch") for row in rows]
         print(f"Validated {len(files)} photos for {args.split}")
         if args.action == "infer":
-            infer(files, args.data)
+            if args.engine == "tesseract":
+                parser.error("Tesseract runs directly during scoring")
+            infer(files, args.data, preview=args.engine == "preview")
 
 
 if __name__ == "__main__":

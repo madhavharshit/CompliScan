@@ -18,6 +18,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("images", type=Path, nargs="+")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--preview", action="store_true", help="Simulate a reduced JPEG and run one OCR pass")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     # The OCR and inspection services each have an 'app' package. Keep this
@@ -33,16 +34,20 @@ def main():
         out = args.out / (digest + ".json")
         start = time.perf_counter()
         with Image.open(path) as photo:
-            frame = np.asarray(ImageOps.exif_transpose(photo).convert("RGB"))
+            rgb = ImageOps.exif_transpose(photo).convert("RGB")
+            if args.preview:
+                rgb.thumbnail((1280, 1280), Image.Resampling.BILINEAR)
+            frame = np.asarray(rgb)
         bgr = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
-        ok, jpeg = cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, 92])
+        ok, jpeg = cv2.imencode(".jpg", bgr, [cv2.IMWRITE_JPEG_QUALITY, 88 if args.preview else 92])
         if not ok:
             raise ValueError(f"Encoding failed for {path.name}")
-        response = client.post("/api/analyze", files={"image": ("photo.jpg", jpeg.tobytes(), "image/jpeg")})
+        endpoint = "/api/preview" if args.preview else "/api/analyze"
+        response = client.post(endpoint, files={"image": ("photo.jpg", jpeg.tobytes(), "image/jpeg")})
         response.raise_for_status()
         boxes = response.json()["ocr_results"]
         seconds = round(time.perf_counter() - start, 3)
-        result = dict(sha256=digest, engine=versions, seconds=seconds, boxes=boxes)
+        result = dict(sha256=digest, engine=versions, seconds=seconds, boxes=boxes, endpoint=endpoint)
         out.write_text(json.dumps(result, ensure_ascii=False))
         print(path.name, len(boxes), seconds, flush=True)
     client.close()

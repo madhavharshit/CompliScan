@@ -1,6 +1,6 @@
 # CompliScan · India development pilot
 
-This pilot asks whether CompliScan extracts **what is printed in a single photograph**. It has 27 photos of 26 barcodes, selected for legible examples and difficult layouts among foods listed in India. One barcode has two views. The 32 visible declarations and 12 explicit absence checks were annotated visually by the assistant and await independent review. Most examples use English. No train, validation or held-out test results exist yet.
+This pilot asks whether CompliScan extracts **what is printed in a single photograph**. It has 27 photos of 26 barcodes, selected for legible examples and difficult layouts among foods listed in India. One barcode has two views. The 32 visible declarations and 12 explicit absence checks were annotated visually by the assistant and await independent review. Most examples use English. A separate [front-label evaluation](holdout.md) covers 50 additional barcodes.
 
 ## What changed
 

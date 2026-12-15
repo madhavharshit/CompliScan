@@ -1,0 +1,101 @@
+{
+  "runs": {
+    "full": {
+      "engine": "rapid",
+      "version": {
+        "onnxruntime": "1.32.0",
+        "rapidocr-onnxruntime": "1.4.4"
+      },
+      "rules": "PCR-SCREEN-2.0",
+      "photos": 50,
+      "products": 50,
+      "splits": [
+        "test"
+      ],
+      "overall": {
+        "wrong": 36,
+        "missed": 8,
+        "exact": 15,
+        "correct_absence": 3
+      },
+      "by_field": {
+        "product_name": {
+          "wrong": 36,
+          "exact": 14
+        },
+        "net_quantity": {
+          "missed": 5
+        },
+        "mrp": {
+          "correct_absence": 3,
+          "exact": 1
+        },
+        "country_of_origin": {
+          "missed": 2
+        },
+        "date": {
+          "missed": 1
+        }
+      },
+      "by_view": {
+        "front": {
+          "wrong": 36,
+          "missed": 8,
+          "exact": 15,
+          "correct_absence": 3
+        }
+      },
+      "median_seconds": 1.844
+    },
+    "preview": {
+      "engine": "preview",
+      "version": {
+        "onnxruntime": "1.32.0",
+        "rapidocr-onnxruntime": "1.4.4"
+      },
+      "rules": "PCR-SCREEN-2.0",
+      "photos": 50,
+      "products": 50,
+      "splits": [
+        "test"
+      ],
+      "overall": {
+        "wrong": 35,
+        "missed": 8,
+        "exact": 16,
+        "correct_absence": 3
+      },
+      "by_field": {
+        "product_name": {
+          "wrong": 35,
+          "exact": 14,
+          "missed": 1
+        },
+        "net_quantity": {
+          "missed": 4,
+          "exact": 1
+        },
+        "mrp": {
+          "correct_absence": 3,
+          "exact": 1
+        },
+        "country_of_origin": {
+          "missed": 2
+        },
+        "date": {
+          "missed": 1
+        }
+      },
+      "by_view": {
+        "front": {
+          "wrong": 35,
+          "missed": 8,
+          "exact": 16,
+          "correct_absence": 3
+        }
+      },
+      "median_seconds": 0.2315
+    }
+  },
+  "manifest_sha256": "5c6fa71730bd3c2568fa64c37e72fc18937fcd9ed7711ad0bc079ee787cd6590"
+}

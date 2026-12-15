@@ -11,7 +11,7 @@ from app.declarations.extractor import extract_fields
 from app.declarations.spatial import nearby_quantity
 from app.ocr import OCRBox
 from scripts.product_benchmark import (
-    ROOT, build_review, checked_photo, export_yolo, outcome, validate,
+    ROOT, build_review, checked_photo, export_yolo, outcome, score, source_url, validate,
 )
 
 
@@ -68,6 +68,43 @@ class SpatialTests(unittest.TestCase):
 class BenchmarkTests(unittest.TestCase):
     def setUp(self):
         self.rows = json.loads((ROOT / "benchmarks/india/pilot.json").read_text())
+
+    def test_frozen_front_views_are_separate_from_development(self):
+        manifest = ROOT / "benchmarks/india/holdout.json"
+        rows = json.loads(manifest.read_text())
+        validate(self.rows + rows)
+        self.assertEqual(len(rows), 50)
+        self.assertEqual(len({r["product"] for r in rows}), 50)
+        self.assertEqual({r["split"] for r in rows}, {"test"})
+        for row in rows:
+            self.assertTrue(row["credit"] and source_url(row))
+        results = json.loads((manifest.parent / "holdout-results.json").read_text())
+        self.assertEqual(results["manifest_sha256"], sha256(manifest.read_bytes()).hexdigest())
+        for run in results["runs"].values():
+            self.assertEqual(sum(run["overall"].values()), sum(len(r["expected"]) for r in rows))
+
+    def test_preview_cache_is_separate_and_only_reliable_readings_count(self):
+        with TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "images").mkdir()
+            (folder / "preview-ocr").mkdir()
+            row = dict(self.rows[0], expected={"mrp": 25})
+            path = folder / "images" / row["image"]
+            Image.new("RGB", (200, 100)).save(path)
+            row["sha256"] = sha256(path.read_bytes()).hexdigest()
+            cache = folder / "preview-ocr" / (row["sha256"] + ".json")
+            payload = dict(sha256=row["sha256"], engine={}, seconds=1,
+                           boxes=[dict(text="MRP 25", bbox=[5, 5, 80, 20], confidence=.3)])
+            cache.write_text(json.dumps(payload))
+            with self.assertRaisesRegex(ValueError, "cache mismatch"):
+                score([row], folder, "preview")
+            payload["endpoint"] = "/api/preview"
+            for confidence, label in ((.3, "missed"), (.99, "exact")):
+                payload["boxes"][0]["confidence"] = confidence
+                cache.write_text(json.dumps(payload))
+                self.assertEqual(score([row], folder, "preview")["overall"], {label: 1})
+            with self.assertRaises(FileNotFoundError):
+                score([row], folder, "rapid")
 
     def test_manifest_and_cross_split_guards(self):
         validate(self.rows)
