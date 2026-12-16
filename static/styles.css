@@ -330,6 +330,7 @@ a { color: inherit; }
 .qa-btn .qa-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
 .scan-cta {
+  width: 100%; border: 0; text-align: left; font: inherit;
   display: flex; align-items: center; gap: 14px;
   background: linear-gradient(135deg, var(--blue-600), var(--navy-800));
   border-radius: var(--radius-lg);
@@ -339,6 +340,9 @@ a { color: inherit; }
   cursor: pointer;
   margin: 0 0 16px;
 }
+.scan-cta:focus-visible, #demo-sample:focus-visible { outline: 3px solid var(--navy-800); outline-offset: 3px; }
+#demo-sample[hidden] { display: none; }
+.scan-cta .sc-title, .scan-cta .sc-sub { display: block; }
 .scan-cta:active { transform: scale(0.985); }
 .scan-cta .sc-icon {
   width: 46px; height: 46px; border-radius: 14px;

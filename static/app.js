@@ -4,7 +4,8 @@
 /* ============================================================
    Constants
    ============================================================ */
-const MAX_PHOTOS = 6;
+const CLOUD_DEMO = document.body.hasAttribute("data-demo");
+const MAX_PHOTOS = CLOUD_DEMO ? 2 : 6;
 
 const ANALYSIS_STEPS = [
   "Enhancing image quality",
@@ -185,6 +186,10 @@ const I18N = {
     "Check the MRP and date. Add a close-up if needed.": "एमआरपी और तारीख जाँचें। ज़रूरत पर क्लोज़-अप लें।",
     "Tag each photo to track the front and back views.": "सामने और पीछे की फ़ोटो पहचानने के लिए प्रत्येक भाग चुनें।",
     "Duplicate photo skipped": "दोहराई गई फ़ोटो छोड़ दी गई",
+    "Try a sample label": "नमूना लेबल आज़माएँ",
+    "Demo · GPS off": "डेमो · GPS बंद",
+    "Demo · Choose up to two sample photos. Larger photos are sent as 2 MP copies.": "डेमो · अधिकतम दो नमूना फ़ोटो चुनें। बड़ी फ़ोटो की 2 MP प्रतियाँ भेजी जाएँगी।",
+    "Demo upload exceeds 12 MB": "डेमो अपलोड 12 MB से बड़ा है",
     "Photo exceeds 10 MB": "फ़ोटो 10 MB से बड़ी है",
     "Could not read photo": "फ़ोटो पढ़ी नहीं जा सकी",
     "Remove photo": "फ़ोटो हटाएँ",
@@ -994,12 +999,7 @@ async function logout() {
 }
 
 function tryGeolocate() {
-  if (document.body.hasAttribute("data-demo")) {
-    $("#loc-badge").textContent = "Demo · GPS off";
-    $("#detector-ocr").disabled = true;
-    $("#detector-ocr").closest("label").style.display = "none";
-    return;
-  }
+  if (CLOUD_DEMO) return;
   const fallback = { lat: 28.6139, lng: 77.2090 };
   function apply(pos) {
     const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
@@ -1025,6 +1025,10 @@ function tryGeolocate() {
 function updateLocationUI() {
   const badge = $("#loc-badge");
   if (!badge) return;
+  if (CLOUD_DEMO) {
+    badge.textContent = t("Demo · GPS off");
+    return;
+  }
   if (state.location) {
     const city = state.city ? `${state.city} · ` : "";
     badge.className = "loc-badge ok";
@@ -1074,6 +1078,25 @@ function wireStaticEvents() {
 
   // Capture
   $("#capture-back").addEventListener("click", () => goBack());
+  if (CLOUD_DEMO) {
+    $("#detector-ocr").disabled = true;
+    $("#detector-ocr").closest("label").hidden = true;
+    const sample = $("#demo-sample");
+    sample.addEventListener("click", async () => {
+      const photos = state.photos;
+      sample.disabled = true;
+      try {
+        const response = await fetch("/static/sample_compliant.png");
+        if (!response.ok) throw new Error("Sample unavailable");
+        const file = new File([await response.blob()], "sample_compliant.png", {type: "image/png"});
+        if (photos === state.photos && !photos.length) await addPhotoFiles([file]);
+      } catch {
+        toast(t("Could not read photo"));
+      } finally {
+        sample.disabled = false;
+      }
+    });
+  }
   $("#btn-upload-photos").addEventListener("click", () => $("#bulk-input").click());
   camera = CaptureGuide.bind($("#live-camera"), t, (file, view, count) => addPhotoFiles([file], view, count), () => {
     $("#camera-fallback").hidden = false;
@@ -1885,7 +1908,9 @@ function startCaptureFlow(origin, addition = null, parentRun = null) {
     $("#capture-hint").textContent = state.currentRun.inspection_id + " · " +
       t("Photos kept") + " " + addition.count + " · " + t("New photos only");
   } else if (!state.pendingParentRun) {
-    $("#capture-hint").textContent = t("Add up to 6 photos of the package — front, back and close-ups of small print.");
+    $("#capture-hint").textContent = CLOUD_DEMO
+      ? t("Demo · Choose up to two sample photos. Larger photos are sent as 2 MP copies.")
+      : t("Add up to 6 photos of the package — front, back and close-ups of small print.");
   }
   showScreen("capture");
   if (addition) $("#btn-upload-photos").focus({ preventScroll: true });
@@ -1898,7 +1923,8 @@ async function addPhotoFiles(fileList, view = "", frameCount = 0) {
   readingPhotos = true;
   updateCaptureState();
   try {
-    for (const file of Array.from(fileList)) {
+    for (const source of Array.from(fileList)) {
+      let file = source;
       if (photos.length >= photoLimit()) {
         toast(t("Photo limit reached"));
         break;
@@ -1908,7 +1934,16 @@ async function addPhotoFiles(fileList, view = "", frameCount = 0) {
         toast(t("Photo exceeds 10 MB"));
         continue;
       }
-      const dataUrl = await fileToDataUrl(file);
+      let dataUrl = await fileToDataUrl(file);
+      if (CLOUD_DEMO) {
+        file = await CaptureGuide.demoCopy(source, dataUrl);
+        if (file !== source) dataUrl = await fileToDataUrl(file);
+        const total = photos.reduce((bytes, shot) => bytes + shot.file.size, file.size);
+        if (total > 12 * 1024 * 1024 - 8192) {
+          toast(t("Demo upload exceeds 12 MB"));
+          continue;
+        }
+      }
       if (photos !== state.photos) return;
       if (photos.some(shot => shot.dataUrl === dataUrl)) {
         toast(t("Duplicate photo skipped"));
@@ -2131,6 +2166,8 @@ function updateCaptureState() {
   renderPreviews(enabled);
   const n = state.photos.length;
   const limit = photoLimit();
+  $("#demo-sample").hidden = !document.body.hasAttribute("data-sample") || !!recapture ||
+    !!state.pendingParentRun || readingPhotos || n > 0;
   $("#photo-count-sub").textContent = n ? `${n} / ${limit}` : "";
   $("#btn-proceed-analysis").disabled = n === 0 || readingPhotos;
   for (const button of $$("#screen-capture .capture-actions button, #native-camera")) {

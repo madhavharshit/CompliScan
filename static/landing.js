@@ -22,7 +22,7 @@ function setRole(next) {
   secret.value = "";
   $("#signin-btn").textContent = isSup ? "Sign in as Supervisor" : "Sign in as Officer";
   $("#demo-hint").textContent = demo
-    ? `Temporary demo · ${isSup ? "SUP001" : "DEMO"}. Use sample photos only. History and photos can disappear on restart. Max 2 photos per upload, 2 MP each.`
+    ? `Temporary demo · ${isSup ? "SUP001" : "DEMO"}. Use sample photos only. History and photos can disappear on restart. Up to two photos. Large photos are resized to 2 MP.`
     : isSup
     ? `Use the Supervisor ID and password issued.`
     : `Use the Officer ID and full name your supervisor registered.`;
@@ -61,6 +61,9 @@ async function tryResume() {
 }
 
 function boot() {
+  if (document.body.hasAttribute("data-demo")) {
+    $(".gov-tag").textContent = "Student prototype · For demonstration only";
+  }
   setRole("officer");
   $$(".role-btn").forEach((b) => b.addEventListener("click", () => setRole(b.dataset.role)));
   $("#landing-form").addEventListener("submit", async (e) => {

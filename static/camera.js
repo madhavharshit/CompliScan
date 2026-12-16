@@ -95,6 +95,33 @@ const CaptureGuide = (() => {
     }
   }
 
+  function demoSize(width, height) {
+    const scale = Math.min(1, 6000 / Math.max(width, height), Math.sqrt(2000000 / (width * height)));
+    return [Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale))];
+  }
+
+  async function demoCopy(file, url) {
+    const img = new Image();
+    img.src = url;
+    try {
+      await img.decode();
+    } catch {
+      return file; // The server may still support this format.
+    }
+    const [width, height] = demoSize(img.naturalWidth, img.naturalHeight);
+    if (width === img.naturalWidth && height === img.naturalHeight) return file;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", .94));
+    if (!blob) throw new Error("Cannot prepare demo copy");
+    return new File([blob], file.name.replace(/\.[^.]+$/, "") + "-demo.jpg", {type: "image/jpeg"});
+  }
+
   async function checkPhoto(url) {
     const img = new Image();
     img.src = url;
@@ -261,7 +288,7 @@ const CaptureGuide = (() => {
     return best && { canvas: best, count: bestFrame(qualities).count };
   }
 
-  return { bind, bestFrame, bestPerView, captureFrames, checkPhoto, measure, prompts };
+  return { bind, bestFrame, bestPerView, captureFrames, checkPhoto, demoCopy, demoSize, measure, prompts };
 })();
 
 if (typeof module !== "undefined") module.exports = CaptureGuide;

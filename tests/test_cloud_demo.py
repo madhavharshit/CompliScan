@@ -52,7 +52,10 @@ class CloudDemoTests(unittest.TestCase):
             for route in routes:
                 dest = route["destination"]
                 if dest.startswith("/"):
-                    self.assertIn("<body data-demo>", (out / dest[1:]).read_text())
+                    self.assertIn("<body data-demo", (out / dest[1:]).read_text())
                 else:
                     self.assertEqual(dest, origin + route["source"])
             self.assertEqual(len(routes), 6)
+            self.assertIn("data-sample", (out / "static/index.html").read_text())
+            self.assertEqual((out / "static/sample_compliant.png").read_bytes(),
+                             Path("sample_images/sample_compliant.png").read_bytes())

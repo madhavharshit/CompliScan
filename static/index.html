@@ -35,16 +35,16 @@
           <div class="loc-badge" id="loc-badge">Acquiring GPS...</div>
         </div>
 
-        <div class="scan-cta" id="home-scan-cta">
-          <div class="sc-icon">
+        <button type="button" class="scan-cta" id="home-scan-cta">
+          <span class="sc-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2M20 8V6a2 2 0 0 0-2-2h-2M20 16v2a2 2 0 0 1-2 2h-2" stroke="white" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" stroke="white" stroke-width="1.8"/></svg>
-          </div>
-          <div>
-            <div class="sc-title" data-i18n>Scan a product</div>
-            <div class="sc-sub" data-i18n>Start a new inspection</div>
-          </div>
+          </span>
+          <span>
+            <span class="sc-title" data-i18n>Scan a product</span>
+            <span class="sc-sub" data-i18n>Start a new inspection</span>
+          </span>
           <svg class="sc-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m9 6 6 6-6 6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </div>
+        </button>
 
         <div class="quick-actions">
           <button class="qa-btn" id="qa-history">
@@ -95,6 +95,7 @@
             <span data-i18n>Live capture</span>
           </button>
         </div>
+        <button type="button" class="btn btn-outline" id="demo-sample" hidden data-i18n>Try a sample label</button>
         <input type="file" id="bulk-input" accept="image/*" multiple hidden>
         <input type="file" id="camera-input" accept="image/*" capture="environment" hidden>
         <div id="camera-fallback" hidden>
