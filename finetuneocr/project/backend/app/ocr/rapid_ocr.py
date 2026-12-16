@@ -1,3 +1,5 @@
+import os
+
 import cv2
 import numpy as np
 from typing import List, Dict, Any
@@ -14,7 +16,13 @@ class RapidOCREngine:
         self.ocr = None
         try:
             from rapidocr_onnxruntime import RapidOCR
-            self.ocr = RapidOCR()
+            if os.getenv("COMPLISCAN_CLOUD_DEMO") == "1":
+                cv2.setNumThreads(1)
+                self.ocr = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1,
+                                    det_limit_type="max", max_side_len=736,
+                                    rec_batch_num=2)
+            else:
+                self.ocr = RapidOCR()
             self.available = True
             logger.info("RapidOCR initialized")
         except Exception as e:

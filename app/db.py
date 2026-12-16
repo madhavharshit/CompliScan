@@ -1,11 +1,11 @@
 from __future__ import annotations
-import hashlib, secrets
+import hashlib, os, secrets
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from pymongo import MongoClient, ASCENDING
 
-from .config import MONGODB_URI, MONGODB_DB_NAME
+from .config import CLOUD_DEMO, MONGODB_URI, MONGODB_DB_NAME
 
 _session_lifetime = timedelta(days=7)
 DEFAULT_SUPERVISOR_ID = "SUP001"
@@ -28,13 +28,17 @@ _mongo_db: Optional = None
 def _client() -> MongoClient:
     global _mongo_client, _mongo_db
     if _mongo_client is None:
-        import certifi
-        _mongo_client = MongoClient(
-            MONGODB_URI,
-            serverSelectionTimeoutMS=10000,
-            **({"tlsCAFile": certifi.where()} if MONGODB_URI.startswith("mongodb+srv://") else {}),
-            retryWrites=True,
-        )
+        if CLOUD_DEMO:
+            import mongomock
+            _mongo_client = mongomock.MongoClient()
+        else:
+            import certifi
+            _mongo_client = MongoClient(
+                MONGODB_URI,
+                serverSelectionTimeoutMS=10000,
+                **({"tlsCAFile": certifi.where()} if MONGODB_URI.startswith("mongodb+srv://") else {}),
+                retryWrites=True,
+            )
         _mongo_db = _mongo_client[MONGODB_DB_NAME]
         _ensure_indexes()
         global _data_version
@@ -73,14 +77,26 @@ def _ensure_indexes() -> None:
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
+def demo_credentials():
+    keys = ("COMPLISCAN_SUPERVISOR_PASSWORD", "COMPLISCAN_OFFICER_PASSWORD")
+    supervisor, officer = (os.getenv(key, "") for key in keys)
+    if min(len(supervisor), len(officer)) < 32 or supervisor == officer:
+        raise RuntimeError("Configure two distinct random demo passwords of at least 32 characters")
+    return supervisor, officer
+
+
 def init_db() -> None:
+    password = DEFAULT_SUPERVISOR_PASSWORD
+    if CLOUD_DEMO:
+        password, _ = demo_credentials()
+        upsert_officer("DEMO", "Demo Officer")
     _ensure_indexes()
     if _users().count_documents({"role": "supervisor"}) == 0:
         _users().insert_one({
             "_id": DEFAULT_SUPERVISOR_ID,
             "name": "Supervisor",
             "role": "supervisor",
-            "password_hash": hash_password(DEFAULT_SUPERVISOR_PASSWORD),
+            "password_hash": hash_password(password),
             "created_at": now_iso(),
         })
 
@@ -635,7 +651,12 @@ def ensure_default_supervisor() -> bool:
 
 def verify_officer(officer_id: str, name: str) -> dict | None:
     row = _officers().find_one({"_id": officer_id})
-    if not row or row.get("status", "Active") != "Active" or row["name"].strip().lower() != (name or "").strip().lower():
+    if not row or row.get("status", "Active") != "Active":
+        return None
+    if CLOUD_DEMO:
+        if officer_id != "DEMO" or not secrets.compare_digest(name.encode(), demo_credentials()[1].encode()):
+            return None
+    elif row["name"].strip().lower() != (name or "").strip().lower():
         return None
     return {"id": row["_id"], "name": row["name"], "dept": row.get("dept", "Legal Metrology Department")}
 

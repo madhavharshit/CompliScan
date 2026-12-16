@@ -10,7 +10,8 @@ from .. import config as _config  # loads the local, gitignored .env once
 
 class GeminiSemanticResolver:
     def __init__(self, api_key: str | None = None, model: str = "gemini-2.5-flash") -> None:
-        self.api_key, self.model = api_key or os.getenv("GEMINI_API_KEY"), model
+        self.api_key = None if _config.CLOUD_DEMO else api_key or os.getenv("GEMINI_API_KEY")
+        self.model = model
 
     @property
     def enabled(self) -> bool: return bool(self.api_key)

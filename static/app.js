@@ -199,7 +199,11 @@ const I18N = {
     "Compare OCR readings": "OCR रीडिंग की तुलना करें",
     "Reread label regions": "लेबल के हिस्से दोबारा पढ़ें",
     "Read small print and ink stamps": "छोटे अक्षर और स्याही की मुहरें पढ़ें",
-    "Look for missing prices, quantities and dates in up to five overlapping areas per photo. This takes longer. Verify suggestions on the original.": "छूटे हुए मूल्य, मात्रा और तारीख के लिए हर फ़ोटो के पाँच तक हिस्से पढ़ें। इसमें अधिक समय लगता है। सुझाव मूल फ़ोटो पर जाँचें।",
+    "Ink stamp": "तारीख की मुहर",
+    "Manufactured or packed": "निर्माण या पैकिंग",
+    "Expiry or best before": "समाप्ति या उपयोग की अंतिम तारीख",
+    "Check date labels on the original": "मूल फ़ोटो पर तारीखों के लेबल जाँचें",
+    "Read up to five overlapping areas and two extra views of a date stamp. This takes longer. Check suggestions against the original.": "हर फ़ोटो के पाँच तक हिस्से और तारीख की मुहर के दो अतिरिक्त दृश्य पढ़ें। इसमें अधिक समय लगता है। सुझाव मूल फ़ोटो पर जाँचें।",
     "Check the small print against the original photo.": "मूल फ़ोटो पर छोटे अक्षर जाँचें।",
     "Small print": "छोटे अक्षर",
     "Tile OCR": "हिस्सों की OCR",
@@ -990,6 +994,12 @@ async function logout() {
 }
 
 function tryGeolocate() {
+  if (document.body.hasAttribute("data-demo")) {
+    $("#loc-badge").textContent = "Demo · GPS off";
+    $("#detector-ocr").disabled = true;
+    $("#detector-ocr").closest("label").style.display = "none";
+    return;
+  }
   const fallback = { lat: 28.6139, lng: 77.2090 };
   function apply(pos) {
     const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
@@ -2431,10 +2441,10 @@ function renderReadings(images, kind) {
 function renderSmallPrint(images) {
   const panel = $("#sum-tiles");
   const sections = images.map((image, index) => {
-    if (!image.small_print) return "";
-    const plans = Object.values(image.tiles || {});
+    if (!image.small_print && !image.ink) return "";
+    const plans = [...Object.values(image.tiles || {}), ...Object.values(image.ink_regions || {})];
     const count = plans.filter(plan => plan.size).length;
-    const rows = Object.entries(image.small_print).map(([key, pair]) => {
+    let rows = Object.entries(image.small_print || {}).map(([key, pair]) => {
       const values = pair.values || (pair.candidates || [pair.candidate]).map(field => field.value);
       const label = pair.status === "multiple_dates" ? "Multiple dates in one reading"
         : !pair.selected ? "Readings differ" : pair.candidate.tile === "full" ? "Full photo" : "Tile OCR";
@@ -2442,6 +2452,15 @@ function renderSmallPrint(images) {
         <b>${esc(t(FIELD_LABELS[key] || key))}</b><span class="catalogue-caution">${esc(t(label))}</span>
         </div>${esc(values.map(value => key === "mrp" ? "₹" + value : value).join(" · "))}</div>`;
     }).join("");
+    if (image.ink) {
+      for (const [key, label] of [["date", "Manufactured or packed"], ["expiry", "Expiry or best before"]]) {
+        const values = image.ink[key].map(field => field.value);
+        if (values.length) rows += `<div class="catalogue-field"><b>${esc(t(label))}</b> · ${esc(values.join(" · "))}</div>`;
+      }
+      if (["ambiguous", "expiry_conflict", "review"].includes(image.ink.status)) {
+        rows += `<p class="catalogue-caution">${esc(t("Check date labels on the original"))}</p>`;
+      }
+    }
     const unavailable = count < plans.length ? " · " + t("Region unavailable") : "";
     return `<h3>${esc(t("Image"))} ${index + 1} · ${esc(t("Areas read"))} ${count}${esc(unavailable)}</h3>
       ${rows || esc(t("No additional values found"))}`;
@@ -2991,7 +3010,7 @@ function renderEvidence(images) {
       ? `<span class="v not-detected">${esc(t("Not detected"))}</span>`
       : `<span class="v">${formatVal(key, f.value)}</span>`;
     const sources = {corrected: "Corrected copy", region: "Region OCR", preview: "Preview copy",
-      full: "Full photo", tile: "Tile OCR", stamp: "Full photo"};
+      full: "Full photo", tile: "Tile OCR", ink: "Ink stamp", stamp: "Full photo"};
     const source = f.ocr_source ? `<br><small>${esc(t(sources[f.ocr_source]))}</small>` : "";
     row.innerHTML = `<span class="k">${esc(t(FIELD_LABELS[key]))}${source}</span>${val}${pill}`;
     if (f.detected && f.bbox) {
@@ -3066,7 +3085,10 @@ function closeOtherEvDrops(keep) {
 function renderEvidenceOverlay(img, fields, overlay) {
   overlay.innerHTML = "";
   const active = fields[state.activeEvidenceField];
-  const region = active?.ocr_source === "tile" ? img.tiles?.[active.tile]
+  const [pass, area] = (active?.reading || "").split("-");
+  const region = active?.ocr_source === "ink"
+    ? (pass === "ink" ? img.ink_regions?.[area] : pass === "tile" ? img.tiles?.[area] : null)
+    : active?.ocr_source === "tile" ? img.tiles?.[active.tile]
     : active?.ocr_source === "stamp" ? null : img.regions?.[state.activeEvidenceField];
   $("#ev-region-help").hidden = !region?.size;
   const width = Number(img.quality?.width) || 0;

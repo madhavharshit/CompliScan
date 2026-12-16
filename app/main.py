@@ -14,12 +14,13 @@ from .open_food_facts import Catalogue
 from .adaptive import readings
 from .regions import apply_regions, capture_regions
 from .tiles import apply_tiles, capture_tiles
+from .ink import apply_ink, capture_ink
 from .detector import detect
 from .preprocessing import apply_corrected, capture_corrected
 from .preview import preview_declarations, recognize_reduced
 from . import storage as cloud_store
 from .compliance import correct_declaration, evaluate, load_rules, reassess
-from .config import RULES_PATH, RUN_DIR, STATIC_DIR, UPLOAD_DIR, OFF_CACHE, OFF_MODE, SMALL_PRINT_ENABLED
+from .config import CLOUD_DEMO, RULES_PATH, RUN_DIR, STATIC_DIR, UPLOAD_DIR, OFF_CACHE, OFF_MODE, SMALL_PRINT_ENABLED
 from .evidence import annotate
 from .declarations.extractor import extract_fields
 from .declarations.gemini import GeminiSemanticResolver
@@ -28,12 +29,35 @@ from .ocr import MAX_UPLOAD_BYTES, image_quality, prepare_upload, assess_readabi
 
 app = FastAPI(title="CompliScan", version="0.2.0")
 catalogue = Catalogue(OFF_CACHE, OFF_MODE)
-# Render/Vercel origins + local dev — allow the deployed frontend to call this API.
-try:
+# Cloud frontend uses same-origin rewrites, including the evidence cookie.
+if not CLOUD_DEMO:
     from fastapi.middleware.cors import CORSMiddleware
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
-except Exception:
-    pass
+else:
+    from asyncio import Lock
+    cv2.setNumThreads(1)
+    scan_slot = Lock()
+
+    @app.middleware("http")
+    async def demo_limits(request, call_next):
+        if request.method == "POST":
+            length = request.headers.get("content-length", "")
+            if not length.isdecimal() or len(length) > 9 or int(length) > 12 * 1024 * 1024:
+                return JSONResponse({"detail": "Demo request exceeds 12 MB or lacks length"}, 413)
+            if request.url.path.rstrip("/").endswith(("/scan", "/recapture", "/preview")):
+                if scan_slot.locked():
+                    return JSONResponse({"detail": "Demo scanner busy. Retry shortly."}, 429)
+                async with scan_slot:
+                    return await call_next(request)
+        return await call_next(request)
+
+    @app.get("/ready", include_in_schema=False)
+    def ready():
+        if not ocr_service_health()["reachable"]:
+            raise HTTPException(503, "OCR unavailable")
+        db._client().admin.command("ping")
+        return {"ready": True}
+
 
 class NoCacheStaticFiles(StaticFiles):
     """Frontend JS/CSS changes between releases — always revalidate so phones
@@ -52,6 +76,8 @@ def _db_startup():
     try:
         db.init_db()
     except Exception as e:
+        if CLOUD_DEMO:
+            raise
         print(f"[db] startup retry failed: {e}")
 
 SUPERVISE_DIR = STATIC_DIR / "supervise"
@@ -79,11 +105,13 @@ def root():
 
 @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
 def login_page():
-    return _no_cache(HTMLResponse((STATIC_DIR / "landing.html").read_text()))
+    html = (STATIC_DIR / "landing.html").read_text()
+    return _no_cache(HTMLResponse(html.replace("<body>", "<body data-demo>") if CLOUD_DEMO else html))
 
 @app.get("/inspect", response_class=HTMLResponse)
 def inspect():
-    return _no_cache(HTMLResponse((STATIC_DIR / "index.html").read_text()))
+    html = (STATIC_DIR / "index.html").read_text()
+    return _no_cache(HTMLResponse(html.replace("<body>", "<body data-demo>") if CLOUD_DEMO else html))
 
 @app.get("/supervise", response_class=HTMLResponse)
 def supervise():
@@ -120,7 +148,7 @@ def api_login(payload: dict, request: Request, response: Response):
         if role == "officer":
             identity = db.verify_officer(user_id, secret)
             if not identity:
-                raise HTTPException(status_code=401, detail="Officer ID and name do not match our records")
+                raise HTTPException(status_code=401, detail="Invalid demo credentials" if CLOUD_DEMO else "Officer ID and name do not match our records")
         elif role == "supervisor":
             row = db.verify_supervisor(user_id, secret)
             if not row:
@@ -163,6 +191,8 @@ def preview_photo(image: UploadFile = File(...), sess: dict = Depends(require_ro
 
 
 def _validate_photos(files, views):
+    if CLOUD_DEMO and len(files) > 2:
+        raise HTTPException(422, "Demo supports two photos per upload")
     if len(files) > 6:
         raise HTTPException(422, "At most six photos per upload")
     if views is not None and (len(views) != len(files) or any(
@@ -175,6 +205,8 @@ def _validate_photos(files, views):
 def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", previous=(),
                     adaptive_ocr=False, region_ocr=False, preprocess_ocr=False, detector_ocr=False,
                     tiled_ocr=False):
+    if CLOUD_DEMO and detector_ocr:
+        raise HTTPException(422, "YOLO is unavailable on the free demo")
     prefix = f"{batch}_" if batch else ""
     seen = {im.get("sha256") for im in previous}
     codes = {code for im in previous for code in im.get("barcodes", {}).get("ean13", [])}
@@ -247,6 +279,10 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
                     extra.update(captures, small_print=audit)
                     if any("size" not in plan for plan in captures["tiles"].values()):
                         warnings.append(f"Photo {idx}: some tiles unavailable. Earlier readings retained.")
+                extra.update(capture_ink(image, {**photo, **captures}))
+                fields, extra["ink"] = apply_ink(fields, {**photo, **extra})
+                if any("size" not in plan for plan in extra["ink_regions"].values()):
+                    warnings.append(f"Photo {idx}: stamp reread unavailable. Earlier readings retained.")
             # Optional semantic hints remain display-only and cannot replace OCR.
             if resolver.enabled:
                 for key, hint in extract_fields(boxes, resolver).items():
@@ -277,7 +313,7 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
     return image_results, warnings
 
 
-GROUPED_BOXES = ("region_boxes", "tile_boxes")
+GROUPED_BOXES = ("region_boxes", "tile_boxes", "ink_boxes")
 RAW_BOXES = ("boxes", "preview_boxes", "corrected_boxes", *GROUPED_BOXES)
 
 
@@ -359,6 +395,8 @@ def scan(
     # If the phone couldn't reverse-geocode, derive city server-side so the
     # heatmap can still group by region.
     city_val = (city or "").strip() or "Unknown"
+    if CLOUD_DEMO:
+        lat_f = lng_f = None
     if city_val == "Unknown" and lat_f is not None and lng_f is not None:
         try:
             import urllib.request, json as _json
@@ -435,7 +473,7 @@ def _inspection(run_id: str, sess: dict, allow_assignee: bool = False) -> dict:
 def _evidence_cookie(response, request, token):
     # Same-origin <img> requests cannot set the normal Authorization header.
     response.set_cookie("inspection_session", token, path="/files", httponly=True,
-                        secure=request.url.scheme == "https", samesite="strict")
+                        secure=CLOUD_DEMO or request.url.scheme == "https", samesite="strict")
 
 
 def _current_result(row):

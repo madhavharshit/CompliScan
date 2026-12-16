@@ -15,17 +15,23 @@ import os
 
 import cv2
 
+from .config import CLOUD_DEMO
 from .ocr import OCRBox
+
+if CLOUD_DEMO:
+    from . import demo_ocr
 
 log = logging.getLogger("compliscan.finetuneocr")
 
 FINETUNEOCR_URL = os.getenv("FINETUNEOCR_URL", "http://127.0.0.1:8001").rstrip("/")
 FINETUNEOCR_TIMEOUT = float(os.getenv("FINETUNEOCR_TIMEOUT", "180"))
-PROVIDER_NAME = "finetuneocr"
+PROVIDER_NAME = "rapidocr-demo" if CLOUD_DEMO else "finetuneocr"
 
 
 def service_health() -> dict:
     """Reachability probe used by /api/health. Never raises."""
+    if CLOUD_DEMO:
+        return demo_ocr.health()
     try:
         import urllib.request
         import json
@@ -38,6 +44,8 @@ def service_health() -> dict:
 
 def recognize_image(image, filename: str, image_id: str) -> list[OCRBox]:
     """Send one image to the finetuneocr OCR service, return standard boxes."""
+    if CLOUD_DEMO:
+        return demo_ocr.recognize(image, image_id)
     ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 92])
     if not ok:
         raise RuntimeError("Could not encode capture for OCR service.")
@@ -45,10 +53,14 @@ def recognize_image(image, filename: str, image_id: str) -> list[OCRBox]:
 
 
 def recognize_preview(jpeg: bytes) -> list[OCRBox]:
+    if CLOUD_DEMO:
+        return demo_ocr.reduced(jpeg, "preview")
     return _request_boxes(jpeg, "preview.jpg", "preview", "preview", 8)
 
 
 def recognize_corrected(jpeg, image_id):
+    if CLOUD_DEMO:
+        return demo_ocr.reduced(jpeg, image_id, correct=True)
     return _request_boxes(jpeg, "label.jpg", image_id, "corrected", 8)
 
 

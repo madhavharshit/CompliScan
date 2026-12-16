@@ -43,3 +43,6 @@ build/
 htmlcov/
 data/phase3/
 data/phase5/
+
+.vercel/
+.private/

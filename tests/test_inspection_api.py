@@ -119,6 +119,35 @@ class InspectionAPI(unittest.TestCase):
                                 files=[("files", f) for f in photos or [self.second]],
                                 data={"revision": 0, "target": "net_quantity", **data})
 
+    @patch("app.ink.recognize_reduced")
+    @patch("app.tiles.recognize_reduced")
+    def test_stamp_scan_and_recapture_replay(self, tiles, ink):
+        def read(text):
+            def recognize(crop, image_id):
+                box = OCRBox(text, .96, [40, 40, 240, 75], image_id, original_text=text)
+                return [box], crop.shape[1::-1]
+            return recognize
+
+        tiles.side_effect = read("MFD")
+        ink.side_effect = read("MFD 01/25 EXP 05/25")
+        first = self.prepare_recapture(tiled_ocr="true")
+        item = first["images"][0]
+        self.assertEqual(item["ink"]["expiry"][0]["value"], "05/25")
+        self.assertEqual(first["compliance"]["fields"]["date"]["ocr_source"], "ink")
+        ink.side_effect = read("MFD 02/25 EXP 05/25")
+        response = self.append(self.second, tiled_ocr="true")
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(result["images"][0], item)
+        self.assertTrue(result["compliance"]["fields"]["date"]["ocr_disputed"])
+        self.assertEqual(result["recaptures"][0]["previous_assessment"], first["compliance"])
+        for name, content in self.original_files.items():
+            self.assertEqual((self.path / name).read_bytes(), content)
+        stored = self.row["result"]["images"]
+        self.assertNotIn("ink_boxes", stored[0])
+        self.assertEqual(main._with_boxes(self.run, dict(first, images=stored))["images"][0]["ink_boxes"],
+                         item["ink_boxes"])
+
     @patch("app.tiles.recognize_reduced")
     def test_tile_scan_and_retake_keep_originals_and_restore_raw_by_id(self, service):
         def read(crop, image_id):

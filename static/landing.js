@@ -12,14 +12,18 @@ function setRole(next) {
   $$(".role-btn").forEach((b) => b.classList.toggle("active", b.dataset.role === role));
   $("#role-tabs").classList.toggle("sup", role === "supervisor");
   const isSup = role === "supervisor";
+  const demo = document.body.hasAttribute("data-demo");
+  const password = isSup || demo;
   $("#li-id-label").textContent = isSup ? "Supervisor ID" : "Officer ID";
-  $("#li-secret-label").textContent = isSup ? "Password" : "Full name";
+  $("#li-secret-label").textContent = password ? "Password" : "Full name";
   const secret = $("#li-secret");
-  secret.type = isSup ? "password" : "text";
-  secret.placeholder = isSup ? "Enter your password" : "Enter your full name";
+  secret.type = password ? "password" : "text";
+  secret.placeholder = password ? "Enter your password" : "Enter your full name";
   secret.value = "";
   $("#signin-btn").textContent = isSup ? "Sign in as Supervisor" : "Sign in as Officer";
-  $("#demo-hint").innerHTML = isSup
+  $("#demo-hint").textContent = demo
+    ? `Temporary demo · ${isSup ? "SUP001" : "DEMO"}. Use sample photos only. History and photos can disappear on restart. Max 2 photos per upload, 2 MP each.`
+    : isSup
     ? `Use the Supervisor ID and password issued.`
     : `Use the Officer ID and full name your supervisor registered.`;
   hideError();

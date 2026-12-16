@@ -8,6 +8,7 @@ from pathlib import Path
 from .adaptive import REVIEW_STATUSES, comparable
 from .regions import photo_readings
 from .tiles import apply_tiles
+from .ink import apply_ink
 from .preprocessing import apply_corrected
 from .declarations.extractor import extract_fields
 from .declarations.identity import IDENTITY_KEYS, identity_rank
@@ -68,6 +69,7 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
         extracted, _, regions = photo_readings(image)
         extracted, corrected = apply_corrected(extracted, image)
         extracted, _ = apply_tiles(extracted, image)
+        extracted, _ = apply_ink(extracted, image)
         if corrected.get("net_quantity", {}).get("prior"):
             quantities.append(corrected["net_quantity"]["prior"])
         disputed.update(key for key, field in extracted.items()

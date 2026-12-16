@@ -4,6 +4,16 @@ CompliScan helps an inspection officer photograph a packaged product, extract la
 
 This prototype screens evidence. Every enforcement decision requires human review against the current official provisions, amendments, exemptions and effective dates. The rule catalogue in the dashboard is reference material. The executable checks are in [demo_rules.json](rules/demo_rules.json) and [compliance.py](app/compliance.py).
 
+## Free cloud demo
+
+Use only synthetic photos such as [the sample label](sample_images/sample_compliant.png). The demo runs one private RapidOCR engine inside a Render Free web service with a single API worker. It uses an in-memory MongoDB substitute and temporary files. Restarts, sleep and redeploys can erase sessions, scans and evidence. Use the normal installation for work that requires persistent storage. The demo disables GPS collection, Cloudinary, Gemini and experimental YOLO. It accepts up to two photos per request, 2 megapixels each and 12 MB total. A busy scanner returns HTTP 429.
+
+1. Deploy the branch on Render as a Docker web service with the root Dockerfile, free instance, automatic deployments off and health check `/ready`. Set two different random passwords of at least 32 characters in Render's Environment tab. Officer `DEMO` uses `COMPLISCAN_OFFICER_PASSWORD` and supervisor `SUP001` uses `COMPLISCAN_SUPERVISOR_PASSWORD`. Rotate credentials in Render. Other officer profiles cannot sign in to the demo.
+2. From a clean checkout run `python scripts/vercel_demo.py https://YOUR-SERVICE.onrender.com dist/demo`, replacing the origin with your own verified Render URL and using a new output directory. Deploy only that generated directory as a static Vercel project with no build command. Never put passwords or existing evidence in the frontend.
+3. Check `/api/health` through Vercel, sign in, scan the sample and check access to its original after logout. Vercel proxies API and protected file requests to the same backend. The first request can take longer when Render wakes up.
+
+The [Phase 5.9 evaluation](benchmarks/india/ink.md) found 3 of 12 printed dates, up from 1 with tiles alone. Enable small print to see the manufacturing or packing date separately from expiry or best before. Verify suggestions against the photograph.
+
 ## Run the local demo
 
 Use Python 3.10 or 3.11, a running local MongoDB instance and curl. From the repository root run the launcher in a terminal.
