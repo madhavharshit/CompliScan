@@ -198,6 +198,14 @@ const I18N = {
     "Preview label text": "लेबल का पाठ पहले पढ़ें",
     "Compare OCR readings": "OCR रीडिंग की तुलना करें",
     "Reread label regions": "लेबल के हिस्से दोबारा पढ़ें",
+    "Read small print and ink stamps": "छोटे अक्षर और स्याही की मुहरें पढ़ें",
+    "Look for missing prices, quantities and dates in up to five overlapping areas per photo. This takes longer. Verify suggestions on the original.": "छूटे हुए मूल्य, मात्रा और तारीख के लिए हर फ़ोटो के पाँच तक हिस्से पढ़ें। इसमें अधिक समय लगता है। सुझाव मूल फ़ोटो पर जाँचें।",
+    "Check the small print against the original photo.": "मूल फ़ोटो पर छोटे अक्षर जाँचें।",
+    "Small print": "छोटे अक्षर",
+    "Tile OCR": "हिस्सों की OCR",
+    "Areas read": "पढ़े गए हिस्से",
+    "Multiple dates in one reading": "एक ही रीडिंग में कई तारीखें",
+    "No additional values found": "कोई अतिरिक्त मान नहीं मिला",
     "Find missing fields with YOLO (experimental)": "YOLO से छूटे हुए विवरण खोजें (प्रायोगिक)",
     "Look for unread declarations on the scan server. OCR checks the suggested areas within the four-region limit. Review recovered values.": "स्कैन सर्वर पर छूटे हुए विवरण खोजें। OCR सुझाए गए हिस्सों को चार हिस्सों की सीमा के भीतर पढ़ता है। मिले हुए मान जाँचें।",
     "YOLO region OCR": "YOLO के सुझाए हिस्से की OCR",
@@ -1848,6 +1856,7 @@ function startCaptureFlow(origin, addition = null, parentRun = null) {
   state.photos = [];
   if (!addition) $("#adaptive-ocr").checked = true;
   if (!addition) $("#region-ocr").checked = true;
+  if (!addition) $("#tiled-ocr").checked = false;
   if (!addition) $("#detector-ocr").checked = false;
   if (!addition) $("#preprocess-ocr").checked = true;
   $("#compare-food").checked = false;
@@ -2190,6 +2199,7 @@ async function runAnalysis(shots) {
     const formData = new FormData();
     if ($("#adaptive-ocr").checked) formData.append("adaptive_ocr", "true");
     if ($("#region-ocr").checked) formData.append("region_ocr", "true");
+    if ($("#tiled-ocr").checked) formData.append("tiled_ocr", "true");
     if ($("#detector-ocr").checked) formData.append("detector_ocr", "true");
     if ($("#preprocess-ocr").checked) formData.append("preprocess_ocr", "true");
     shots.forEach(shot => {
@@ -2418,6 +2428,30 @@ function renderReadings(images, kind) {
   $("div", panel).innerHTML = `<p>${esc(t("Original readings and field confidence before officer corrections."))}</p>` + sections;
 }
 
+function renderSmallPrint(images) {
+  const panel = $("#sum-tiles");
+  const sections = images.map((image, index) => {
+    if (!image.small_print) return "";
+    const plans = Object.values(image.tiles || {});
+    const count = plans.filter(plan => plan.size).length;
+    const rows = Object.entries(image.small_print).map(([key, pair]) => {
+      const values = pair.values || (pair.candidates || [pair.candidate]).map(field => field.value);
+      const label = pair.status === "multiple_dates" ? "Multiple dates in one reading"
+        : !pair.selected ? "Readings differ" : pair.candidate.tile === "full" ? "Full photo" : "Tile OCR";
+      return `<div class="catalogue-field"><div class="catalogue-heading">
+        <b>${esc(t(FIELD_LABELS[key] || key))}</b><span class="catalogue-caution">${esc(t(label))}</span>
+        </div>${esc(values.map(value => key === "mrp" ? "₹" + value : value).join(" · "))}</div>`;
+    }).join("");
+    const unavailable = count < plans.length ? " · " + t("Region unavailable") : "";
+    return `<h3>${esc(t("Image"))} ${index + 1} · ${esc(t("Areas read"))} ${count}${esc(unavailable)}</h3>
+      ${rows || esc(t("No additional values found"))}`;
+  }).join("");
+  panel.hidden = !sections;
+  panel.open = false;
+  $("summary", panel).textContent = t("Small print");
+  $("div", panel).innerHTML = `<p>${esc(t("Check the small print against the original photo."))}</p>${sections}`;
+}
+
 function renderSummary(data) {
   $("#tab-summary").classList.remove("enter");
   const c = data.compliance;
@@ -2450,6 +2484,7 @@ function renderSummary(data) {
   renderReadings(images, "adaptive_ocr");
   renderReadings(images, "regions");
   renderReadings(images, "preprocessing");
+  renderSmallPrint(images);
   const declarations = CaptureCoverage.assessed(c, images);
   const resolved = declarations.filter(row => row.covered);
   $("#result-coverage-total").textContent = resolved.length + " / " + declarations.length;
@@ -2624,7 +2659,7 @@ function identityValue(field) {
 }
 
 function needsOcrReview(field) {
-  return !field.officer_verified && (field.ocr_disputed || ["preview_only", "region_only", "corrected_only", "disagree"].includes(field.ocr_status));
+  return !field.officer_verified && (field.ocr_disputed || ["preview_only", "region_only", "corrected_only", "small_print_only", "disagree"].includes(field.ocr_status));
 }
 
 function buildProdRow(label, f, money) {
@@ -2955,7 +2990,8 @@ function renderEvidence(images) {
     const val = !f.detected || f.value == null || String(f.value).trim() === ""
       ? `<span class="v not-detected">${esc(t("Not detected"))}</span>`
       : `<span class="v">${formatVal(key, f.value)}</span>`;
-    const sources = {corrected: "Corrected copy", region: "Region OCR", preview: "Preview copy", full: "Full photo"};
+    const sources = {corrected: "Corrected copy", region: "Region OCR", preview: "Preview copy",
+      full: "Full photo", tile: "Tile OCR", stamp: "Full photo"};
     const source = f.ocr_source ? `<br><small>${esc(t(sources[f.ocr_source]))}</small>` : "";
     row.innerHTML = `<span class="k">${esc(t(FIELD_LABELS[key]))}${source}</span>${val}${pill}`;
     if (f.detected && f.bbox) {
@@ -3029,7 +3065,9 @@ function closeOtherEvDrops(keep) {
 
 function renderEvidenceOverlay(img, fields, overlay) {
   overlay.innerHTML = "";
-  const region = img.regions?.[state.activeEvidenceField];
+  const active = fields[state.activeEvidenceField];
+  const region = active?.ocr_source === "tile" ? img.tiles?.[active.tile]
+    : active?.ocr_source === "stamp" ? null : img.regions?.[state.activeEvidenceField];
   $("#ev-region-help").hidden = !region?.size;
   const width = Number(img.quality?.width) || 0;
   const height = Number(img.quality?.height) || 0;
@@ -3049,7 +3087,7 @@ function renderEvidenceOverlay(img, fields, overlay) {
   };
   if (state.showOcrBoxes) (img.boxes || []).slice(0, 200).forEach((box) => addBox(box.bbox, "ocr", `${box.text || "OCR text"} (${Math.round((box.confidence || 0) * 100)}%)`));
   if (state.activeEvidenceField && fields[state.activeEvidenceField]?.bbox) {
-    if (region?.size) addBox(region.bbox, "region", t(region.proposal ? "YOLO region OCR" : "Region OCR"));
+    if (region?.size) addBox(region.bbox, "region", t(active.ocr_source === "tile" ? "Tile OCR" : region.proposal ? "YOLO region OCR" : "Region OCR"));
     addBox(fields[state.activeEvidenceField].bbox, "field", `${FIELD_LABELS[state.activeEvidenceField]} evidence`);
   }
 }

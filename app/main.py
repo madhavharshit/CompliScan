@@ -13,6 +13,7 @@ from .catalogue_comparison import compare_catalogue, compare_recapture
 from .open_food_facts import Catalogue
 from .adaptive import readings
 from .regions import apply_regions, capture_regions
+from .tiles import apply_tiles, capture_tiles
 from .detector import detect
 from .preprocessing import apply_corrected, capture_corrected
 from .preview import preview_declarations, recognize_reduced
@@ -172,7 +173,8 @@ def _validate_photos(files, views):
 
 
 def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", previous=(),
-                    adaptive_ocr=False, region_ocr=False, preprocess_ocr=False, detector_ocr=False):
+                    adaptive_ocr=False, region_ocr=False, preprocess_ocr=False, detector_ocr=False,
+                    tiled_ocr=False):
     prefix = f"{batch}_" if batch else ""
     seen = {im.get("sha256") for im in previous}
     codes = {code for im in previous for code in im.get("barcodes", {}).get("ean13", [])}
@@ -224,7 +226,7 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
             elif (extra["detector"]["status"] == "partial"
                   or extra["detector"].get("small_print", {}).get("status") == "unavailable"):
                 warnings.append(f"Photo {idx}: one detector unavailable. Earlier readings retained.")
-        if "preview_boxes" in extra or "corrected_boxes" in extra or region_ocr or detector_ocr:
+        if "preview_boxes" in extra or "corrected_boxes" in extra or region_ocr or detector_ocr or tiled_ocr:
             photo = dict(boxes=boxes, quality=quality, image_id=image_id, view=view, **extra)
             fields, comparison = readings(photo)
             if comparison:
@@ -238,6 +240,13 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
             if "corrected_boxes" in extra:
                 fields, corrected = apply_corrected(fields, photo)
                 extra["preprocessing"]["fields"] = corrected
+            if tiled_ocr:
+                captures = capture_tiles(image, image_id, fields)
+                if captures:
+                    fields, audit = apply_tiles(fields, {**photo, **captures})
+                    extra.update(captures, small_print=audit)
+                    if any("size" not in plan for plan in captures["tiles"].values()):
+                        warnings.append(f"Photo {idx}: some tiles unavailable. Earlier readings retained.")
             # Optional semantic hints remain display-only and cannot replace OCR.
             if resolver.enabled:
                 for key, hint in extract_fields(boxes, resolver).items():
@@ -268,7 +277,8 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
     return image_results, warnings
 
 
-RAW_BOXES = ("boxes", "preview_boxes", "corrected_boxes", "region_boxes")
+GROUPED_BOXES = ("region_boxes", "tile_boxes")
+RAW_BOXES = ("boxes", "preview_boxes", "corrected_boxes", *GROUPED_BOXES)
 
 
 def _stored_image(image):
@@ -278,9 +288,14 @@ def _stored_image(image):
 def _serialize_images(image_results):
     serialized = []
     for item in image_results:
-        raw = {key: [b.to_dict() for b in item[key]] for key in RAW_BOXES if key in item and key != "region_boxes"}
-        if "region_boxes" in item:
-            raw["region_boxes"] = {k: [b.to_dict() for b in boxes] for k, boxes in item["region_boxes"].items()}
+        raw = {}
+        for key in RAW_BOXES:
+            if key not in item:
+                continue
+            if key in GROUPED_BOXES:
+                raw[key] = {k: [b.to_dict() for b in boxes] for k, boxes in item[key].items()}
+            else:
+                raw[key] = [b.to_dict() for b in item[key]]
         serialized.append({
             **item, **raw,
             "fields": {k: v for k, v in item["fields"].items() if not k.startswith("_")},
@@ -295,6 +310,7 @@ def scan(
     compare_food: bool = Form(False),
     adaptive_ocr: bool = Form(False),
     region_ocr: bool = Form(False),
+    tiled_ocr: bool = Form(False),
     detector_ocr: bool = Form(False),
     preprocess_ocr: bool = Form(False),
     backend: str = Form("paddle"),
@@ -313,7 +329,8 @@ def scan(
     upload_dir.mkdir(parents=True, exist_ok=True); out_dir.mkdir(parents=True, exist_ok=True)
     image_results, warnings = _process_photos(files, views, run_id, upload_dir, out_dir,
                                               adaptive_ocr=adaptive_ocr, region_ocr=region_ocr,
-                                              preprocess_ocr=preprocess_ocr, detector_ocr=detector_ocr)
+                                              preprocess_ocr=preprocess_ocr, detector_ocr=detector_ocr,
+                                              tiled_ocr=tiled_ocr)
     if not image_results:
         return {"error": "No readable images were uploaded.", "warnings": warnings}
     rules = load_rules(RULES_PATH)
@@ -500,6 +517,7 @@ def recapture(run_id: str, revision: int = Form(...), target: str = Form(...),
               files: list[UploadFile] = File(...), views: list[str] | None = Form(None),
               adaptive_ocr: bool = Form(False),
               region_ocr: bool = Form(False),
+              tiled_ocr: bool = Form(False),
               detector_ocr: bool = Form(False),
               preprocess_ocr: bool = Form(False),
               sess: dict = Depends(require_roles("officer"))):
@@ -528,7 +546,7 @@ def recapture(run_id: str, revision: int = Form(...), target: str = Form(...),
         additions, warnings = _process_photos(files, views, run_id, work / "uploads", work,
                                               batch=batch, previous=images, adaptive_ocr=adaptive_ocr,
                                               region_ocr=region_ocr, preprocess_ocr=preprocess_ocr,
-                                              detector_ocr=detector_ocr)
+                                              detector_ocr=detector_ocr, tiled_ocr=tiled_ocr)
         if not additions:
             raise HTTPException(422, warnings[0] if warnings else "No readable photos.")
         assessment = reassess(previous, images, additions, rules, target)

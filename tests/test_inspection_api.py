@@ -119,6 +119,50 @@ class InspectionAPI(unittest.TestCase):
                                 files=[("files", f) for f in photos or [self.second]],
                                 data={"revision": 0, "target": "net_quantity", **data})
 
+    @patch("app.tiles.recognize_reduced")
+    def test_tile_scan_and_retake_keep_originals_and_restore_raw_by_id(self, service):
+        def read(crop, image_id):
+            text = "NET WT 90 g" if image_id == "image_1" else "MRP 42"
+            box = OCRBox(text, .95, [40, 40, 250, 80], image_id=image_id, original_text=text)
+            return [box], crop.shape[1::-1]
+
+        service.side_effect = read
+        first = self.prepare_recapture(tiled_ocr="true")
+        response = self.append(self.first, self.second, tiled_ocr="true")
+        self.assertEqual(response.status_code, 200, response.text[:150])
+        result = response.json()
+        self.assertEqual(result["images"][0], first["images"][0])
+        self.assertEqual(result["recaptures"][0]["previous_assessment"], first["compliance"])
+        self.assertFalse(result["compliance"]["conflicts"])
+        self.assertEqual(result["compliance"]["fields"]["mrp"]["value"], "25")
+        self.assertEqual(first["compliance"]["fields"]["net_quantity"]["ocr_status"], "small_print_only")
+        self.assertEqual(result["compliance"]["fields"]["net_quantity"]["value"], "70 g")
+        for item, key in zip(result["images"], ("net_quantity", "mrp")):
+            self.assertTrue(item["small_print"][key]["selected"])
+            self.assertEqual(item["tile_boxes"]["0"][0]["image_id"], item["image_id"])
+            self.assertEqual(item["fields"][key]["ocr_source"], "tile")
+            self.assertNotEqual(item["tile_boxes"]["0"][0]["text"], item["boxes"][0]["text"])
+        self.assertEqual(service.call_count, sum(len(item["tiles"]) for item in result["images"]))
+        for name, content in self.original_files.items():
+            self.assertEqual((self.path / name).read_bytes(), content)
+        update = self.collection.update_one.call_args.args[1]
+        stored = self.row["result"]["images"] + update["$push"]["result.images"]["$each"]
+        self.assertTrue(all(set(main.RAW_BOXES).isdisjoint(item) for item in stored))
+        restored = main._with_boxes(self.run, dict(result, images=stored[::-1]))
+        self.assertEqual(restored["images"], result["images"][::-1])
+
+    @patch("app.tiles.recognize_reduced", side_effect=RuntimeError("private detail"))
+    def test_tile_ocr_opt_in_and_failure(self, service):
+        first = self.prepare_recapture()
+        self.assertNotIn("tiles", first["images"][0])
+        service.assert_not_called()
+        response = self.append(self.second, tiled_ocr="true")
+        self.assertEqual(response.status_code, 200)
+        service.assert_called_once()
+        self.assertNotIn("private detail", response.text)
+        self.assertIn("tiles unavailable", response.text)
+        self.assertEqual(response.json()["images"][0], first["images"][0])
+
     def test_corrected_scan_and_retake_keep_raw_native_readings_and_prior_evidence(self):
         def corrected(jpeg, image_id):
             text = "MRP 35" if image_id == "image_1" else "NET WT 90g"

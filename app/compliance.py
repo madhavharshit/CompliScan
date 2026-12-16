@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .adaptive import REVIEW_STATUSES, comparable
 from .regions import photo_readings
+from .tiles import apply_tiles
 from .preprocessing import apply_corrected
 from .declarations.extractor import extract_fields
 from .declarations.identity import IDENTITY_KEYS, identity_rank
@@ -40,7 +41,7 @@ def _check_quantities(field, readings):
         field["alternatives"] = list(quantities.values())
 
 
-DERIVED_ONLY = {"region_only", "corrected_only"}
+DERIVED_ONLY = {"region_only", "corrected_only", "small_print_only"}
 
 
 def _region_conflict(key, first, second):
@@ -66,10 +67,12 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
         # deterministic and leave those fields untouched when adding coverage.
         extracted, _, regions = photo_readings(image)
         extracted, corrected = apply_corrected(extracted, image)
+        extracted, _ = apply_tiles(extracted, image)
         if corrected.get("net_quantity", {}).get("prior"):
             quantities.append(corrected["net_quantity"]["prior"])
         disputed.update(key for key, field in extracted.items()
-                        if not key.startswith("_") and field.get("ocr_status") == "disagree")
+                        if not key.startswith("_") and (field.get("ocr_disputed")
+                                                        or field.get("ocr_status") == "disagree"))
         if regions.get("net_quantity", {}).get("prior"):
             quantities.append(regions["net_quantity"]["prior"])
         mrp_values.extend(extracted["_mrp_values"])
@@ -212,6 +215,8 @@ def _screen(fields, images, rules, conflicts, importer):
             status, reason = "REVIEW", "Only preview OCR found this value. Verify it on the original photo."
         elif field.get("ocr_status") == "region_only":
             status, reason = "REVIEW", "Only region OCR found this value. Verify it on the original photo."
+        elif field.get("ocr_status") == "small_print_only":
+            status, reason = "REVIEW", "Check the small print against the original photo."
         elif field.get("ocr_status") == "corrected_only":
             status, reason = "REVIEW", "Only the corrected copy showed this value. Verify it on the original photo."
         elif field.get("confidence", 0) < .55:

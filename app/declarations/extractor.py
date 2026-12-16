@@ -45,7 +45,7 @@ def _union_box(boxes: list[OCRBox]) -> list[int]:
             max(b.bbox[2] for b in boxes), max(b.bbox[3] for b in boxes)]
 
 
-def _field(value, box, semantic=.8, normalized_value=None):
+def make_field(value, box, semantic=.8, normalized_value=None):
     return {"value": value, "normalized_value": normalized_value if normalized_value is not None else value, "detected": value is not None, "confidence": round((box.confidence * semantic) if box and value is not None else 0, 3), "ocr_confidence": round(box.confidence, 3) if box else 0, "semantic_confidence": semantic if value is not None else 0, "coverage": 0.0, "bbox": box.bbox if box else None, "image_id": box.image_id if box else None, "source_text": box.original_text if box else None, "officer_verified": False}
 
 
@@ -191,15 +191,15 @@ def extract_fields(boxes: list[OCRBox], semantic_resolver=None) -> dict:
     fields = {}
     for key in IDENTITY_KEYS:
         reading = identity.get(key)
-        fields[key] = _field(reading.value, reading.box, reading.weight) if reading else _field(None, None)
+        fields[key] = make_field(reading.value, reading.box, reading.weight) if reading else make_field(None, None)
     return {
         **fields,
-        "manufacturer": _field(manufacturer, manufacturer_box, .90),
-        "address": _field(address, address_box, .78),
-        "net_quantity": _field(qty, qty_box, .95),
-        "mrp": _field(mrp, mrp_box, .97, float(mrp) if mrp else None),
-        "date": _field(date, date_box, .92),
-        "consumer_care": _field(consumer, consumer_box, .88),
-        "country_of_origin": _field(origin, origin_box, .90),
+        "manufacturer": make_field(manufacturer, manufacturer_box, .90),
+        "address": make_field(address, address_box, .78),
+        "net_quantity": make_field(qty, qty_box, .95),
+        "mrp": make_field(mrp, mrp_box, .97, float(mrp) if mrp else None),
+        "date": make_field(date, date_box, .92),
+        "consumer_care": make_field(consumer, consumer_box, .88),
+        "country_of_origin": make_field(origin, origin_box, .90),
         "_mrp_values": [float(value) for value, _ in prices],
     }
