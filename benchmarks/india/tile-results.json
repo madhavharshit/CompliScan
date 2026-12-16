@@ -1,0 +1,506 @@
+{
+  "photos": 21,
+  "products": 20,
+  "tile_reads": 101,
+  "median_baseline_s": 6.617,
+  "median_extra_s": 2.176,
+  "totals": {
+    "baseline": {
+      "mrp": {
+        "correct_absence": 13,
+        "missed": 3,
+        "exact": 4
+      },
+      "net_quantity": {
+        "exact": 6,
+        "correct_absence": 6,
+        "missed": 7
+      },
+      "date": {
+        "correct_absence": 16,
+        "missed": 3,
+        "wrong": 1
+      },
+      "all": {
+        "correct_absence": 35,
+        "exact": 10,
+        "missed": 13,
+        "wrong": 1
+      },
+      "stamp": {
+        "missed": 7,
+        "wrong": 1,
+        "exact": 1
+      }
+    },
+    "stamp_parser": {
+      "mrp": {
+        "correct_absence": 13,
+        "missed": 3,
+        "exact": 4
+      },
+      "net_quantity": {
+        "exact": 7,
+        "correct_absence": 6,
+        "missed": 6
+      },
+      "date": {
+        "correct_absence": 16,
+        "missed": 3,
+        "wrong": 1
+      },
+      "all": {
+        "correct_absence": 35,
+        "exact": 11,
+        "missed": 12,
+        "wrong": 1
+      },
+      "stamp": {
+        "missed": 6,
+        "exact": 2,
+        "wrong": 1
+      }
+    },
+    "tiled": {
+      "mrp": {
+        "correct_absence": 13,
+        "missed": 2,
+        "exact": 5
+      },
+      "net_quantity": {
+        "exact": 7,
+        "correct_absence": 6,
+        "missed": 6
+      },
+      "date": {
+        "correct_absence": 16,
+        "missed": 3,
+        "wrong": 1
+      },
+      "all": {
+        "correct_absence": 35,
+        "exact": 12,
+        "missed": 11,
+        "wrong": 1
+      },
+      "stamp": {
+        "missed": 6,
+        "exact": 2,
+        "wrong": 1
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "3948764032912-6",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": "250 ml",
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": "250 ml",
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": "250 ml",
+        "date": null
+      }
+    },
+    {
+      "id": "8906010500337-5",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "date": null
+      }
+    },
+    {
+      "id": "8901719135248-2",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": "10.00"
+      },
+      "stamp_parser": {
+        "mrp": "10.00"
+      },
+      "tiled": {
+        "mrp": "10.00"
+      }
+    },
+    {
+      "id": "8901030921797-3",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      }
+    },
+    {
+      "id": "3948764061257-2",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": "300 ml",
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": "300 ml",
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": "300 ml",
+        "date": null
+      }
+    },
+    {
+      "id": "8906010500863-2",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": "22 g",
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": "22 g",
+        "date": null
+      }
+    },
+    {
+      "id": "8901764362804-7",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": "250 ml",
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": "250 ml",
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": "250 ml",
+        "date": null
+      }
+    },
+    {
+      "id": "3948764032301-2",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      }
+    },
+    {
+      "id": "8901063014411-4",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      }
+    },
+    {
+      "id": "3948764012914-2",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      }
+    },
+    {
+      "id": "8901063014299-6",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      }
+    },
+    {
+      "id": "8901491101837-5",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": "20",
+        "net_quantity": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": "20",
+        "net_quantity": null,
+        "date": null
+      },
+      "tiled": {
+        "mrp": "20",
+        "net_quantity": null,
+        "date": null
+      }
+    },
+    {
+      "id": "8902579103057-5",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      }
+    },
+    {
+      "id": "8901719131219-2",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      }
+    },
+    {
+      "id": "8906010500276-4",
+      "reads": 5,
+      "disputed": [
+        "date"
+      ],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": "25/11/24"
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": "25/11/24"
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": "25/11/24"
+      }
+    },
+    {
+      "id": "8906010500276-2",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "net_quantity": "25 g",
+        "date": null
+      },
+      "stamp_parser": {
+        "net_quantity": "25 g",
+        "date": null
+      },
+      "tiled": {
+        "net_quantity": "25 g",
+        "date": null
+      }
+    },
+    {
+      "id": "8901491504782-8",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": "25",
+        "net_quantity": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": "25",
+        "net_quantity": null,
+        "date": null
+      },
+      "tiled": {
+        "mrp": "25",
+        "net_quantity": null,
+        "date": null
+      }
+    },
+    {
+      "id": "8906010500368-2",
+      "reads": 3,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": "30 g",
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": "30 g",
+        "date": null
+      },
+      "tiled": {
+        "mrp": "5",
+        "net_quantity": "30 g",
+        "date": null
+      }
+    },
+    {
+      "id": "4987176191359-2",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": "67.00",
+        "net_quantity": "0.5 ml",
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": "67.00",
+        "net_quantity": "0.5 ml",
+        "date": null
+      },
+      "tiled": {
+        "mrp": "67.00",
+        "net_quantity": "0.5 ml",
+        "date": null
+      }
+    },
+    {
+      "id": "8906010502492-2",
+      "reads": 5,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      }
+    },
+    {
+      "id": "8902579003470-2",
+      "reads": 3,
+      "disputed": [],
+      "baseline": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "stamp_parser": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      },
+      "tiled": {
+        "mrp": null,
+        "net_quantity": null,
+        "date": null
+      }
+    }
+  ],
+  "manifest_sha256": "0167c36af850b251ccf6a48388a69c5106c7184287d77641cfea27cbafb9d6e3"
+}

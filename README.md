@@ -93,6 +93,14 @@ Open **Region OCR** on the summary to compare earlier values with the crop readi
 
 Select a declaration in **Evidence** to see its original-photo position. The dashed rectangle marks the crop and the solid rectangle marks the selected text. The `regions` record retains geometry, prior readings, candidates and selection decisions. Local snapshots also retain crop-local `region_boxes` by image ID and field. Corrections and recaptures preserve these records. No extra image files are saved.
 
+## Small print and ink stamps
+
+Select **Read small print and ink stamps** in Capture or add multipart `tiled_ocr=true` to a scan or recapture. It starts off. Full OCR is required. This option runs independently of YOLO. When MRP, net quantity or the packing or manufacturing date is missing, the server rereads up to five overlapping areas of each new photo. These reads are additional to the four possible region reads.
+
+Open **Small print** in Summary to inspect recovered values and competing dates. In **Evidence**, select a declaration to see its location on the original. The server keeps raw tile readings in the local inspection snapshot. It never saves tile images. A suggestion requires review and cannot replace an existing value, count as another price sticker or override an officer's decision.
+
+The [Phase 5.8 benchmark](benchmarks/india/tiles.md) measured 12 exact matches in 24 visible fields, up from 10 with the usual scan settings. No packing date matched. Capture the heading, stamped value and expiry date together so the officer can distinguish them.
+
 ## Experimental YOLO detection
 
 Select **Find missing fields with YOLO (experimental)** on capture, or send `detector_ocr=true` on scan or recapture. It starts off. The scan server runs a [local YOLO11n model](models/README.md) on each new accepted photo. It suggests locations for a missing name, MRP, quantity, manufacturing or packing date, or manufacturer. Existing contextual anchors take priority when **Reread label regions** is enabled. The two options share the four-region limit.
