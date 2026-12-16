@@ -4,15 +4,25 @@ CompliScan helps an inspection officer photograph a packaged product, extract la
 
 This prototype screens evidence. Every enforcement decision requires human review against the current official provisions, amendments, exemptions and effective dates. The rule catalogue in the dashboard is reference material. The executable checks are in [demo_rules.json](rules/demo_rules.json) and [compliance.py](app/compliance.py).
 
-## Free cloud demo
+## Try the live demo
 
-Use only synthetic photos such as [the sample label](sample_images/sample_compliant.png). The demo runs one private RapidOCR engine inside a Render Free web service with a single API worker. It uses an in-memory MongoDB substitute and temporary files. Restarts, sleep and redeploys can erase sessions, scans and evidence. Use the normal installation for work that requires persistent storage. The demo disables GPS collection, Cloudinary, Gemini and experimental YOLO. It accepts up to two photos per request, 2 megapixels each and 12 MB total. A busy scanner returns HTTP 429.
+[**Open CompliScan**](https://compliscan-sih-demo.vercel.app/) · [Cloud setup and troubleshooting](docs/cloud-demo.md) · [Latest inspection checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml?query=branch%3Afeature%2Fphase4-smart-camera-barcode) · [Date benchmark](benchmarks/india/ink.md)
 
-1. Deploy the branch on Render as a Docker web service with the root Dockerfile, free instance, automatic deployments off and health check `/ready`. Set two different random passwords of at least 32 characters in Render's Environment tab. Officer `DEMO` uses `COMPLISCAN_OFFICER_PASSWORD` and supervisor `SUP001` uses `COMPLISCAN_SUPERVISOR_PASSWORD`. Rotate credentials in Render. Other officer profiles cannot sign in to the demo.
-2. From a clean checkout run `python scripts/vercel_demo.py https://YOUR-SERVICE.onrender.com dist/demo`, replacing the origin with your own verified Render URL and using a new output directory. Deploy only that generated directory as a static Vercel project with no build command. Never put passwords or existing evidence in the frontend.
-3. Check `/api/health` through Vercel, sign in, scan the sample and check access to its original after logout. Vercel proxies API and protected file requests to the same backend. The first request can take longer when Render wakes up.
+**Use synthetic labels only.** The demo is password protected. Photos, sessions and scan history can disappear when the service sleeps, restarts or redeploys. The first request may take longer while the backend wakes.
 
-The [Phase 5.9 evaluation](benchmarks/india/ink.md) found 3 of 12 printed dates, up from 1 with tiles alone. Enable small print to see the manufacturing or packing date separately from expiry or best before. Verify suggestions against the photograph.
+1. Sign in as officer `DEMO`. Choose **Scan a product** and **Try a sample label**.
+2. Enable **Read small print and ink stamps** and choose **Proceed to analysis**. Open **Small print** in the summary. Compare the detected dates with the photograph under **Evidence**.
+3. To review the inspection, sign out and sign in as supervisor `SUP001`. The project owner manages the two separate passwords in Render. See the [demo checklist](docs/cloud-demo.md#demonstration-checklist).
+
+| Component | Free cloud demo | Standard development setup |
+| --- | --- | --- |
+| Web interface | Vercel Hobby | FastAPI static files |
+| API and OCR | Render Free, one in-process RapidOCR engine | FastAPI and a separate multi-pass OCR service |
+| Evidence | Temporary files and in-memory history | Local files, MongoDB and optional Cloudinary |
+| Capture | Two photos at a time, up to 2 MP each | Six photos per request |
+| Experimental YOLO | Disabled | Optional local ONNX models |
+
+The capture and OCR reference below describes the standard setup. The [cloud guide](docs/cloud-demo.md) lists the differences and release steps.
 
 ## Run the local demo
 
@@ -24,7 +34,7 @@ Use Python 3.10 or 3.11, a running local MongoDB instance and curl. From the rep
 
 The launcher creates separate virtual environments for the application and OCR backend. It installs dependencies, runs RapidOCR with ONNX Runtime on port 8001, checks model availability and starts the inspection service on port 8000. Set FINETUNEOCR_URL in the shell to reuse an existing OCR server. If starting services separately, launch the OCR service from its own backend directory to avoid importing the wrong app package.
 
-Open [the login page](http://127.0.0.1:8000/login). On a fresh local database the prototype creates supervisor SUP001 with the demo password admin123. Change the password and register an officer from the supervisor team page. Sign in to the mobile interface with the officer's ID and registered name. Try each image in [sample_images](sample_images) separately. Multiple images in one inspection should all show the same product.
+Open [the login page](http://127.0.0.1:8000/login). On a fresh local database the prototype creates supervisor SUP001 using the local bootstrap setting in [db.py](app/db.py). Change the password and register an officer from the supervisor team page. Sign in to the mobile interface with the officer's ID and registered name. Try each image in [sample_images](sample_images) separately. Multiple images in one inspection should all show the same product.
 
 | Setting | Purpose |
 | --- | --- |
@@ -107,7 +117,11 @@ Select a declaration in **Evidence** to see its original-photo position. The das
 
 Select **Read small print and ink stamps** in Capture or add multipart `tiled_ocr=true` to a scan or recapture. It starts off. Full OCR is required. This option runs independently of YOLO. When MRP, net quantity or the packing or manufacturing date is missing, the server rereads up to five overlapping areas of each new photo. These reads are additional to the four possible region reads.
 
-Open **Small print** in Summary to inspect recovered values and competing dates. In **Evidence**, select a declaration to see its location on the original. The server keeps raw tile readings in the local inspection snapshot. It never saves tile images. A suggestion requires review and cannot replace an existing value, count as another price sticker or override an officer's decision.
+Open **Small print** in Summary to inspect recovered values and competing dates. In **Evidence**, select a declaration to see its location on the original. The snapshot keeps the raw tile and stamp OCR boxes, crop geometry and earlier readings. The crops themselves stay in memory. Repeated reads of the same price do not count as additional price stickers.
+
+When date labels or possible dates are visible, the server also chooses a stamp region, compensates for uneven lighting and amplifies faint strokes. It can try two rotations for a sideways stamp. The app separates manufacturing or packing from expiry or best before. An expiry-only match is withheld from the manufacturing field. The previous value remains in the audit. Conflicting and newly recovered values need review. An officer-verified correction takes precedence.
+
+On [15 additional products](benchmarks/india/ink.md), Phase 5.9 recovered 3 of 12 printed dates compared with 1 using tiles alone. Both gains came from a single sideways panel. The faded example still failed. None of the eight negative controls produced a false date. These counts are too small to establish general accuracy.
 
 The [Phase 5.8 benchmark](benchmarks/india/tiles.md) measured 12 exact matches in 24 visible fields, up from 10 with the usual scan settings. No packing date matched. Capture the heading, stamped value and expiry date together so the officer can distinguish them.
 
@@ -170,6 +184,8 @@ python scripts/smoke_test.py
 python -m unittest discover -s tests -v
 (cd finetuneocr/project/backend && python -m unittest discover -s tests -v)
 node --test tests/*.test.cjs
+node --check static/camera.js
+node --check static/landing.js
 node --check static/catalogue.js
 node --check static/app.js
 node --check static/supervise/dashboard.js

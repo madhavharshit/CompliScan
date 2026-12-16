@@ -1,5 +1,7 @@
 # CompliScan · India development pilot
 
+The [Phase 5.9 benchmark](ink.md) measures stamp localization and separate manufacturing and expiry readings on 15 additional products. Enhanced crops recovered two more dates on one sideways label.
+
 The [Phase 5.8 benchmark](tiles.md) compares default OCR, stamp parsing and overlapping tiles on 20 additional products.
 
 The [Phase 5.7 small-print study](closeups.md) includes a second-annotation workflow, 100 additional real photographs and paired results for two models. The original pilot below is unchanged.
