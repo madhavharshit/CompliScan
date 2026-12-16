@@ -215,6 +215,27 @@ class InspectionAPI(unittest.TestCase):
         restored = main._with_boxes(self.run, dict(result, images=stored))
         self.assertEqual(restored["images"], result["images"])
 
+    def test_small_print_requires_detector_consent_and_retains_model_provenance(self):
+        from app import detector
+        proposal = dict(bbox=[20, 350, 340, 395], score=.84)
+        specialist = dict(status="ok", model_sha256=detector.SMALL_DIGEST, detections={"date": proposal})
+        with patch.object(main, "SMALL_PRINT_ENABLED", True), \
+                patch.object(detector, "_detect", return_value=dict(status="ok", detections={})), \
+                patch.object(detector, "detect_small_print", return_value=specialist) as extra:
+            first = self.prepare_recapture()
+            extra.assert_not_called()
+            with patch("app.preview.recognize_preview", return_value=photo("MFD 06/2026")["boxes"]):
+                response = self.append(self.second, detector_ocr="true")
+            extra.assert_called_once()
+        self.assertEqual(response.status_code, 200, response.text[:120])
+        result = response.json()
+        self.assertEqual(result["images"][0], first["images"][0])
+        addition = result["images"][1]
+        self.assertEqual(addition["detector"]["small_print"], specialist)
+        self.assertEqual(addition["regions"]["date"]["proposal"]["model_sha256"], detector.SMALL_DIGEST)
+        self.assertEqual(addition["fields"]["date"]["ocr_status"], "region_only")
+        self.assertEqual(result["recaptures"][0]["previous_assessment"], first["compliance"])
+
     def test_detector_disabled_by_default_and_outage_preserves_context(self):
         with patch.object(main, "detect", return_value=dict(status="unavailable", detections={})) as detect:
             first = self.prepare_recapture()

@@ -101,6 +101,12 @@ Open **Region OCR** to see which crops came from YOLO. Their readings follow the
 
 On [18 held-out photographs](benchmarks/india/detector.md), the detector localized nine product names and missed every small-print target at the runtime threshold. Exact OCR matches stayed at 4 of 18 values. Use a targeted retake for unreadable declarations.
 
+### Optional small-print model
+
+The [Phase 5.7 experiment](benchmarks/india/closeups.md) adds 100 real photos, an offline blind annotation review and a four-class YOLO11n model. Human review is pending. Set `COMPLISCAN_SMALL_PRINT=1` on the scan server to test it with the experimental YOLO option. The default is off. It suggests missing regions alongside the original detector and preserves existing proposals and readings. The `detector.small_print` audit stores its model digest, status, threshold and boxes.
+
+On the same 16 new photos, the specialist matched three net quantities and no other targets. Exact OCR matches stayed at 8 of 24 values. Continue to request a close-up when print is unclear.
+
 ## Photo corrections before OCR
 
 **Correct photos for OCR** starts enabled in the officer app. API clients opt in with multipart `preprocess_ocr=true` on scan or recapture. The app keeps the original full OCR path and sends a separate JPEG copy to the internal `POST /api/corrected` endpoint. Update both services together. This adds one request per accepted photo, limited to 1280 pixels on the longest edge and 1 MiB. It shares preview capacity and the eight-second socket timeout. A busy or older service leaves the existing readings intact.

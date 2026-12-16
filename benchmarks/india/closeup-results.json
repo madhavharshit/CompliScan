@@ -1,0 +1,168 @@
+{
+  "validation": {
+    "split": "val",
+    "manifest": "46528e6055513e38fc9062af08a91967ba151d169e2cb9725fe9711a72f5df31",
+    "photos": 13,
+    "baseline": "91b7f0ee0c6c788c645d388094d76144b744c9f419251fe24c749c6ff4ecadb4",
+    "specialist": "471e92f500f4b9600c600847e8eac66796353a3d5c913e8d62fb8cad523a6665",
+    "threshold": 0.25,
+    "iou50": {
+      "baseline": {
+        "mrp": {
+          "targets": 3,
+          "proposals": 1,
+          "matched": 0
+        },
+        "net_quantity": {
+          "targets": 5,
+          "proposals": 0,
+          "matched": 0
+        },
+        "date": {
+          "targets": 3,
+          "proposals": 0,
+          "matched": 0
+        },
+        "manufacturer": {
+          "targets": 3,
+          "proposals": 2,
+          "matched": 0
+        }
+      },
+      "specialist": {
+        "mrp": {
+          "targets": 3,
+          "proposals": 2,
+          "matched": 0
+        },
+        "net_quantity": {
+          "targets": 5,
+          "proposals": 2,
+          "matched": 1
+        },
+        "date": {
+          "targets": 3,
+          "proposals": 1,
+          "matched": 1
+        },
+        "manufacturer": {
+          "targets": 3,
+          "proposals": 1,
+          "matched": 0
+        }
+      }
+    },
+    "median_ms": {
+      "baseline": 19.9,
+      "specialist": 25.51
+    }
+  },
+  "test": {
+    "split": "test",
+    "manifest": "46528e6055513e38fc9062af08a91967ba151d169e2cb9725fe9711a72f5df31",
+    "photos": 16,
+    "baseline": "91b7f0ee0c6c788c645d388094d76144b744c9f419251fe24c749c6ff4ecadb4",
+    "specialist": "471e92f500f4b9600c600847e8eac66796353a3d5c913e8d62fb8cad523a6665",
+    "threshold": 0.25,
+    "iou50": {
+      "baseline": {
+        "mrp": {
+          "targets": 6,
+          "proposals": 1,
+          "matched": 0
+        },
+        "net_quantity": {
+          "targets": 8,
+          "proposals": 0,
+          "matched": 0
+        },
+        "date": {
+          "targets": 6,
+          "proposals": 0,
+          "matched": 0
+        },
+        "manufacturer": {
+          "targets": 4,
+          "proposals": 4,
+          "matched": 0
+        }
+      },
+      "specialist": {
+        "mrp": {
+          "targets": 6,
+          "proposals": 4,
+          "matched": 0
+        },
+        "net_quantity": {
+          "targets": 8,
+          "proposals": 6,
+          "matched": 3
+        },
+        "date": {
+          "targets": 6,
+          "proposals": 1,
+          "matched": 0
+        },
+        "manufacturer": {
+          "targets": 4,
+          "proposals": 2,
+          "matched": 0
+        }
+      }
+    },
+    "median_ms": {
+      "baseline": 26.39,
+      "specialist": 32.86
+    },
+    "ocr": {
+      "full": {
+        "correct_absence": 8,
+        "missed": 14,
+        "exact": 8,
+        "wrong": 2
+      },
+      "baseline": {
+        "crops": 3,
+        "selected": 0,
+        "correct_absence": 8,
+        "missed": 14,
+        "exact": 8,
+        "wrong": 2
+      },
+      "supplemented": {
+        "crops": 10,
+        "selected": 0,
+        "correct_absence": 8,
+        "missed": 14,
+        "exact": 8,
+        "wrong": 2
+      }
+    },
+    "resized_for_ocr": [
+      "8908008674808-5"
+    ],
+    "values_sha256": "1a7e384cedda61de9a063557e594294b9f1afccad69bd74724eee02d9402d8e1"
+  },
+  "ultralytics_test": {
+    "map50": 0.13688818900424682,
+    "map50_95": 0.05560534502970638,
+    "classes": {
+      "mrp": {
+        "map50": 0.00836389194475003,
+        "map50_95": 0.003122173328443956
+      },
+      "net_quantity": {
+        "map50": 0.5286136947131961,
+        "map50_95": 0.21560066588365928
+      },
+      "date": {
+        "map50": 0.00525990099009901,
+        "map50_95": 0.002103960396039604
+      },
+      "manufacturer": {
+        "map50": 0.005315268368942158,
+        "map50_95": 0.0015945805106826472
+      }
+    }
+  }
+}

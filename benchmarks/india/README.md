@@ -1,5 +1,7 @@
 # CompliScan · India development pilot
 
+The [Phase 5.7 small-print study](closeups.md) includes a second-annotation workflow, 100 additional real photographs and paired results for two models. The original pilot below is unchanged.
+
 This pilot asks whether CompliScan extracts **what is printed in a single photograph**. It has 27 photos of 26 barcodes, selected for legible examples and difficult layouts among foods listed in India. One barcode has two views. The 32 visible declarations and 12 explicit absence checks were annotated visually by the assistant and await independent review. Most examples use English. A separate [front-label evaluation](holdout.md) covers 50 additional barcodes.
 
 ## What changed

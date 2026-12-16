@@ -19,6 +19,7 @@ RUN_DIR = ROOT / "data" / "runs"
 STATIC_DIR = ROOT / "static"
 OFF_MODE = os.environ.get("OPEN_FOOD_FACTS_MODE", "production").strip().lower()
 OFF_CACHE = ROOT / "data" / ("off-staging.sqlite" if OFF_MODE == "staging" else "off.sqlite")
+SMALL_PRINT_ENABLED = os.environ.get("COMPLISCAN_SMALL_PRINT", "").strip() == "1"
 
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 RUN_DIR.mkdir(parents=True, exist_ok=True)

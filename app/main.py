@@ -18,7 +18,7 @@ from .preprocessing import apply_corrected, capture_corrected
 from .preview import preview_declarations, recognize_reduced
 from . import storage as cloud_store
 from .compliance import correct_declaration, evaluate, load_rules, reassess
-from .config import RULES_PATH, RUN_DIR, STATIC_DIR, UPLOAD_DIR, OFF_CACHE, OFF_MODE
+from .config import RULES_PATH, RUN_DIR, STATIC_DIR, UPLOAD_DIR, OFF_CACHE, OFF_MODE, SMALL_PRINT_ENABLED
 from .evidence import annotate
 from .declarations.extractor import extract_fields
 from .declarations.gemini import GeminiSemanticResolver
@@ -218,9 +218,12 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
         resolver = GeminiSemanticResolver()
         view = views[idx - 1] if views else None
         if detector_ocr:
-            extra["detector"] = detect(image)
+            extra["detector"] = detect(image, supplement=SMALL_PRINT_ENABLED)
             if extra["detector"]["status"] == "unavailable":
                 warnings.append(f"Photo {idx}: YOLO unavailable. Earlier readings retained.")
+            elif (extra["detector"]["status"] == "partial"
+                  or extra["detector"].get("small_print", {}).get("status") == "unavailable"):
+                warnings.append(f"Photo {idx}: one detector unavailable. Earlier readings retained.")
         if "preview_boxes" in extra or "corrected_boxes" in extra or region_ocr or detector_ocr:
             photo = dict(boxes=boxes, quality=quality, image_id=image_id, view=view, **extra)
             fields, comparison = readings(photo)
