@@ -18,7 +18,7 @@ from typing import Any, Protocol
 import cv2
 import numpy as np
 
-from .config import CLOUD_DEMO
+from .config import CLOUD_APP
 
 log = logging.getLogger("compliscan.ocr")
 
@@ -75,8 +75,8 @@ def decode_upload(contents: bytes) -> np.ndarray:
         except Exception:
             pass
         with Image.open(io.BytesIO(contents)) as pil:
-            if CLOUD_DEMO and (pil.width * pil.height > 2_000_000 or max(pil.size) > MAX_DIMENSION):
-                raise ValueError("Use a demo photo of at most 2 MP")
+            if CLOUD_APP and (pil.width * pil.height > 2_000_000 or max(pil.size) > MAX_DIMENSION):
+                raise ValueError("Use a photo of at most 2 MP")
             pil = ImageOps.exif_transpose(pil)
             if pil.mode in ("RGBA", "LA", "PA"):
                 canvas = Image.new("RGB", pil.size, (255, 255, 255))
@@ -86,8 +86,8 @@ def decode_upload(contents: bytes) -> np.ndarray:
                 pil = pil.convert("RGB")
             image = cv2.cvtColor(np.array(pil), cv2.COLOR_RGB2BGR)
     except Exception as exc:
-        if CLOUD_DEMO:
-            raise ValueError("Demo requires a valid photo up to 2 MP.") from exc
+        if CLOUD_APP:
+            raise ValueError("Upload requires a valid photo up to 2 MP.") from exc
         image = None
     if image is None or image.size == 0:
         raw = np.frombuffer(contents, dtype=np.uint8)

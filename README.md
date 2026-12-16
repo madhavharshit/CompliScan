@@ -2,29 +2,27 @@
 
 CompliScan helps an inspection officer photograph a packaged product, extract label declarations, check them and send findings to a supervisor. The supervisor can inspect the photographs, review corrections and track follow-up work.
 
-This prototype screens evidence. Every enforcement decision requires human review against the current official provisions, amendments, exemptions and effective dates. The rule catalogue in the dashboard is reference material. The executable checks are in [demo_rules.json](rules/demo_rules.json) and [compliance.py](app/compliance.py).
+The application screens label evidence. Every enforcement decision requires human review against the current official provisions, amendments, exemptions and effective dates. The rule catalogue in the dashboard is reference material. The executable checks are in [screening_rules.json](rules/screening_rules.json) and [compliance.py](app/compliance.py).
 
-## Try the live demo
+## Cloud application
 
-[**Open CompliScan**](https://compliscan-sih-demo.vercel.app/) · [Cloud setup and troubleshooting](docs/cloud-demo.md) · [Latest inspection checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml?query=branch%3Afeature%2Fphase4-smart-camera-barcode) · [Date benchmark](benchmarks/india/ink.md)
+[CompliScan sign-in](https://compliscan-sih.vercel.app/login) · [Deployment and recovery guide](docs/cloud-app.md) · [Inspection checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml) · [Date benchmark](benchmarks/india/ink.md)
 
-**Use synthetic labels only.** The demo is password protected. Photos, sessions and scan history can disappear when the service sleeps, restarts or redeploys. The first request may take longer while the backend wakes.
+1. Choose **Officer** and enter the ID and password assigned by your supervisor. Select **Scan a product**. Photograph one package at a time, including close-ups of dates, prices and small print.
+2. Check the readings against **Evidence**. A targeted recapture adds photos to the same inspection. Review any conflicts before submitting.
+3. Choose **Supervisor** to review inspections, track follow-ups and manage accounts under **Team Management**. Suspend an account to block access while retaining its inspection history.
 
-1. Sign in as officer `DEMO`. Choose **Scan a product** and **Try a sample label**.
-2. Enable **Read small print and ink stamps** and choose **Proceed to analysis**. Open **Small print** in the summary. Compare the detected dates with the photograph under **Evidence**.
-3. To review the inspection, sign out and sign in as supervisor `SUP001`. The project owner manages the two separate passwords in Render. See the [demo checklist](docs/cloud-demo.md#demonstration-checklist).
-
-| Component | Free cloud demo | Standard development setup |
+| Component | Cloud configuration | Development configuration |
 | --- | --- | --- |
-| Web interface | Vercel Hobby | FastAPI static files |
-| API and OCR | Render Free, one in-process RapidOCR engine | FastAPI and a separate multi-pass OCR service |
-| Evidence | Temporary files and in-memory history | Local files, MongoDB and optional Cloudinary |
-| Capture | Two photos at a time, up to 2 MP each | Six photos per request |
+| Web interface | Vercel with same-origin API and photo requests | FastAPI static files |
+| API and OCR | One Render worker with embedded RapidOCR | FastAPI and a separate OCR service |
+| Evidence | Private MongoDB Atlas records, photos and OCR snapshots | Local files, MongoDB and optional Cloudinary |
+| Capture | Two photos per upload, up to 2 MP each | Six photos per upload |
 | Experimental YOLO | Disabled | Optional local ONNX models |
 
-The capture and OCR reference below describes the standard setup. The [cloud guide](docs/cloud-demo.md) lists the differences and release steps.
+The cloud configuration requires Atlas. It refuses to start without durable storage. A free Render service can take time to wake up. Monitor the Atlas storage limit and arrange independent backups before relying on it for archival use. See the [cloud guide](docs/cloud-app.md) for setup, limits and verification.
 
-## Run the local demo
+## Local development
 
 Use Python 3.10 or 3.11, a running local MongoDB instance and curl. From the repository root run the launcher in a terminal.
 
@@ -34,7 +32,7 @@ Use Python 3.10 or 3.11, a running local MongoDB instance and curl. From the rep
 
 The launcher creates separate virtual environments for the application and OCR backend. It installs dependencies, runs RapidOCR with ONNX Runtime on port 8001, checks model availability and starts the inspection service on port 8000. Set FINETUNEOCR_URL in the shell to reuse an existing OCR server. If starting services separately, launch the OCR service from its own backend directory to avoid importing the wrong app package.
 
-Open [the login page](http://127.0.0.1:8000/login). On a fresh local database the prototype creates supervisor SUP001 using the local bootstrap setting in [db.py](app/db.py). Change the password and register an officer from the supervisor team page. Sign in to the mobile interface with the officer's ID and registered name. Try each image in [sample_images](sample_images) separately. Multiple images in one inspection should all show the same product.
+Open [the login page](http://127.0.0.1:8000/login). On a fresh local database the development server creates supervisor SUP001 using the local bootstrap setting in [db.py](app/db.py). Change the password and register an officer from the supervisor team page. Sign in to the mobile interface with the officer's ID and registered name. Try each image in [sample_images](sample_images) separately. Multiple images in one inspection should all show the same product.
 
 | Setting | Purpose |
 | --- | --- |
@@ -44,7 +42,7 @@ Open [the login page](http://127.0.0.1:8000/login). On a fresh local database th
 | CLOUDINARY_URL | Optional external image storage. Leave unset for local evidence. |
 | GEMINI_API_KEY | Optional assistance for ambiguous short labels. The screening engine independently evaluates the OCR boxes. |
 
-Keep this demo on a trusted local network with synthetic data. Name-based officer sign-in and default credentials require replacement before deployment. Cloudinary uploads still use ordinary delivery URLs. Local evidence access controls cannot protect externally hosted URLs. Location lookup can contact an external geocoding service.
+Keep this development setup on a trusted local network with synthetic data. Name-based officer sign-in and default credentials require replacement before deployment. Cloudinary uploads still use ordinary delivery URLs. Local evidence access controls cannot protect externally hosted URLs. Location lookup can contact an external geocoding service.
 
 ## How the screening process works
 
@@ -175,7 +173,7 @@ The [front-label evaluation](benchmarks/india/holdout.md) compares five approach
 
 ## Verify a change
 
-Run these commands from the project root in a virtual environment. The API tests substitute storage and OCR responses, so the database and OCR service can stay offline.
+Run these commands from the project root in a virtual environment. The default suite uses isolated fixtures. The [transaction tests](docs/cloud-app.md#test-storage) require a disposable MongoDB replica and run in CI.
 
 ```bash
 python -m pip install -r requirements-test.txt

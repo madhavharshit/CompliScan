@@ -9,13 +9,13 @@ from unittest.mock import patch
 from PIL import Image
 
 from app import db, ocr
-from scripts.vercel_demo import build
+from scripts.vercel_app import build
 
 
-class CloudDemoTests(unittest.TestCase):
+class CloudAppTests(unittest.TestCase):
     def test_requires_independent_credentials_before_db_access(self):
         first = secrets.token_hex(32)
-        with patch.object(db, "CLOUD_DEMO", True), patch.object(db, "_client") as client:
+        with patch.object(db, "CLOUD_APP", True), patch.object(db, "_client") as client:
             for officer in ("", "short", first):
                 with patch.dict("os.environ", COMPLISCAN_SUPERVISOR_PASSWORD=first,
                                 COMPLISCAN_OFFICER_PASSWORD=officer):
@@ -23,19 +23,20 @@ class CloudDemoTests(unittest.TestCase):
                         db.init_db()
             client.assert_not_called()
 
-    def test_display_name_never_grants_demo_access(self):
+    def test_cloud_officer_requires_active_account_and_password(self):
         password = secrets.token_hex(32)
-        with patch.object(db, "CLOUD_DEMO", True), patch.object(db, "_officers") as rows, \
-                patch.object(db, "demo_credentials", return_value=(secrets.token_hex(32), password)):
-            rows.return_value.find_one.return_value = {"_id": "DEMO", "name": "Demo Officer"}
-            self.assertIsNone(db.verify_officer("DEMO", "Demo Officer"))
-            self.assertIsNone(db.verify_officer("OTHER", password))
-            self.assertEqual(db.verify_officer("DEMO", password)["id"], "DEMO")
+        row = {"_id": "OFF001", "name": "Inspection Officer", "password_hash": db.hash_password(password)}
+        with patch.object(db, "CLOUD_APP", True), patch.object(db, "_officers") as rows:
+            rows.return_value.find_one.return_value = row
+            self.assertIsNone(db.verify_officer("OFF001", row["name"]))
+            self.assertEqual(db.verify_officer("OFF001", password)["id"], "OFF001")
+            row["status"] = "Suspended"
+            self.assertIsNone(db.verify_officer("OFF001", password))
 
     def test_pixel_limits_precede_decode_and_fallback(self):
         buf = io.BytesIO()
         Image.new("RGB", (2001, 1000)).save(buf, format="PNG")
-        with patch.object(ocr, "CLOUD_DEMO", True), patch.object(ocr.cv2, "imdecode") as fallback:
+        with patch.object(ocr, "CLOUD_APP", True), patch.object(ocr.cv2, "imdecode") as fallback:
             with self.assertRaises(ValueError):
                 ocr.decode_upload(buf.getvalue())
             fallback.assert_not_called()
@@ -52,10 +53,9 @@ class CloudDemoTests(unittest.TestCase):
             for route in routes:
                 dest = route["destination"]
                 if dest.startswith("/"):
-                    self.assertIn("<body data-demo", (out / dest[1:]).read_text())
+                    self.assertIn("<body data-cloud", (out / dest[1:]).read_text())
                 else:
                     self.assertEqual(dest, origin + route["source"])
             self.assertEqual(len(routes), 6)
-            self.assertIn("data-sample", (out / "static/index.html").read_text())
-            self.assertEqual((out / "static/sample_compliant.png").read_bytes(),
-                             Path("sample_images/sample_compliant.png").read_bytes())
+            self.assertNotIn("data-sample", (out / "static/index.html").read_text())
+            self.assertFalse((out / "static/sample_compliant.png").exists())

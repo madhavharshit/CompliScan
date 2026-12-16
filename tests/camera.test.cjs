@@ -131,10 +131,10 @@ test("cancelling mid-burst prevents a late selection, while a stalled stream can
 });
 
 test("cloud copies stay within 2 MP for landscape, portrait and full HD video", () => {
-  const { demoSize } = require("../static/camera.js");
-  assert.deepEqual(demoSize(900, 1200), [900, 1200]);
+  const { cloudSize } = require("../static/camera.js");
+  assert.deepEqual(cloudSize(900, 1200), [900, 1200]);
   for (const [w, h] of [[1920, 1080], [4032, 3024], [3024, 4032], [2800, 2800], [7000, 250]]) {
-    const [width, height] = demoSize(w, h);
+    const [width, height] = cloudSize(w, h);
     assert.ok(width * height <= 2000000 && Math.max(width, height) <= 6000);
     assert.ok(Math.abs(width / w - height / h) <= 1 / Math.min(w, h));
   }

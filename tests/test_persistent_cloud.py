@@ -1,0 +1,137 @@
+"""Isolated transaction tests. Supply only the port of a disposable loopback replica."""
+import os
+from pathlib import Path
+import secrets
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from pymongo import MongoClient
+
+from app import db, evidence_store, main
+from app.config import ROOT
+from app.ocr import OCRBox
+
+
+@unittest.skipUnless(os.getenv("COMPLISCAN_TEST_MONGO_PORT"), "requires a disposable replica set")
+class PersistentCloud(unittest.TestCase):
+    def setUp(self):
+        self.name = "compliscan_test_" + secrets.token_hex(10)
+        self.port = int(os.environ["COMPLISCAN_TEST_MONGO_PORT"])
+        self.officer, self.supervisor = secrets.token_hex(24), secrets.token_hex(24)
+        self.folder = TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        for p in (
+            patch.multiple(db, CLOUD_APP=True, _mongo_client=None, _mongo_db=None,
+                           _data_version={"v": 0}),
+            patch.multiple(main, CLOUD_APP=True, RUN_DIR=Path(self.folder.name)),
+            patch.dict(os.environ, COMPLISCAN_SUPERVISOR_PASSWORD=self.supervisor,
+                       COMPLISCAN_OFFICER_PASSWORD=self.officer),
+            patch.object(main, "read_codes", return_value={"ean13": []}),
+            patch.object(main, "GeminiSemanticResolver", return_value=Mock(enabled=False)),
+            patch.object(main, "recognize_via_ocr_service", side_effect=self.recognize),
+        ):
+            p.start()
+            self.addCleanup(p.stop)
+        self.connect()
+        self.addCleanup(self.cleanup_database)
+        db.init_db()
+
+    def connect(self):
+        client = MongoClient("127.0.0.1", self.port, directConnection=True, serverSelectionTimeoutMS=4000)
+        self.assertTrue(client.admin.command("hello").get("setName"))
+        db._mongo_client, db._mongo_db = client, client[self.name]
+
+    def cleanup_database(self):
+        db._mongo_client.drop_database(self.name)
+        db._mongo_client.close()
+
+    @staticmethod
+    def recognize(image, filename, image_id):
+        text = "MRP Rs 25" if filename == "front.png" else "NET WT 70 g"
+        return [OCRBox(text, .99, [0, 0, 200, 25], image_id=image_id, original_text=text)]
+
+    def login(self, client, role, uid, secret):
+        res = client.post("/api/auth/login", json={"role": role, "id": uid, "secret": secret})
+        self.assertEqual(res.status_code, 200)
+        return {"Authorization": "Bearer " + res.json()["token"]}
+
+    def test_scan_and_recapture_after_reconnect(self):
+        samples = ROOT / "sample_images"
+        one = ("front.png", (samples / "sample_compliant.png").read_bytes(), "image/png")
+        two = ("side.png", (samples / "sample_missing_fields.png").read_bytes(), "image/png")
+        with TestClient(main.app, base_url="https://testserver") as client:
+            auth = self.login(client, "officer", "OFF001", self.officer)
+            res = client.post("/api/scan", files={"files": one}, headers=auth)
+            self.assertEqual(res.status_code, 200, res.text[:180])
+            scan = res.json()
+            run_id = scan["run_id"]
+            photo = scan["images"][0]["original_url"]
+            original = client.get(photo)
+            self.assertEqual(original.status_code, 200)
+            self.assertTrue(original.content)
+            res = client.post(f"/api/inspection/{run_id}/recapture", headers=auth,
+                              files={"files": two}, data={"revision": 0, "target": "net_quantity"})
+            self.assertEqual(res.status_code, 200, res.text[:180])
+            self.assertEqual(db._mongo_db.evidence.count_documents({}), 6)
+        self.assertEqual(list(Path(self.folder.name).iterdir()), [])
+        db._mongo_client.close()
+        self.connect()
+        with TestClient(main.app, base_url="https://testserver") as client:
+            self.assertEqual(client.get(photo).status_code, 401)
+            self.assertEqual(client.get(photo, headers=auth).content, original.content)
+            res = client.get(f"/api/result/{run_id}", headers=auth)
+            self.assertEqual(res.status_code, 200)
+            result = res.json()
+            self.assertEqual(result["revision"], 1)
+            self.assertEqual([i["boxes"][0]["text"] for i in result["images"]],
+                             ["MRP Rs 25", "NET WT 70 g"])
+            for image in result["images"]:
+                self.assertEqual(client.get(image["annotated_url"], headers=auth).status_code, 200)
+            sup = self.login(client, "supervisor", "SUP001", self.supervisor)
+            self.assertEqual(client.get(photo).content, original.content)
+            other = secrets.token_hex(16)
+            users = "/api/dashboard/officers"
+            res = client.post(users, headers=sup, json={"id": "OFF002", "name": "Other", "password": other})
+            self.assertEqual(res.json().get("status"), "ok")
+            self.assertNotIn("password", client.get(users, headers=sup).text)
+            self.login(client, "officer", "OFF002", other)
+            self.assertEqual(client.get(photo).status_code, 403)
+            self.assertEqual(client.post("/api/auth/logout", headers=auth).status_code, 200)
+            self.assertEqual(client.get(photo, headers=auth).status_code, 401)
+
+    def test_password_reset_revokes_sessions_and_bootstrap_never_overwrites(self):
+        with TestClient(main.app, base_url="https://testserver") as client:
+            old = self.login(client, "officer", "OFF001", self.officer)
+            self.assertIsNone(db._sessions().find_one({"_id": old["Authorization"][7:]}))
+            sup = self.login(client, "supervisor", "SUP001", self.supervisor)
+            path = "/api/dashboard/officers/OFF001"
+            new = secrets.token_hex(16)
+            self.assertEqual(client.patch(path, headers=sup, json={"password": new}).status_code, 200)
+            self.assertEqual(client.get("/api/auth/me", headers=old).status_code, 401)
+            db.init_db()
+            self.assertIsNone(db.verify_officer("OFF001", self.officer))
+            auth = self.login(client, "officer", "OFF001", new)
+            self.assertEqual(client.delete(path, headers=sup).status_code, 200)
+            db.init_db()
+            self.assertIsNone(db.verify_officer("OFF001", new))
+            self.assertEqual(client.get("/api/auth/me", headers=auth).status_code, 401)
+            self.assertTrue(db.officer_exists("OFF001"))
+
+    def test_transaction_rollback_and_corrupt_file(self):
+        folder = Path(self.folder.name)
+        filename = "result.json"
+        (folder / filename).write_text("{}")
+        def write(session):
+            db._scans().update_one({"_id": "test"}, {"$inc": {"n": 1}}, upsert=True, session=session)
+        evidence_store.commit("test", folder, [], filename, write)
+        with self.assertRaises(HTTPException) as failure:
+            evidence_store.commit("test", folder, [], filename, write)
+        self.assertEqual(failure.exception.status_code, 503)
+        self.assertEqual(db._scans().find_one({"_id": "test"})["n"], 1)
+        db._mongo_db.evidence.update_one({}, {"$set": {"data": b"changed"}})
+        with self.assertRaises(HTTPException) as corrupt:
+            evidence_store.read("test", filename)
+        self.assertEqual(corrupt.exception.status_code, 503)

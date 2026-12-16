@@ -9,12 +9,12 @@ for _line in (ROOT / ".env").read_text().splitlines() if (ROOT / ".env").exists(
         _value = _value.strip().strip('"').strip("'")
         os.environ.setdefault(_key.strip(), _value)
 
-CLOUD_DEMO = os.getenv("COMPLISCAN_CLOUD_DEMO") == "1"
-MONGODB_URI = os.environ.get("MONGODB_URI", "mongodb://localhost:27017")
+CLOUD_APP = os.getenv("COMPLISCAN_CLOUD_APP") == "1"
+MONGODB_URI = os.environ.get("MONGODB_URI", "" if CLOUD_APP else "mongodb://localhost:27017")
 MONGODB_DB_NAME = os.environ.get("MONGODB_DB_NAME", "compliscan")
-CLOUDINARY_URL = "" if CLOUD_DEMO else os.environ.get("CLOUDINARY_URL", "").strip().strip('"').strip("'")
+CLOUDINARY_URL = "" if CLOUD_APP else os.environ.get("CLOUDINARY_URL", "").strip().strip('"').strip("'")
 CLOUDINARY_FOLDER = os.environ.get("CLOUDINARY_FOLDER", "compliscan")
-RULES_PATH = ROOT / "rules" / "demo_rules.json"
+RULES_PATH = ROOT / "rules" / "screening_rules.json"
 UPLOAD_DIR = ROOT / "data" / "uploads"
 RUN_DIR = ROOT / "data" / "runs"
 STATIC_DIR = ROOT / "static"

@@ -16,7 +16,7 @@ class RapidOCREngine:
         self.ocr = None
         try:
             from rapidocr_onnxruntime import RapidOCR
-            if os.getenv("COMPLISCAN_CLOUD_DEMO") == "1":
+            if os.getenv("COMPLISCAN_CLOUD_APP") == "1":
                 cv2.setNumThreads(1)
                 self.ocr = RapidOCR(intra_op_num_threads=1, inter_op_num_threads=1,
                                     det_limit_type="max", max_side_len=736,

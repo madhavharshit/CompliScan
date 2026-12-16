@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { keys, assessed, plan } = require("../static/coverage.js");
-const { checks } = require("../rules/demo_rules.json");
+const { checks } = require("../rules/screening_rules.json");
 
 function shot(view, issue = "ready", marks = {}) {
   return { view, quality: issue ? { issue } : null, marks };

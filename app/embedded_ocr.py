@@ -1,4 +1,4 @@
-"""One private, bounded RapidOCR engine for the single-worker Render demo."""
+"""One private, bounded RapidOCR engine for the single-worker Render app."""
 from threading import Lock
 
 import cv2
@@ -14,12 +14,12 @@ _slot = Lock()
 
 
 def health():
-    return {"reachable": _engine.available, "service": "RapidOCR demo"}
+    return {"reachable": _engine.available, "service": "RapidOCR"}
 
 
 def recognize(frame, image_id, *, correct=False):
     if not _engine.available or not _slot.acquire(blocking=False):
-        raise RuntimeError("Demo OCR unavailable or busy")
+        raise RuntimeError("OCR unavailable or busy")
     try:
         transform = None
         if correct:
@@ -31,7 +31,7 @@ def recognize(frame, image_id, *, correct=False):
                         original_text=row["text"]) for row in rows]
         return (boxes, transform) if correct else boxes
     except (ValueError, cv2.error, np.linalg.LinAlgError) as exc:
-        raise RuntimeError("Demo OCR could not read the photo") from exc
+        raise RuntimeError("OCR could not read the photo") from exc
     finally:
         _slot.release()
 

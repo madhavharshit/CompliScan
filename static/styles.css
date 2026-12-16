@@ -340,8 +340,7 @@ a { color: inherit; }
   cursor: pointer;
   margin: 0 0 16px;
 }
-.scan-cta:focus-visible, #demo-sample:focus-visible { outline: 3px solid var(--navy-800); outline-offset: 3px; }
-#demo-sample[hidden] { display: none; }
+.scan-cta:focus-visible { outline: 3px solid var(--navy-800); outline-offset: 3px; }
 .scan-cta .sc-title, .scan-cta .sc-sub { display: block; }
 .scan-cta:active { transform: scale(0.985); }
 .scan-cta .sc-icon {

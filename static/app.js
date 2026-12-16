@@ -4,8 +4,8 @@
 /* ============================================================
    Constants
    ============================================================ */
-const CLOUD_DEMO = document.body.hasAttribute("data-demo");
-const MAX_PHOTOS = CLOUD_DEMO ? 2 : 6;
+const CLOUD_APP = document.body.hasAttribute("data-cloud");
+const MAX_PHOTOS = CLOUD_APP ? 2 : 6;
 
 const ANALYSIS_STEPS = [
   "Enhancing image quality",
@@ -186,10 +186,9 @@ const I18N = {
     "Check the MRP and date. Add a close-up if needed.": "एमआरपी और तारीख जाँचें। ज़रूरत पर क्लोज़-अप लें।",
     "Tag each photo to track the front and back views.": "सामने और पीछे की फ़ोटो पहचानने के लिए प्रत्येक भाग चुनें।",
     "Duplicate photo skipped": "दोहराई गई फ़ोटो छोड़ दी गई",
-    "Try a sample label": "नमूना लेबल आज़माएँ",
-    "Demo · GPS off": "डेमो · GPS बंद",
-    "Demo · Choose up to two sample photos. Larger photos are sent as 2 MP copies.": "डेमो · अधिकतम दो नमूना फ़ोटो चुनें। बड़ी फ़ोटो की 2 MP प्रतियाँ भेजी जाएँगी।",
-    "Demo upload exceeds 12 MB": "डेमो अपलोड 12 MB से बड़ा है",
+    "GPS off": "GPS बंद",
+    "Choose up to two photos. Larger photos are sent as 2 MP copies.": "अधिकतम दो फ़ोटो चुनें। बड़ी फ़ोटो की 2 MP प्रतियाँ भेजी जाएँगी।",
+    "Upload exceeds 12 MB": "अपलोड 12 MB से बड़ा है",
     "Photo exceeds 10 MB": "फ़ोटो 10 MB से बड़ी है",
     "Could not read photo": "फ़ोटो पढ़ी नहीं जा सकी",
     "Remove photo": "फ़ोटो हटाएँ",
@@ -866,20 +865,26 @@ function isFollowupOpen(h) {
   return ["OPEN", "ASSIGNED", "IN_PROGRESS", "OVERDUE", "ESCALATED"].includes(st);
 }
 
+function cacheHistory() {
+  if (CLOUD_APP) return;
+  writeJSON(historyKey(), state.history.map(({ raw, _doc, ...summary }) => summary));
+}
+
 async function syncHistoryFromServer() {
   if (!state.officer) return;
   try {
     const res = await authFetch("/api/officer/scans?limit=200");
     const data = await res.json();
+    if (!res.ok) throw new Error("History unavailable");
     const docs = Array.isArray(data.scans) ? data.scans : [];
     state.history = docs.map(mapScanDoc);
     // Cache per-officer for offline viewer (stripped of heavy boxes, just markers)
-    try { localStorage.setItem(historyKey(), JSON.stringify(state.history.map((h) => ({ ...h, raw: null })))); } catch (e) {}
+    cacheHistory();
     state.settings.lastSync = new Date().toISOString();
     writeJSON(STORAGE_KEYS.settings, state.settings);
   } catch (e) {
     // Offline fallback: load per-officer cache if server unreachable
-    const cached = readJSON(historyKey(), null);
+    const cached = CLOUD_APP ? null : readJSON(historyKey(), null);
     if (Array.isArray(cached) && cached.length) state.history = cached;
   }
   try {
@@ -999,7 +1004,7 @@ async function logout() {
 }
 
 function tryGeolocate() {
-  if (CLOUD_DEMO) return;
+  if (CLOUD_APP) return;
   const fallback = { lat: 28.6139, lng: 77.2090 };
   function apply(pos) {
     const loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
@@ -1025,8 +1030,8 @@ function tryGeolocate() {
 function updateLocationUI() {
   const badge = $("#loc-badge");
   if (!badge) return;
-  if (CLOUD_DEMO) {
-    badge.textContent = t("Demo · GPS off");
+  if (CLOUD_APP) {
+    badge.textContent = t("GPS off");
     return;
   }
   if (state.location) {
@@ -1078,24 +1083,9 @@ function wireStaticEvents() {
 
   // Capture
   $("#capture-back").addEventListener("click", () => goBack());
-  if (CLOUD_DEMO) {
+  if (CLOUD_APP) {
     $("#detector-ocr").disabled = true;
     $("#detector-ocr").closest("label").hidden = true;
-    const sample = $("#demo-sample");
-    sample.addEventListener("click", async () => {
-      const photos = state.photos;
-      sample.disabled = true;
-      try {
-        const response = await fetch("/static/sample_compliant.png");
-        if (!response.ok) throw new Error("Sample unavailable");
-        const file = new File([await response.blob()], "sample_compliant.png", {type: "image/png"});
-        if (photos === state.photos && !photos.length) await addPhotoFiles([file]);
-      } catch {
-        toast(t("Could not read photo"));
-      } finally {
-        sample.disabled = false;
-      }
-    });
   }
   $("#btn-upload-photos").addEventListener("click", () => $("#bulk-input").click());
   camera = CaptureGuide.bind($("#live-camera"), t, (file, view, count) => addPhotoFiles([file], view, count), () => {
@@ -1908,8 +1898,8 @@ function startCaptureFlow(origin, addition = null, parentRun = null) {
     $("#capture-hint").textContent = state.currentRun.inspection_id + " · " +
       t("Photos kept") + " " + addition.count + " · " + t("New photos only");
   } else if (!state.pendingParentRun) {
-    $("#capture-hint").textContent = CLOUD_DEMO
-      ? t("Demo · Choose up to two sample photos. Larger photos are sent as 2 MP copies.")
+    $("#capture-hint").textContent = CLOUD_APP
+      ? t("Choose up to two photos. Larger photos are sent as 2 MP copies.")
       : t("Add up to 6 photos of the package — front, back and close-ups of small print.");
   }
   showScreen("capture");
@@ -1935,12 +1925,12 @@ async function addPhotoFiles(fileList, view = "", frameCount = 0) {
         continue;
       }
       let dataUrl = await fileToDataUrl(file);
-      if (CLOUD_DEMO) {
-        file = await CaptureGuide.demoCopy(source, dataUrl);
+      if (CLOUD_APP) {
+        file = await CaptureGuide.cloudCopy(source, dataUrl);
         if (file !== source) dataUrl = await fileToDataUrl(file);
         const total = photos.reduce((bytes, shot) => bytes + shot.file.size, file.size);
         if (total > 12 * 1024 * 1024 - 8192) {
-          toast(t("Demo upload exceeds 12 MB"));
+          toast(t("Upload exceeds 12 MB"));
           continue;
         }
       }
@@ -2166,8 +2156,6 @@ function updateCaptureState() {
   renderPreviews(enabled);
   const n = state.photos.length;
   const limit = photoLimit();
-  $("#demo-sample").hidden = !document.body.hasAttribute("data-sample") || !!recapture ||
-    !!state.pendingParentRun || readingPhotos || n > 0;
   $("#photo-count-sub").textContent = n ? `${n} / ${limit}` : "";
   $("#btn-proceed-analysis").disabled = n === 0 || readingPhotos;
   for (const button of $$("#screen-capture .capture-actions button, #native-camera")) {
@@ -2333,7 +2321,7 @@ async function handleScanSuccess(data, shots) {
   // so supervisor dashboard sees it instantly.
   const existingIdx = state.history.findIndex((h) => h.id === entry.id);
   if (existingIdx >= 0) state.history[existingIdx] = entry; else state.history.unshift(entry);
-  try { localStorage.setItem(historyKey(), JSON.stringify(state.history.map((h) => ({ ...h, raw: null })))); } catch (e) {}
+  cacheHistory();
 
   _findingsEditable = true;
 
@@ -3162,7 +3150,7 @@ function markCurrentReportGenerated() {
   const entry = state.history.find((h) => h.id === state.currentHistoryId);
   if (entry) {
     entry.reportGenerated = true;
-    try { localStorage.setItem(historyKey(), JSON.stringify(state.history.map((h) => ({ ...h, raw: null })))); } catch (e) {}
+    cacheHistory();
     // Mirror to the shared database so supervisors see it.
     if (entry.runId) authFetch(`/api/inspection/${entry.runId}/report`, { method: "POST" }).then(() => syncHistoryFromServer()).catch(() => {});
   }
@@ -3219,7 +3207,7 @@ async function submitToSupervisor() {
   renderRecapture(state.currentRun);
   renderEvidence(state.currentRun.images || []);
   $("#result-submit-report").style.display = "none";
-  try { localStorage.setItem(historyKey(), JSON.stringify(state.history.map((h) => ({ ...h, raw: null })))); } catch (e) {}
+  cacheHistory();
   // Mirror to the shared database so the case shows as submitted on the dashboard.
   if (entry.runId) authFetch(`/api/inspection/${entry.runId}/submit`, { method: "POST" }).then(() => syncHistoryFromServer()).catch(() => {});
   $("#rp-submit-note").textContent = t("Submitted to supervisor.");

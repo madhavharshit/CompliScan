@@ -95,12 +95,12 @@ const CaptureGuide = (() => {
     }
   }
 
-  function demoSize(width, height) {
+  function cloudSize(width, height) {
     const scale = Math.min(1, 6000 / Math.max(width, height), Math.sqrt(2000000 / (width * height)));
     return [Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale))];
   }
 
-  async function demoCopy(file, url) {
+  async function cloudCopy(file, url) {
     const img = new Image();
     img.src = url;
     try {
@@ -108,7 +108,7 @@ const CaptureGuide = (() => {
     } catch {
       return file; // The server may still support this format.
     }
-    const [width, height] = demoSize(img.naturalWidth, img.naturalHeight);
+    const [width, height] = cloudSize(img.naturalWidth, img.naturalHeight);
     if (width === img.naturalWidth && height === img.naturalHeight) return file;
     const canvas = document.createElement("canvas");
     canvas.width = width;
@@ -118,8 +118,8 @@ const CaptureGuide = (() => {
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
     const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", .94));
-    if (!blob) throw new Error("Cannot prepare demo copy");
-    return new File([blob], file.name.replace(/\.[^.]+$/, "") + "-demo.jpg", {type: "image/jpeg"});
+    if (!blob) throw new Error("Cannot prepare upload copy");
+    return new File([blob], file.name.replace(/\.[^.]+$/, "") + "-upload.jpg", {type: "image/jpeg"});
   }
 
   async function checkPhoto(url) {
@@ -288,7 +288,7 @@ const CaptureGuide = (() => {
     return best && { canvas: best, count: bestFrame(qualities).count };
   }
 
-  return { bind, bestFrame, bestPerView, captureFrames, checkPhoto, demoCopy, demoSize, measure, prompts };
+  return { bind, bestFrame, bestPerView, captureFrames, checkPhoto, cloudCopy, cloudSize, measure, prompts };
 })();
 
 if (typeof module !== "undefined") module.exports = CaptureGuide;

@@ -1,4 +1,4 @@
-# Official references used while structuring this prototype
+# Official references for label screening
 
 - PaddlePaddle macOS installation guide:
   https://www.paddlepaddle.org.cn/documentation/docs/en/install/pip/macos-pip_en.html

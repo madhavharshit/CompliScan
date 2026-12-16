@@ -9,11 +9,14 @@ let role = "officer";
 
 function setRole(next) {
   role = next;
-  $$(".role-btn").forEach((b) => b.classList.toggle("active", b.dataset.role === role));
+  $$(".role-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.role === role);
+    b.setAttribute("aria-pressed", String(b.dataset.role === role));
+  });
   $("#role-tabs").classList.toggle("sup", role === "supervisor");
   const isSup = role === "supervisor";
-  const demo = document.body.hasAttribute("data-demo");
-  const password = isSup || demo;
+  const cloud = document.body.hasAttribute("data-cloud");
+  const password = isSup || cloud;
   $("#li-id-label").textContent = isSup ? "Supervisor ID" : "Officer ID";
   $("#li-secret-label").textContent = password ? "Password" : "Full name";
   const secret = $("#li-secret");
@@ -21,8 +24,8 @@ function setRole(next) {
   secret.placeholder = password ? "Enter your password" : "Enter your full name";
   secret.value = "";
   $("#signin-btn").textContent = isSup ? "Sign in as Supervisor" : "Sign in as Officer";
-  $("#demo-hint").textContent = demo
-    ? `Temporary demo · ${isSup ? "SUP001" : "DEMO"}. Use sample photos only. History and photos can disappear on restart. Up to two photos. Large photos are resized to 2 MP.`
+  $("#login-hint").textContent = cloud
+    ? "Use your assigned ID and password."
     : isSup
     ? `Use the Supervisor ID and password issued.`
     : `Use the Officer ID and full name your supervisor registered.`;
@@ -45,15 +48,24 @@ async function tryResume() {
     if (!res.ok) throw new Error("expired");
     const me = await res.json();
     // Don't auto-redirect — let the user choose. Show a continue banner.
-    const hint = document.getElementById("demo-hint");
+    const hint = document.getElementById("login-hint");
     if (hint) {
       const dest = DEST[me.role] || "/login";
       const label = me.role === "supervisor" ? "Supervisor" : "Officer";
-      hint.innerHTML = `Signed in as <b>${me.name}</b> (${label}) — <a href="${dest}" id="resume-continue" style="color:var(--blue-600); font-weight:700;">Continue to ${label === "Supervisor" ? "dashboard" : "app"}</a> · <a href="#" id="resume-signout" style="color:var(--muted);">Sign out</a>`;
+      hint.innerHTML = `Signed in as <b id="resume-name"></b> (${label}) — <a href="${dest}" id="resume-continue" style="color:var(--blue-600); font-weight:700;">Continue to ${label === "Supervisor" ? "dashboard" : "app"}</a> · <a href="#" id="resume-signout" style="color:var(--muted);">Sign out</a>`;
+      $("#resume-name").textContent = me.name;
       const go = document.getElementById("resume-continue");
       if (go) go.addEventListener("click", (e) => { e.preventDefault(); location.href = dest; });
       const out = document.getElementById("resume-signout");
-      if (out) out.addEventListener("click", (e) => { e.preventDefault(); localStorage.removeItem(SESSION_KEY); location.reload(); });
+      if (out) out.addEventListener("click", async (e) => {
+        e.preventDefault();
+        try {
+          const reply = await fetch("/api/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + saved.token } });
+          if (!reply.ok && reply.status !== 401) throw new Error();
+          localStorage.removeItem(SESSION_KEY);
+          location.reload();
+        } catch { showError("Sign out failed. Please retry."); }
+      });
     }
   } catch (e) {
     localStorage.removeItem(SESSION_KEY);
@@ -61,8 +73,8 @@ async function tryResume() {
 }
 
 function boot() {
-  if (document.body.hasAttribute("data-demo")) {
-    $(".gov-tag").textContent = "Student prototype · For demonstration only";
+  if (document.body.hasAttribute("data-cloud")) {
+    $(".gov-tag").textContent = "CompliScan · Package inspections";
   }
   setRole("officer");
   $$(".role-btn").forEach((b) => b.addEventListener("click", () => setRole(b.dataset.role)));

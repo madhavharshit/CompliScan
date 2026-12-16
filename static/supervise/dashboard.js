@@ -57,7 +57,7 @@ const HI = {
   "Team Management": "टीम प्रबंधन",
   "Manage officers and groups across all cities": "सभी शहरों में अधिकारियों और समूहों का प्रबंधन",
   "Settings": "सेटिंग्स",
-  "Prototype configuration": "प्रोटोटाइप कॉन्फ़िगरेशन",
+  "Account settings": "खाता सेटिंग",
   "Document": "दस्तावेज़",
   "Total Scans": "कुल स्कैनिंग",
   "Violations": "उल्लंघन",
@@ -249,7 +249,7 @@ const HI = {
   "Deployment": "तैनाती",
   "Change Password": "पासवर्ड बदलें",
   "Current password": "वर्तमान पासवर्ड",
-  "New password (min 6 characters)": "नया पासवर्ड (न्यूनतम 6 अक्षर)",
+  "New password (min 12 characters)": "नया पासवर्ड (न्यूनतम 12 अक्षर)",
   "Update": "अपडेट करें",
   "Language": "भाषा",
   "Interface language": "इंटरफ़ेस भाषा",
@@ -310,7 +310,7 @@ const HI = {
   "Remove officer": "अधिकारी हटाएँ",
   "Their past scans stay on record.": "उनकी पुरानी स्कैनिंग रिकॉर्ड में रहेंगी।",
   "Password updated. Signing out…": "पासवर्ड अपडेट। साइन आउट…",
-  "New password must be at least 6 characters.": "नया पासवर्ड कम से कम 6 अक्षर का होना चाहिए।",
+  "New password must be at least 12 characters.": "नया पासवर्ड कम से कम 12 अक्षर का होना चाहिए।",
   "Could not update password.": "पासवर्ड अपडेट नहीं हो सका।",
   "Language saved": "भाषा सेव हुई",
   "Could not save language.": "भाषा सेव नहीं हुई।",
@@ -714,7 +714,7 @@ const TITLES = {
   rules: ["Rules", "PCR 2011 reference — what OCR verifies and what it cannot"],
   map: ["Map View", "Zones, heat overlays and follow-up density"],
   team: ["Team Management", "Manage officers and groups across all cities"],
-  settings: ["Settings", "Prototype configuration"],
+  settings: ["Settings", "Account settings"],
 };
 
 let _leafletMap = null;
@@ -3183,7 +3183,7 @@ function paintTeam(el) {
       ${o.status !== "Active" ? `<button data-act="Active" data-id="${esc(o.id)}">Set Active</button>` : ""}
       ${o.status !== "On Leave" ? `<button data-act="On Leave" data-id="${esc(o.id)}">Set On Leave</button>` : ""}
       ${o.status !== "Suspended" ? `<button data-act="Suspended" data-id="${esc(o.id)}">Suspend</button>` : ""}
-      <button class="danger" data-remove="${esc(o.id)}">Remove</button>`;
+      ${CLOUD_APP ? "" : `<button class="danger" data-remove="${esc(o.id)}">Remove</button>`}`;
     menu.classList.add("open");
     menu.dataset.target = id;
     const mw = 170;
@@ -3208,6 +3208,8 @@ function closeKebabMenu() {
   menu.innerHTML = "";
 }
 
+const CLOUD_APP = document.body.hasAttribute("data-cloud");
+
 function ensureTeamDrawer() {
   if (document.getElementById("team-drawer")) return;
   const wrap = document.createElement("div");
@@ -3223,6 +3225,8 @@ function ensureTeamDrawer() {
       <div class="drawer-field"><span>Phone Number *</span>
         <div class="phone-row"><select id="to-code" aria-label="Country code"><option value="+91">+91</option><option value="+1">+1</option><option value="+44">+44</option><option value="+61">+61</option></select><input id="to-phone" placeholder="98765 43210" autocomplete="off"></div></div>
       <label class="drawer-field"><span>Employee ID *</span><input id="to-id" placeholder="e.g. OFF1234" autocomplete="off"></label>
+      ${CLOUD_APP ? `<label class="drawer-field"><span id="to-password-label">Password *</span>
+        <input id="to-password" type="password" autocomplete="new-password" minlength="12" maxlength="256" placeholder="12 to 256 characters"></label>` : ""}
       <div class="drawer-field"><span>Role *</span><div class="cdrop" id="to-role"></div></div>
       <div class="drawer-sec">City &amp; Assignment</div>
       <div class="drawer-field"><span>City *</span><div class="cdrop" id="to-city-dd"></div>
@@ -3232,9 +3236,9 @@ function ensureTeamDrawer() {
       <div class="drawer-sec">Additional Details</div>
       <div class="drawer-field"><span>Profile Photo</span>
         <label class="photo-drop"><input type="file" id="to-photo" accept="image/*" hidden><span class="photo-ic">${I("upload", 18)}</span><b>Click to upload photo</b><span class="muted small">or drag and drop · PNG, JPG (Max 2MB)</span><span class="muted small" id="to-photo-name"></span></label></div>
-      <div class="muted small" id="team-form-msg" style="min-height:18px;"></div>
+      <div class="muted small" id="team-form-msg" role="status" style="min-height:18px;"></div>
       <div class="drawer-actions"><button class="btn btn-outline btn-sm" id="team-cancel">Cancel</button><button class="btn btn-gradient btn-sm" id="team-submit">Add Officer</button></div>
-      <p class="muted small">The officer signs in on the inspect app with <b>Employee ID + Full Name</b> immediately after creation.</p>
+      <p class="muted small">The officer signs in on the inspect app with <b>Employee ID + ${CLOUD_APP ? "password" : "Full Name"}</b> immediately after creation.</p>
     </aside>`;
   while (wrap.firstChild) document.body.appendChild(wrap.firstChild);
   const close = (ev) => { ev && ev.stopPropagation(); closeDrawerOnly(null); };
@@ -3260,6 +3264,10 @@ function openDrawer(el, editId) {
   tm.editing = editId || null;
   tm.drawer = true;
   ensureTeamDrawer();
+  if (CLOUD_APP) {
+    $("#to-password").value = "";
+    $("#to-password-label").textContent = tm.editing ? "Reset password (leave blank to keep current)" : "Password *";
+  }
   const bd = $("#team-backdrop");
   const dr = $("#team-drawer");
   dr.dataset.wired = "";
@@ -3268,10 +3276,12 @@ function openDrawer(el, editId) {
   dr.classList.add("open");
   document.body.style.overflow = "hidden";
   wireDrawer(el);
+  $("#to-name").focus();
 }
 function closeDrawerOnly(el) {
   const tm = state.team;
   tm.drawer = false; tm.editing = null;
+  if ($("#to-password")) $("#to-password").value = "";
   const bd = $("#team-backdrop");
   const dr = $("#team-drawer");
   if (bd) bd.classList.remove("open");
@@ -3383,6 +3393,14 @@ async function submitTeamDrawer() {
     name, email, phone: `${code} ${phoneInput}`,
     team_role: role, role, city, reporting_to: rep, status,
   };
+  const password = $("#to-password")?.value || "";
+  if (CLOUD_APP && (password || !tm.editing)) {
+    if (password.trim().length < 12 || password.length > 256) {
+      $("#to-password").focus();
+      return say("Choose an officer password with 12 to 256 characters.");
+    }
+    payload.password = password;
+  }
   try {
     let res;
     if (tm.editing) {
@@ -3397,7 +3415,7 @@ async function submitTeamDrawer() {
       });
     }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok || data.error) throw new Error(data.error || "Could not save officer.");
+    if (!res.ok || data.error) throw new Error(data.detail || data.error || "Could not save officer.");
     tm.page = 1;
     invalidate("/api/dashboard/officers");
     const fresh = await api("/api/dashboard/officers");
@@ -3425,7 +3443,7 @@ async function vSettings(el) {
       <p class="sub">Replace the initial supervisor password — all sessions sign out afterwards</p>
       <div class="inline-form">
         <input id="pw-current" type="password" placeholder="Current password" autocomplete="current-password">
-        <input id="pw-new" type="password" placeholder="New password (min 6 characters)" autocomplete="new-password">
+        <input id="pw-new" type="password" placeholder="New password (min 12 characters)" autocomplete="new-password">
         <button class="btn btn-gradient btn-sm" id="pw-change">Update</button>
       </div>
       <div class="muted" id="pw-msg" style="margin-top:10px;"></div>
@@ -3440,7 +3458,7 @@ async function vSettings(el) {
     </div>
     <div class="card">
       <h2>${t("Live Data Pipeline")}</h2>
-      <p class="sub">Everything here is live — no demo data</p>
+      <p class="sub">Service status</p>
       <div class="det-kv"><span class="k">Officer scans</span><span class="v">/inspect → MongoDB scans collection → this dashboard (live)</span></div>
       <div class="det-kv"><span class="k">Officer roster</span><span class="v">Team Management → officers table → login checks</span></div>
       <div class="det-kv"><span class="k">Refresh</span><span class="v">Manual Refresh buttons + a "New scans" pill — pages never reload on their own</span></div>
@@ -3453,7 +3471,7 @@ async function vSettings(el) {
     const msg = $("#pw-msg");
     const current = $("#pw-current").value;
     const next = $("#pw-new").value;
-    if (next.length < 6) { msg.textContent = "New password must be at least 6 characters."; return; }
+    if (next.trim().length < 12) { msg.textContent = "New password must be at least 12 characters."; return; }
     const res = await fetch("/api/auth/change-password", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeader() },

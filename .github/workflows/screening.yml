@@ -19,9 +19,18 @@ jobs:
       - run: python -m pip install -r requirements-test.txt
       - run: python -m pip check
       - run: python scripts/smoke_test.py
+      - name: Start isolated MongoDB for restart and rollback tests
+        run: |
+          docker run -d --name scan-db -p 127.0.0.1:27963:27017 mongo:7 --replSet scanTest --bind_ip_all
+          timeout 60 bash -c 'until docker exec scan-db mongosh --quiet --eval "db.adminCommand({ping:1})" >/dev/null 2>&1; do sleep 1; done'
+          docker exec scan-db mongosh --quiet --eval 'rs.initiate()'
+          timeout 60 bash -c 'until docker exec scan-db mongosh --quiet --eval "quit(db.hello().isWritablePrimary ? 0 : 1)"; do sleep 1; done'
       - run: python -m unittest discover -s tests -v
+        env:
+          COMPLISCAN_TEST_MONGO_PORT: "27963"
       - run: python -m unittest discover -s tests -v
         working-directory: finetuneocr/project/backend
       - run: node --test tests/*.test.cjs
+      - run: node --check static/landing.js && node --check static/camera.js
       - run: node --check static/catalogue.js
       - run: node --check static/app.js && node --check static/supervise/dashboard.js

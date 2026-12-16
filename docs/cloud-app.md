@@ -1,0 +1,57 @@
+# Running CompliScan in the cloud
+
+[Sign in](https://compliscan-sih.vercel.app/login) · [Release checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml)
+
+## Accounts
+
+Select the role on the login page. Each account needs an ID and a password. A fresh cloud database starts with supervisor `SUP001` and officer `OFF001`. The service owner supplies separate initial passwords in Render. Never share them in a repository, report, issue or screenshot.
+
+- Supervisors can change their password under **Settings**. This signs out their existing sessions.
+- Under **Team Management**, add an officer with a unique ID and password. To reset a password, edit the officer. An empty reset field keeps the existing password. Password changes and suspension revoke officer sessions.
+- The password fields in Render are used when creating the initial accounts. Changing those settings does not reset existing accounts. Keep the supervisor password in a password manager. There is no email recovery flow.
+- Suspending an officer retains the account ID and inspection records. The officer's name alone cannot grant access.
+
+## Storage and privacy
+
+The Docker image runs FastAPI and RapidOCR together. Render's local disk holds temporary work files. MongoDB Atlas holds the accounts, sessions, inspections, follow-ups, photo copies, annotations and compressed OCR snapshots. Every initial inspection and recapture uses a MongoDB transaction with majority write concern. An unsuccessful write never silently falls back to temporary history. If acknowledgement fails, reopen **History** before resubmitting.
+
+The browser sends up to two photos per upload, reducing larger images to at most 2 MP. The server normalizes images before storage. Keep the camera originals separately if you need full resolution or the original file bytes. The application checks saved file hashes on retrieval. Authorized officers, assigned reviewers and supervisors can access relevant evidence through authenticated routes.
+
+The cloud configuration disables GPS capture, Cloudinary, Gemini and the optional YOLO model. If enabled by the officer, catalogue lookup can send a product barcode to Open Food Facts. OCR runs on Render.
+
+## Configure the services
+
+1. Create a dedicated free Atlas M0 cluster. Grant a database user only `readWrite` on the application database, scoped to that cluster. Add the [Render service's outbound IP ranges](https://render.com/docs/outbound-ip-addresses) to the project access list. These ranges are shared within the region. Never grant unrestricted internet access.
+2. Deploy the [Dockerfile](../Dockerfile) as a single free Render web service with health path `/ready`. Set the following in [Render's environment settings](https://render.com/docs/configure-environment-variables). Keep automatic deployments off until the release checks have passed.
+
+   | Variable | Purpose |
+   | --- | --- |
+   | `MONGODB_URI` | Private Atlas SRV connection string with TLS and the database user's credentials |
+   | `MONGODB_DB_NAME` | Database covered by the user's role |
+   | `COMPLISCAN_SUPERVISOR_PASSWORD` | Initial supervisor secret, 32–256 characters |
+   | `COMPLISCAN_OFFICER_PASSWORD` | Different initial officer secret, 32–256 characters |
+
+3. Confirm that `/ready` returns HTTP 200. It checks both the embedded OCR engine and database connectivity. For startup failures, check the Atlas network list, cluster status, database name, user role and Render environment keys.
+4. Generate a fresh frontend directory with the public HTTPS origin of that Render service. Deploy only the generated directory to Vercel as a static site, without server secrets.
+
+   ```sh
+   python scripts/vercel_app.py "$RENDER_ORIGIN" dist/cloud
+   ```
+
+5. Check login, capture, reopening an inspection after a restart, supervisor access and logout against a separate test database. Release the frontend and backend together. Revert to a compatible version if verification fails. Never point a development instance at the cloud database.
+
+## Free service limits
+
+[Render Free](https://render.com/docs/free) sleeps after inactivity. The first request may be slow. [Atlas Free](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/) has 0.5 GB of space and can pause after 30 days without connections. Photos can fill that allowance quickly. Monitor storage in Atlas. When space runs out, writes can fail. CompliScan does not automatically delete old cases.
+
+Atlas M0 does not include managed backups. Arrange encrypted, access-controlled exports of the whole database, including the evidence collection. Use a quiet period for a consistent export, restore to a separate database and verify that a saved inspection and both photo versions open. Database persistence alone does not guarantee recovery or continuous availability.
+
+## Test storage
+
+Use a dedicated, disposable MongoDB replica set listening on loopback. Set `COMPLISCAN_TEST_MONGO_PORT` to its port. The tests generate a random database name and remove only that database. They never use the configured cloud URI.
+
+```sh
+python -m unittest discover -s tests -p test_persistent_cloud.py -v
+```
+
+The [CI workflow](../.github/workflows/screening.yml) starts its own replica. It checks restart recovery, access control, session revocation, append-only recapture, failed-write rollback and integrity checks.

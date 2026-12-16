@@ -9,7 +9,7 @@ import numpy as np
 from fastapi import HTTPException
 from PIL import Image
 
-from .config import CLOUD_DEMO
+from .config import CLOUD_APP
 from .declarations.extractor import extract_fields
 from .declarations.validation import invalid_reason, normalized_quantity
 from .finetuneocr import recognize_corrected, recognize_preview
@@ -20,7 +20,7 @@ _slots = BoundedSemaphore(2)
 
 def reduced_copy(image):
     photo = Image.fromarray(cv2.cvtColor(image, cv2.COLOR_BGR2RGB))
-    side = 896 if CLOUD_DEMO else 1280
+    side = 896 if CLOUD_APP else 1280
     photo.thumbnail((side, side), Image.Resampling.BILINEAR)
     return photo
 

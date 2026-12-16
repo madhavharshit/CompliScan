@@ -7,7 +7,7 @@ import cv2
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from . import db
+from . import db, evidence_store
 from .barcodes import read_codes
 from .catalogue_comparison import compare_catalogue, compare_recapture
 from .open_food_facts import Catalogue
@@ -20,7 +20,7 @@ from .preprocessing import apply_corrected, capture_corrected
 from .preview import preview_declarations, recognize_reduced
 from . import storage as cloud_store
 from .compliance import correct_declaration, evaluate, load_rules, reassess
-from .config import CLOUD_DEMO, RULES_PATH, RUN_DIR, STATIC_DIR, UPLOAD_DIR, OFF_CACHE, OFF_MODE, SMALL_PRINT_ENABLED
+from .config import CLOUD_APP, RULES_PATH, RUN_DIR, STATIC_DIR, UPLOAD_DIR, OFF_CACHE, OFF_MODE, SMALL_PRINT_ENABLED
 from .evidence import annotate
 from .declarations.extractor import extract_fields
 from .declarations.gemini import GeminiSemanticResolver
@@ -30,26 +30,54 @@ from .ocr import MAX_UPLOAD_BYTES, image_quality, prepare_upload, assess_readabi
 app = FastAPI(title="CompliScan", version="0.2.0")
 catalogue = Catalogue(OFF_CACHE, OFF_MODE)
 # Cloud frontend uses same-origin rewrites, including the evidence cookie.
-if not CLOUD_DEMO:
+if not CLOUD_APP:
     from fastapi.middleware.cors import CORSMiddleware
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 else:
     from asyncio import Lock
     cv2.setNumThreads(1)
     scan_slot = Lock()
+    from pymongo.errors import PyMongoError
+
+    @app.exception_handler(PyMongoError)
+    async def storage_error(request, exc):
+        return JSONResponse({"detail": "Storage unavailable. Check History before retrying."}, 503)
+
+    from functools import lru_cache
+    from time import monotonic
+    from collections import deque
+
+    @lru_cache(maxsize=1024)
+    def login_attempts(host):
+        return deque(maxlen=15)
+
+    def login_allowed(host):
+        times = login_attempts(host)
+        now = monotonic()
+        if len(times) == times.maxlen and now - times[0] < 60:
+            return False
+        times.append(now)
+        return True
 
     @app.middleware("http")
-    async def demo_limits(request, call_next):
-        if request.method == "POST":
+    async def cloud_limits(request, call_next):
+        if request.method == "POST" and request.url.path.rstrip("/") == "/api/auth/login":
+            if not login_allowed(request.client.host if request.client else "unknown"):
+                return JSONResponse({"detail": "Too many attempts. Try again in a minute."}, 429)
+
+        if request.method in {"POST", "PATCH"}:
             length = request.headers.get("content-length", "")
             if not length.isdecimal() or len(length) > 9 or int(length) > 12 * 1024 * 1024:
-                return JSONResponse({"detail": "Demo request exceeds 12 MB or lacks length"}, 413)
+                return JSONResponse({"detail": "Request exceeds 12 MB or lacks length"}, 413)
             if request.url.path.rstrip("/").endswith(("/scan", "/recapture", "/preview")):
                 if scan_slot.locked():
-                    return JSONResponse({"detail": "Demo scanner busy. Retry shortly."}, 429)
+                    return JSONResponse({"detail": "Scanner busy. Retry shortly."}, 429)
                 async with scan_slot:
-                    return await call_next(request)
-        return await call_next(request)
+                    return _no_cache(await call_next(request))
+        response = await call_next(request)
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
 
     @app.get("/ready", include_in_schema=False)
     def ready():
@@ -76,8 +104,8 @@ def _db_startup():
     try:
         db.init_db()
     except Exception as e:
-        if CLOUD_DEMO:
-            raise
+        if CLOUD_APP:
+            raise RuntimeError("Cannot initialize cloud database. Check Atlas and Render configuration.") from None
         print(f"[db] startup retry failed: {e}")
 
 SUPERVISE_DIR = STATIC_DIR / "supervise"
@@ -85,6 +113,10 @@ SUPERVISE_DIR = STATIC_DIR / "supervise"
 def _tag(request: Request, obj_or_fn) -> Response:
     """ETag/304 for heavy list GETs. When the client's cached copy is current
     (no data mutations since), the expensive query never even runs."""
+    if CLOUD_APP:
+        # Process-local version counters can repeat after Render restarts.
+        value = obj_or_fn() if callable(obj_or_fn) else obj_or_fn
+        return _no_cache(Response(json.dumps(value, default=str), media_type="application/json"))
     etag = 'W/"' + hashlib.sha1((request.headers.get("authorization", "") + str(db.data_version()) + request.url.path + request.url.query).encode()).hexdigest()[:24] + '"'
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Authorization"})
@@ -106,16 +138,17 @@ def root():
 @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
 def login_page():
     html = (STATIC_DIR / "landing.html").read_text()
-    return _no_cache(HTMLResponse(html.replace("<body>", "<body data-demo>") if CLOUD_DEMO else html))
+    return _no_cache(HTMLResponse(html.replace("<body>", "<body data-cloud>") if CLOUD_APP else html))
 
 @app.get("/inspect", response_class=HTMLResponse)
 def inspect():
     html = (STATIC_DIR / "index.html").read_text()
-    return _no_cache(HTMLResponse(html.replace("<body>", "<body data-demo>") if CLOUD_DEMO else html))
+    return _no_cache(HTMLResponse(html.replace("<body>", "<body data-cloud>") if CLOUD_APP else html))
 
 @app.get("/supervise", response_class=HTMLResponse)
 def supervise():
-    return _no_cache(HTMLResponse((SUPERVISE_DIR / "index.html").read_text()))
+    html = (SUPERVISE_DIR / "index.html").read_text()
+    return _no_cache(HTMLResponse(html.replace("<body>", "<body data-cloud>") if CLOUD_APP else html))
 
 @app.get("/api/health")
 def health():
@@ -144,11 +177,13 @@ def api_login(payload: dict, request: Request, response: Response):
     role = str(payload.get("role", "")).strip()
     user_id = str(payload.get("id", "")).strip()
     secret = str(payload.get("secret", ""))
+    if CLOUD_APP and (len(secret) > 256 or len(user_id) > 48):
+        raise HTTPException(401, "Invalid credentials")
     try:
         if role == "officer":
             identity = db.verify_officer(user_id, secret)
             if not identity:
-                raise HTTPException(status_code=401, detail="Invalid demo credentials" if CLOUD_DEMO else "Officer ID and name do not match our records")
+                raise HTTPException(status_code=401, detail="Invalid officer credentials" if CLOUD_APP else "Officer ID and name do not match our records")
         elif role == "supervisor":
             row = db.verify_supervisor(user_id, secret)
             if not row:
@@ -178,6 +213,8 @@ def api_logout(response: Response, sess: dict = Depends(session_from_header), au
 @app.post("/api/auth/change-password")
 def api_change_password(payload: dict, sess: dict = Depends(require_roles("supervisor"))):
     new = str(payload.get("new", ""))
+    if CLOUD_APP and not 12 <= len(new.strip()) <= 256:
+        raise HTTPException(400, "Choose a password with 12 to 256 characters.")
     if len(new) < 6:
         raise HTTPException(status_code=400, detail="New password must be at least 6 characters")
     if not db.change_supervisor_password(sess["user_id"], str(payload.get("current", "")), new):
@@ -191,8 +228,8 @@ def preview_photo(image: UploadFile = File(...), sess: dict = Depends(require_ro
 
 
 def _validate_photos(files, views):
-    if CLOUD_DEMO and len(files) > 2:
-        raise HTTPException(422, "Demo supports two photos per upload")
+    if CLOUD_APP and len(files) > 2:
+        raise HTTPException(422, "Cloud app supports two photos per upload")
     if len(files) > 6:
         raise HTTPException(422, "At most six photos per upload")
     if views is not None and (len(views) != len(files) or any(
@@ -205,8 +242,8 @@ def _validate_photos(files, views):
 def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", previous=(),
                     adaptive_ocr=False, region_ocr=False, preprocess_ocr=False, detector_ocr=False,
                     tiled_ocr=False):
-    if CLOUD_DEMO and detector_ocr:
-        raise HTTPException(422, "YOLO is unavailable on the free demo")
+    if CLOUD_APP and detector_ocr:
+        raise HTTPException(422, "YOLO is unavailable on the cloud service")
     prefix = f"{batch}_" if batch else ""
     seen = {im.get("sha256") for im in previous}
     codes = {code for im in previous for code in im.get("barcodes", {}).get("ean13", [])}
@@ -305,7 +342,7 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
                               "view": view,
                               "barcodes": barcodes, "sha256": digest, **extra})
     # Validate the entire batch before sending any photos to shared storage.
-    if cloud_store.is_cloudinary_enabled():
+    if not CLOUD_APP and cloud_store.is_cloudinary_enabled():
         for item in image_results:
             for key in ("original_url", "annotated_url"):
                 name = Path(item[key]).name
@@ -339,6 +376,14 @@ def _serialize_images(image_results):
     return serialized
 
 
+def _scan_workspace():
+    if CLOUD_APP:
+        with TemporaryDirectory() as folder:
+            yield Path(folder)
+    else:
+        yield None
+
+
 @app.post("/api/scan")
 def scan(
     files: list[UploadFile] = File(...),
@@ -354,6 +399,7 @@ def scan(
     lat: str = Form(""),
     lng: str = Form(""),
     parent_run_id: str = Form(""),
+    workspace: Path | None = Depends(_scan_workspace),
     sess: dict = Depends(require_roles("officer", "supervisor")),
 ):
     # FastAPI dispatches a sync handler to its worker pool. OCR uses blocking HTTP.
@@ -361,7 +407,10 @@ def scan(
     if parent_run_id.strip():
         _inspection(parent_run_id.strip(), sess, allow_assignee=True)
     run_id = uuid.uuid4().hex[:12]
-    upload_dir, out_dir = UPLOAD_DIR/run_id, RUN_DIR/run_id
+    if CLOUD_APP:
+        upload_dir, out_dir = workspace / "uploads", workspace / "results"
+    else:
+        upload_dir, out_dir = UPLOAD_DIR/run_id, RUN_DIR/run_id
     upload_dir.mkdir(parents=True, exist_ok=True); out_dir.mkdir(parents=True, exist_ok=True)
     image_results, warnings = _process_photos(files, views, run_id, upload_dir, out_dir,
                                               adaptive_ocr=adaptive_ocr, region_ocr=region_ocr,
@@ -371,12 +420,12 @@ def scan(
         return {"error": "No readable images were uploaded.", "warnings": warnings}
     rules = load_rules(RULES_PATH)
     compliance = evaluate(image_results, rules)
-    response = {"inspection_id":f"LM-DEMO-{run_id.upper()}", "backend_requested":backend, "rule_set_id":rules["rule_set_id"], "disclaimer":rules["disclaimer"], "legal_notice":rules.get("legal_notice"), "warnings":warnings, "images":[], "compliance":compliance}
+    response = {"inspection_id":f"LM-{run_id.upper()}", "backend_requested":backend, "rule_set_id":rules["rule_set_id"], "disclaimer":rules["disclaimer"], "legal_notice":rules.get("legal_notice"), "warnings":warnings, "images":[], "compliance":compliance}
     response["images"] = _serialize_images(image_results)
     if len({code for im in image_results for code in im["barcodes"].get("ean13", [])}) > 1:
         warnings.append("Different EAN-13 codes detected. Check that all photos show the same product.")
     (out_dir/"result.json").write_text(json.dumps(response, indent=2, ensure_ascii=False))
-    # Raw OCR snapshots stay local. MongoDB holds the authoritative assessment.
+    # The authoritative assessment remains separate from immutable OCR snapshots.
     if compare_food:
         response["catalogue"] = compare_catalogue(image_results, compliance["fields"], catalogue)
     response["revision"] = 0
@@ -386,7 +435,8 @@ def scan(
     # ---- shared database: attribution comes from the signed-in session ----
     officer_id = sess["user_id"]
     officer_name = sess.get("name") or officer_id
-    db.upsert_officer(officer_id, officer_name, sess.get("dept") or "Legal Metrology Department")
+    if not CLOUD_APP:
+        db.upsert_officer(officer_id, officer_name, sess.get("dept") or "Legal Metrology Department")
     try:
         lat_f = float(lat) if str(lat).strip() not in ("", "None") else None
         lng_f = float(lng) if str(lng).strip() not in ("", "None") else None
@@ -395,7 +445,7 @@ def scan(
     # If the phone couldn't reverse-geocode, derive city server-side so the
     # heatmap can still group by region.
     city_val = (city or "").strip() or "Unknown"
-    if CLOUD_DEMO:
+    if CLOUD_APP:
         lat_f = lng_f = None
     if city_val == "Unknown" and lat_f is not None and lng_f is not None:
         try:
@@ -417,7 +467,7 @@ def scan(
         review=summary["review"] + summary["not_assessable"], has_conflict=has_conflict,
         officer_id=officer_id, officer_name=officer_name)
     parent_clean = (parent_run_id or "").strip() or None
-    db.insert_scan({
+    record = {
         "run_id": run_id,
         "inspection_id": response["inspection_id"],
         "officer_id": officer_id or None,
@@ -448,7 +498,12 @@ def scan(
             "images": [_stored_image(im) for im in response["images"]],
         },
         "has_result": 1,
-    })
+    }
+    if CLOUD_APP:
+        evidence_store.commit(run_id, out_dir, image_results, "result.json",
+                              lambda session: db.insert_scan(record, session=session))
+    else:
+        db.insert_scan(record)
     # If this scan is a re-visit, move the parent follow-up to IN_PROGRESS.
     if parent_clean:
         try:
@@ -473,7 +528,7 @@ def _inspection(run_id: str, sess: dict, allow_assignee: bool = False) -> dict:
 def _evidence_cookie(response, request, token):
     # Same-origin <img> requests cannot set the normal Authorization header.
     response.set_cookie("inspection_session", token, path="/files", httponly=True,
-                        secure=CLOUD_DEMO or request.url.scheme == "https", samesite="strict")
+                        secure=CLOUD_APP or request.url.scheme == "https", samesite="strict")
 
 
 def _current_result(row):
@@ -498,7 +553,14 @@ def local_evidence(run_id: str, filename: str, request: Request):
     url = f"/files/{run_id}/{filename}"
     images = _current_result(row).get("images", [])
     path = RUN_DIR / run_id / filename
-    if not any(url in (im.get("original_url"), im.get("annotated_url")) for im in images) or not path.is_file():
+    if not any(url in (im.get("original_url"), im.get("annotated_url")) for im in images):
+        raise HTTPException(404, "Evidence unavailable")
+    if CLOUD_APP:
+        from mimetypes import guess_type
+        return _no_cache(Response(evidence_store.read(run_id, filename),
+                                  media_type=guess_type(filename)[0] or "application/octet-stream",
+                                  headers={"X-Content-Type-Options": "nosniff"}))
+    if not path.is_file():
         raise HTTPException(404, "Evidence unavailable")
     return _no_cache(FileResponse(path))
 
@@ -534,12 +596,14 @@ def _with_boxes(run_id, result):
     boxes = {}
     for filename in files:
         try:
-            raw = json.loads((RUN_DIR / run_id / filename).read_text())
+            raw = (evidence_store.snapshot(run_id, filename) if CLOUD_APP
+                   else json.loads((RUN_DIR / run_id / filename).read_text()))
             if raw.get("inspection_id") == result.get("inspection_id"):
                 for image in raw.get("images", []):
                     boxes[image["image_id"]] = {k: image[k] for k in RAW_BOXES if k in image}
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            pass
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            if CLOUD_APP:
+                raise HTTPException(503, "Could not restore the OCR record.") from exc
     return {**result, "images": [{**im, "boxes": [], **boxes.get(im.get("image_id"), {})}
                                  for im in result.get("images", [])]}
 
@@ -578,8 +642,9 @@ def recapture(run_id: str, revision: int = Form(...), target: str = Form(...),
     # Distinct filenames even if two requests race for the same revision.
     batch = uuid.uuid4().hex
     folder = RUN_DIR / run_id
-    folder.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=folder) as staging:
+    if not CLOUD_APP:
+        folder.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=None if CLOUD_APP else folder) as staging:
         work = Path(staging)
         additions, warnings = _process_photos(files, views, run_id, work / "uploads", work,
                                               batch=batch, previous=images, adaptive_ocr=adaptive_ocr,
@@ -600,16 +665,21 @@ def recapture(run_id: str, revision: int = Form(...), target: str = Form(...),
             event["comparisons"] = compare_recapture(result, additions)
         raw = {"inspection_id": result["inspection_id"], "images": serialized}
         (work / f"result_{batch}.json").write_text(json.dumps(raw, ensure_ascii=False))
-        paths = []
-        for path in work.iterdir():
-            if path.is_file():
-                paths.append(path.rename(folder / path.name))
+        def append(**options):
+            if not db.save_recapture(row, assessment, extra, warnings, event, **options):
+                raise HTTPException(409, "Inspection changed. Reopen it from History.")
 
-    if not db.save_recapture(row, assessment, extra, warnings, event):
-        # Only these unreferenced files belong to the losing request.
-        for path in paths:
-            path.unlink(missing_ok=True)
-        raise HTTPException(409, "Inspection changed. Reopen it from History.")
+        if CLOUD_APP:
+            evidence_store.commit(run_id, work, additions, f"result_{batch}.json",
+                                  lambda session: append(session=session))
+        else:
+            paths = [path.rename(folder / path.name) for path in work.iterdir() if path.is_file()]
+            try:
+                append()
+            except HTTPException:
+                for path in paths:
+                    path.unlink(missing_ok=True)
+                raise
     updated = {**result, "images": images + extra, "compliance": assessment, "revision": revision + 1,
                "warnings": result.get("warnings", []) + warnings,
                "recaptures": result.get("recaptures", []) + [event],
@@ -846,6 +916,8 @@ def api_officer_add(payload: dict, _sup: dict = Depends(require_roles("superviso
     name = str(payload.get("name", "")).strip()
     if not officer_id:
         return {"error": "Officer ID is required"}
+    if CLOUD_APP and not re.fullmatch(r"[A-Z0-9_-]{2,48}", officer_id):
+        raise HTTPException(422, "Use 2–48 uppercase letters, numbers, hyphens or underscores for the ID.")
     if not name:
         return {"error": "Full name is required"}
     city = str(payload.get("city", "") or "").strip() or "Unknown"
@@ -859,6 +931,7 @@ def api_officer_add(payload: dict, _sup: dict = Depends(require_roles("superviso
             city=city,
             status=str(payload.get("status", "") or "Active"),
             reporting_to=str(payload.get("reporting_to", "") or ""),
+            password=payload["password"] if isinstance(payload.get("password"), str) else "",
         )
     except ValueError as exc:
         return {"error": str(exc)}
@@ -867,7 +940,11 @@ def api_officer_add(payload: dict, _sup: dict = Depends(require_roles("superviso
 
 @app.patch("/api/dashboard/officers/{officer_id}")
 def api_officer_update(officer_id: str, payload: dict, _sup: dict = Depends(require_roles("supervisor"))):
-    if not db.update_officer(officer_id, payload or {}):
+    try:
+        found = db.update_officer(officer_id, payload or {})
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if not found:
         raise HTTPException(status_code=404, detail="Officer not found")
     return {"status": "ok"}
 

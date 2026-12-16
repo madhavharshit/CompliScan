@@ -21,12 +21,8 @@ def build(origin, out):
         dest.parent.mkdir(parents=True, exist_ok=True)
         data = source.read_bytes()
         if source.suffix == ".html":
-            data = data.replace(b"<body>", b"<body data-demo>")
-        if name == "static/index.html":
-            data = data.replace(b"<body data-demo>", b"<body data-demo data-sample>")
+            data = data.replace(b"<body>", b"<body data-cloud>")
         dest.write_bytes(data)
-    sample = ROOT / "sample_images" / "sample_compliant.png"
-    (out / "static" / sample.name).write_bytes(sample.read_bytes())
     views = {"/": "landing", "/login": "landing", "/inspect": "index", "/supervise": "supervise/index"}
     rewrites = [dict(source=url, destination=f"/static/{page}.html") for url, page in views.items()]
     for route in ("/api/:path*", "/files/:path*"):

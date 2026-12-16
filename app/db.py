@@ -4,8 +4,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from pymongo import MongoClient, ASCENDING
+from pymongo.errors import DuplicateKeyError
 
-from .config import CLOUD_DEMO, MONGODB_URI, MONGODB_DB_NAME
+from .config import CLOUD_APP, MONGODB_URI, MONGODB_DB_NAME
 
 _session_lifetime = timedelta(days=7)
 DEFAULT_SUPERVISOR_ID = "SUP001"
@@ -28,17 +29,16 @@ _mongo_db: Optional = None
 def _client() -> MongoClient:
     global _mongo_client, _mongo_db
     if _mongo_client is None:
-        if CLOUD_DEMO:
-            import mongomock
-            _mongo_client = mongomock.MongoClient()
-        else:
-            import certifi
-            _mongo_client = MongoClient(
-                MONGODB_URI,
-                serverSelectionTimeoutMS=10000,
-                **({"tlsCAFile": certifi.where()} if MONGODB_URI.startswith("mongodb+srv://") else {}),
-                retryWrites=True,
-            )
+        if CLOUD_APP and not MONGODB_URI.startswith("mongodb+srv://"):
+            raise RuntimeError("Cloud storage requires an Atlas SRV connection")
+        import certifi
+        _mongo_client = MongoClient(
+            MONGODB_URI,
+            serverSelectionTimeoutMS=10000,
+            **({"tlsCAFile": certifi.where()} if MONGODB_URI.startswith("mongodb+srv://") else {}),
+            **({"tls": True, "tlsInsecure": False} if CLOUD_APP else {}),
+            retryWrites=True,
+        )
         _mongo_db = _mongo_client[MONGODB_DB_NAME]
         _ensure_indexes()
         global _data_version
@@ -62,6 +62,8 @@ def _sessions():
     return _get_db()["sessions"]
 
 def _ensure_indexes() -> None:
+    if CLOUD_APP:
+        _get_db()["evidence"].create_index([("run_id", 1), ("filename", 1)], unique=True)
     _sessions().create_index("expires_at", expireAfterSeconds=0)
     _scans().create_index("run_id", unique=True)
     _scans().create_index([("officer_id", ASCENDING)])
@@ -77,28 +79,34 @@ def _ensure_indexes() -> None:
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
-def demo_credentials():
+def bootstrap_credentials():
     keys = ("COMPLISCAN_SUPERVISOR_PASSWORD", "COMPLISCAN_OFFICER_PASSWORD")
     supervisor, officer = (os.getenv(key, "") for key in keys)
-    if min(len(supervisor), len(officer)) < 32 or supervisor == officer:
-        raise RuntimeError("Configure two distinct random demo passwords of at least 32 characters")
+    if not all(32 <= len(value) <= 256 for value in (supervisor, officer)) or supervisor == officer:
+        raise RuntimeError("Configure two distinct random initial passwords of at least 32 characters")
     return supervisor, officer
 
 
 def init_db() -> None:
     password = DEFAULT_SUPERVISOR_PASSWORD
-    if CLOUD_DEMO:
-        password, _ = demo_credentials()
-        upsert_officer("DEMO", "Demo Officer")
+    if CLOUD_APP:
+        password, officer = bootstrap_credentials()
+        hello = _client().admin.command("hello")
+        if not hello.get("setName") and hello.get("msg") != "isdbgrid":
+            raise RuntimeError("Cloud storage requires MongoDB transactions")
+        # Credentials are for first setup only. Never overwrite a changed password.
+        _officers().update_one({"_id": "OFF001"}, {"$setOnInsert": {
+            "name": "Inspection Officer", "team_role": "Inspector", "status": "Active",
+            "password_hash": hash_password(officer), "created_at": now_iso(),
+        }}, upsert=True)
     _ensure_indexes()
     if _users().count_documents({"role": "supervisor"}) == 0:
-        _users().insert_one({
-            "_id": DEFAULT_SUPERVISOR_ID,
+        _users().update_one({"_id": DEFAULT_SUPERVISOR_ID}, {"$setOnInsert": {
             "name": "Supervisor",
             "role": "supervisor",
             "password_hash": hash_password(password),
             "created_at": now_iso(),
-        })
+        }}, upsert=True)
 
 def backfill_runs() -> int:
     return 0
@@ -122,7 +130,7 @@ def upsert_officer(officer_id: str, name: str, dept: str = "Legal Metrology Depa
         upsert=True,
     )
 
-def insert_scan(record: dict) -> None:
+def insert_scan(record: dict, *, session=None) -> None:
     bump_version()
     doc = {k: v for k, v in record.items()}
     doc["_id"] = record["run_id"]
@@ -132,7 +140,7 @@ def insert_scan(record: dict) -> None:
     doc.setdefault("parent_run_id", None)
     if "follow_up" not in doc or not isinstance(doc.get("follow_up"), dict):
         doc["follow_up"] = default_followup()
-    _scans().replace_one({"_id": record["run_id"]}, doc, upsert=True)
+    _scans().insert_one(doc, session=session)
 
 
 # ============================================================
@@ -633,15 +641,16 @@ def get_followup_overview() -> dict:
 
 def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 200_000).hex()
-    return f"pbkdf2${salt}${digest}"
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 600_000).hex()
+    return f"pbkdf2-v2${salt}${digest}"
 
 def check_password(password: str, stored: str | None) -> bool:
     try:
         algo, salt, digest = (stored or "").split("$")
-        if algo != "pbkdf2":
+        if algo not in {"pbkdf2", "pbkdf2-v2"}:
             return False
-        candidate = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 200_000).hex()
+        iterations = 600_000 if algo == "pbkdf2-v2" else 200_000
+        candidate = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), iterations).hex()
         return secrets.compare_digest(candidate, digest)
     except Exception:
         return False
@@ -653,8 +662,8 @@ def verify_officer(officer_id: str, name: str) -> dict | None:
     row = _officers().find_one({"_id": officer_id})
     if not row or row.get("status", "Active") != "Active":
         return None
-    if CLOUD_DEMO:
-        if officer_id != "DEMO" or not secrets.compare_digest(name.encode(), demo_credentials()[1].encode()):
+    if CLOUD_APP:
+        if not check_password(name, row.get("password_hash")):
             return None
     elif row["name"].strip().lower() != (name or "").strip().lower():
         return None
@@ -666,25 +675,34 @@ def verify_supervisor(supervisor_id: str, password: str) -> dict | None:
         return None
     return {"id": row["_id"], "name": row["name"]}
 
+def _session_key(token):
+    return hashlib.sha256(token.encode()).hexdigest() if CLOUD_APP else token
+
+
 def create_session(user_id: str, role: str) -> str:
     token = secrets.token_hex(32)
     now = datetime.now(timezone.utc)
     _sessions().insert_one({
-        "_id": token,
+        "_id": _session_key(token),
         "user_id": user_id,
         "role": role,
         "created_at": now.isoformat(),
-        "expires_at": (now + _session_lifetime).isoformat(),
+        "expires_at": now + _session_lifetime,
     })
     return token
 
 def get_session(token: str) -> dict | None:
-    row = _sessions().find_one({"_id": token})
+    row = _sessions().find_one({"_id": _session_key(token)})
     if not row:
         return None
     try:
-        if datetime.fromisoformat(row["expires_at"]) < datetime.now(timezone.utc):
-            _sessions().delete_one({"_id": token})
+        expiry = row["expires_at"]
+        if isinstance(expiry, str):
+            expiry = datetime.fromisoformat(expiry)
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        if expiry <= datetime.now(timezone.utc):
+            _sessions().delete_one({"_id": _session_key(token)})
             return None
     except Exception:
         return None
@@ -709,14 +727,17 @@ def session_identity(user_id: str, role: str) -> dict | None:
     return identity
 
 def delete_session(token: str) -> None:
-    _sessions().delete_one({"_id": token})
+    _sessions().delete_one({"_id": _session_key(token)})
 
 def change_supervisor_password(supervisor_id: str, current: str, new: str) -> bool:
     row = _users().find_one({"_id": supervisor_id, "role": "supervisor"})
     if not row or not check_password(current or "", row.get("password_hash", "")):
         return False
-    _users().update_one({"_id": supervisor_id}, {"$set": {"password_hash": hash_password(new)}})
-    _sessions().delete_many({"user_id": supervisor_id})
+    changed = _users().update_one({"_id": supervisor_id, "password_hash": row["password_hash"]},
+                                  {"$set": {"password_hash": hash_password(new)}})
+    if not changed.matched_count:
+        return False
+    _sessions().delete_many({"user_id": supervisor_id, "role": "supervisor"})
     return True
 
 def flag_scan(run_id: str, column: str) -> dict:
@@ -766,7 +787,7 @@ def save_assessment(row: dict, assessment: dict, event: dict) -> bool:
     return bool(updated.matched_count)
 
 
-def save_recapture(row, assessment, additions, warnings, event):
+def save_recapture(row, assessment, additions, warnings, event, *, session=None):
     """Append to one open inspection, conditional on the officer's last seen revision."""
     changes = _assessment_changes(assessment)
     fields = assessment["fields"]
@@ -778,7 +799,7 @@ def save_recapture(row, assessment, additions, warnings, event):
         "$set": changes, "$inc": {"result.revision": 1},
         "$push": {"result.images": {"$each": additions}, "result.warnings": {"$each": warnings},
                   "result.recaptures": event},
-    })
+    }, session=session)
     if updated.matched_count:
         bump_version()
     return bool(updated.matched_count)
@@ -1021,9 +1042,9 @@ def officer_exists(officer_id: str) -> bool:
 
 def add_officer(officer_id: str, name: str, dept: str = "Legal Metrology Department",
                 email: str = "", phone: str = "", team_role: str = "Inspector",
-                city: str = "Unknown", status: str = "Active", reporting_to: str = "") -> None:
+                city: str = "Unknown", status: str = "Active", reporting_to: str = "", password: str = "") -> None:
     bump_version()
-    """Register an officer so ID + full-name sign-in works immediately."""
+
     oid = (officer_id or "").strip()
     if not oid:
         raise ValueError("Officer ID is required")
@@ -1043,25 +1064,31 @@ def add_officer(officer_id: str, name: str, dept: str = "Legal Metrology Departm
         st = "On Leave"
     if st.lower() == "pending":
         st = "Pending"
-    _officers().update_one(
-        {"_id": oid},
-        {
-            "$set": {
-                "name": clean_name,
-                "dept": clean_dept,
-                "email": (email or "").strip(),
-                "phone": (phone or "").strip(),
-                "team_role": role,
-                "role": role,
-                "city": clean_city,
-                "status": st,
-                "reporting_to": (reporting_to or "").strip(),
-                "last_seen": now_iso(),
-            },
-            "$setOnInsert": {"created_at": now_iso()},
-        },
-        upsert=True,
-    )
+    profile = {
+        "name": clean_name,
+        "dept": clean_dept,
+        "email": (email or "").strip(),
+        "phone": (phone or "").strip(),
+        "team_role": role,
+        "role": role,
+        "city": clean_city,
+        "status": st,
+        "reporting_to": (reporting_to or "").strip(),
+        "last_seen": now_iso(),
+    }
+    if CLOUD_APP:
+        if not 12 <= len(password.strip()) <= 256:
+            raise ValueError("Choose an officer password with 12 to 256 characters.")
+        if oid == DEFAULT_SUPERVISOR_ID:
+            raise ValueError("This ID is reserved.")
+        try:
+            _officers().insert_one({"_id": oid, **profile, "created_at": now_iso(),
+                                    "password_hash": hash_password(password)})
+        except DuplicateKeyError as exc:
+            raise ValueError("This officer ID already exists.") from exc
+    else:
+        _officers().update_one({"_id": oid}, {"$set": profile, "$setOnInsert": {"created_at": now_iso()}},
+                               upsert=True)
 
 
 TEAM_STATUSES = ("Active", "On Leave", "Suspended", "Pending")
@@ -1099,13 +1126,24 @@ def update_officer(officer_id: str, patch: dict) -> bool:
             sets["status"] = norm
     if "reporting_to" in patch:
         sets["reporting_to"] = str(patch.get("reporting_to") or "").strip()
+    if CLOUD_APP and patch.get("password"):
+        password = patch["password"]
+        if not isinstance(password, str) or not 12 <= len(password.strip()) <= 256:
+            raise ValueError("Choose an officer password with 12 to 256 characters.")
+        sets["password_hash"] = hash_password(password)
     if not sets:
         return _officers().find_one({"_id": oid}) is not None
     res = _officers().update_one({"_id": oid}, {"$set": sets})
+    if CLOUD_APP and ("password_hash" in sets or sets.get("status", "Active") != "Active"):
+        _sessions().delete_many({"role": "officer", "user_id": oid})
     return res.matched_count > 0
 
 def remove_officer(officer_id: str) -> None:
     bump_version()
+    if CLOUD_APP:
+        # Keep attribution and prevent ID reuse from exposing previous inspections.
+        update_officer(officer_id, {"status": "Suspended"})
+        return
     _officers().delete_one({"_id": officer_id})
     _scans().update_many({"officer_id": officer_id}, {"$set": {"officer_id": None}})
 
