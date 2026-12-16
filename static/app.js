@@ -902,12 +902,15 @@ function authHeaders(extra = {}) {
   return { ...extra, ...(token ? { Authorization: "Bearer " + token } : {}) };
 }
 
+let signingOut = false;
+
 async function authFetch(path, opts = {}) {
   const res = await fetch(path, {
     ...opts,
     headers: { ...(opts.headers || {}), ...authHeaders() },
   });
   if (res.status === 401 || res.status === 403) {
+    if (signingOut) throw new Error("Signing out");
     localStorage.removeItem(SESSION_KEY);
     location.href = "/login";
     throw new Error("Signed out — please sign in again.");
@@ -998,9 +1001,11 @@ function pushOfficerPrefs() {
 }
 
 async function logout() {
+  if (signingOut) return;
+  signingOut = true;
   try { await authFetch("/api/auth/logout", { method: "POST" }); } catch (e) { /* ignore */ }
   localStorage.removeItem(SESSION_KEY);
-  location.href = "/";
+  location.replace("/login");
 }
 
 function tryGeolocate() {

@@ -857,7 +857,7 @@ async function navigate(view, param, opts = {}) {
   if (!soft) el.innerHTML = warm ? `<div class="loading-wrap loading-tiny"><div class="boot-orb"><span class="boot-orb-ring"></span><span class="boot-orb-core"></span></div></div>`
     : `<div class="loading-wrap"><div class="boot-orb"><span class="boot-orb-ring"></span><span class="boot-orb-core"></span></div><div class="boot-name">CompliScan</div><div class="boot-sub">Preparing your dashboard&hellip;</div></div>`;
   try {
-    if (view === "dashboard") await vDashboard(el);
+    if (view === "dashboard") await vDashboard(el, seq);
     else if (view === "reports") await vReports(el, { keepSearchFocus: soft });
     else if (view === "details") await vDetails(el, param);
     else if (view === "report") await vReport(el, param || state.selectedRun);
@@ -865,7 +865,7 @@ async function navigate(view, param, opts = {}) {
     else if (view === "products") await vProducts(el);
     else if (view === "rules") vRules(el);
     else if (view === "map") await vMap(el);
-    else if (view === "team") await vTeam(el);
+    else if (view === "team") await vTeam(el, seq);
     else if (view === "settings") await vSettings(el);
   } catch (e) {
     if (seq !== state.navSeq) return; // a newer navigation won — drop this stale render
@@ -1102,11 +1102,12 @@ function deltaHtml(val, invert) {
   return `<div class="kpi-delta ${good ? "up" : "down"}">${arrow} ${up ? "+" : ""}${val}%<span> vs previous ${state.dash.days} days</span></div>`;
 }
 
-async function vDashboard(el) {
+async function vDashboard(el, seq) {
   const f = state.dash;
   const [kR, aR, lR] = await Promise.all([
     apiCached(dashKpisUrl()), apiCached("/api/dashboard/scans?limit=500"), apiCached("/api/dashboard/locations"),
   ]);
+  if (seq !== state.navSeq) return;
   const kpis = kR.data, all = aR.data, locs = lR.data;
   if (emptyState(el, kpis.current.total)) return;
   state.lastScanTotal = kpis.current.total;
@@ -2937,8 +2938,9 @@ function teamFiltered(all) {
   }).sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name));
 }
 
-async function vTeam(el) {
+async function vTeam(el, seq) {
   const data = (await apiCached("/api/dashboard/officers")).data;
+  if (seq !== state.navSeq) return;
   state._teamCache = (data.officers || []).map(normalizeOfficer);
   if (!state.team) state.team = { q: "", cities: [], role: "all", status: "all", page: 1, per: 12, expanded: [], collapsed: [], filtersOpen: true, drawer: false, editing: null };
   const tm = state.team;
@@ -3536,7 +3538,8 @@ async function boot() {
     const ov0 = await api("/api/dashboard/overview");
     state.lastScanTotal = ov0.total_scans || 0;
   } catch (e) { /* ignore */ }
-  navigate("dashboard");
+  // The sidebar is already interactive while the overview loads.
+  if (state.navSeq === 0) navigate("dashboard");
 }
 
 document.addEventListener("DOMContentLoaded", boot);
