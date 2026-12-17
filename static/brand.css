@@ -1,0 +1,18 @@
+@font-face {
+  font-family: Geist;
+  src: url("/static/fonts/geist-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --brand-ink: #172b42;
+  --brand-accent: #28547b;
+  --brand-hover: #1c4161;
+  --brand-tint: #e6eff7;
+  --brand-line: #dce3eb;
+  --brand-muted: #55667a;
+  --brand-paper: #f5f7fa;
+  --brand-font: Geist, system-ui, sans-serif;
+  --ease: cubic-bezier(.22, .75, .25, 1);
+}

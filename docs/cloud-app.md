@@ -55,7 +55,7 @@ The cloud configuration disables GPS capture, Cloudinary, Gemini and the optiona
 
    The default origin is `https://compliscan-api.onrender.com`. To build for a different Render instance, pass its HTTPS origin before the output directory. Verify the generated rewrites for `/api`, `/files` and `/ready` point to the same service. The sign-in page checks readiness on load and on manual retry. It never resubmits credentials on retry.
 
-5. Check login, capture, reopening an inspection after a restart, supervisor access and logout against a separate test database. Release the frontend and backend together. If verification fails, restore the previous compatible Render deployment and Vercel build, then check readiness and access again. Never point a development instance at the cloud database.
+5. Verify that both hosts serve the public homepage at `/` and direct sign-in at `/login`. The homepage illustration works while the API is asleep. Check login, capture, reopening an inspection after a restart, supervisor access and logout against a separate test database. Release the frontend and backend together. If verification fails, restore the previous compatible Render deployment and Vercel build, then check readiness and access again. Never point a development instance at the cloud database.
 
 ## Free service limits
 

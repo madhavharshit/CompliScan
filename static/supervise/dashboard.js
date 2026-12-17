@@ -34,6 +34,14 @@ const HI = {
   "Details and filters use the latest 500 inspections. Totals cover the selected period.": "विवरण और फ़िल्टर नवीनतम 500 जाँच पर आधारित हैं। कुल संख्या चुनी अवधि की है।",
   "Supervisor dashboard": "पर्यवेक्षक डैशबोर्ड", "Dashboard": "डैशबोर्ड", "Workspace": "कार्यक्षेत्र",
   "Resources": "संसाधन", "Administration": "प्रशासन", "Menu": "मेन्यू",
+  "Clear date": "तारीख हटाएँ", "Filter recent inspections by date": "तारीख के अनुसार हाल की जाँच फ़िल्टर करें",
+  "No inspections on this date": "इस तारीख को कोई जाँच नहीं",
+  "No flags on this date": "इस तारीख को कोई जाँच चिह्नित नहीं हुई",
+  "Choose another day on the chart.": "चार्ट पर दूसरी तारीख चुनें।",
+  "Daily activity": "दैनिक गतिविधि", "Inspections by brand": "ब्रांड के अनुसार जाँच",
+  "Active": "सक्रिय", "Suspended": "निलंबित",
+  "Activate": "सक्रिय करें",
+  "No flags in this period": "इस अवधि में कोई जाँच चिह्नित नहीं हुई",
   "Inspection overview": "जाँच का सारांश", "Inspection period": "जाँच की अवधि",
   "Recent inspections": "हाल की जाँच", "All reports": "सभी रिपोर्ट", "Total scans": "कुल स्कैन",
   "No matching inspections": "कोई मिलती-जुलती जाँच नहीं", "No inspections in this period": "इस अवधि में कोई जाँच नहीं",
@@ -685,7 +693,7 @@ function fmtDate(iso) {
 }
 
 function statusChip(status) {
-  const label = status === "COMPLIANT" ? "Compliant" : status === "NON-COMPLIANT" ? "Non-Compliant" : "Review";
+  const label = t(status === "COMPLIANT" ? "Compliant" : status === "NON-COMPLIANT" ? "Non-Compliant" : "Review");
   return `<span class="status-chip ${esc(status)}"><span class="status-dot"></span>${label}</span>`;
 }
 
@@ -963,7 +971,7 @@ const RULE_REFS = {
   consumer_care: "Rule 6(2)", readability: "Rule 7 · Rule 9", "photo-quality": "Rule 7",
 };
 function ruleRefOf(id) { return RULE_REFS[id] || ""; }
-const VIOL_COLORS = { "Labeling / Claims": "#e35555", "Net Quantity": "#2f8bf0", "Packaging Integrity": "#34a463" };
+const VIOL_COLORS = { "Labeling / Claims": "#a55152", "Net Quantity": "#386a95", "Packaging Integrity": "#337a66" };
 // Per-declaration overlay colours + short labels (map heat toggle).
 const FLAG_LABELS = {
   manufacturer: "Manufacturer", address: "Address", product_name: "Product Name",
@@ -1163,8 +1171,8 @@ function dashboardEvents() {
   });
 }
 
-function openReports(status = "all", fu = "all") {
-  state.scanQuery = "";
+function openReports(status = "all", fu = "all", query = "") {
+  state.scanQuery = query;
   state.rep = { status, fu, pri: "all" };
   state.repFiltersOpen = false;
   navigate("reports");
@@ -1178,22 +1186,16 @@ function summaryMetric(icon, label, value, change, unit = "%") {
   </div>`;
 }
 
+// Use the same day boundary as the daily chart, including near local midnight.
+const overviewDate = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC",
+});
+
 function recentScans(scans, filtered, total) {
   if (!scans.length) {
     const heading = total ? "No matching scans in the latest 500" : filtered ? "No matching inspections" : "No inspections in this period";
     return `<div class="sup-empty">
-      <svg width="126" height="94" viewBox="0 0 126 94" fill="none" aria-hidden="true">
-        <circle cx="63" cy="48" r="44" fill="#edf4ff"/>
-        <path d="M12 48h9m-4.5-4.5v9m85-24h8m-4-4v8M92 79h6m-3-3v6" stroke="#84afff" stroke-width="2" stroke-linecap="round"/>
-        <g stroke="#5586e8" stroke-width="2" stroke-linejoin="round">
-          <path fill="#94baff" d="M29 39q0-5 5-5h17l6 7h33v36H32Z"/>
-          <g transform="rotate(9 69 39)"><rect x="45" y="12" width="42" height="54" rx="5" fill="white"/>
-            <path d="M54 24h14m-14 7h24m-24 7h19m-19 7h24" stroke-linecap="round"/></g>
-          <path d="M32 77h54q4 0 5-5l6-20q1-4-3-4H44q-4 0-5 4Z" fill="#cee2ff"/>
-          <circle cx="82" cy="64" r="12" fill="white" stroke-width="3"/>
-          <path d="m91 73 8 9" stroke-width="5" stroke-linecap="round"/>
-        </g>
-      </svg>
+      ${I("clipboard", 36)}
       <strong>${t(heading)}</strong>
       <p>${t(filtered ? "Clear the filters or choose another time period." : "Scans from your officers will appear here.")}</p>
       ${filtered ? `<button class="link-btn" id="clear-dash">${t("Clear filters")}</button>` : ""}
@@ -1202,9 +1204,107 @@ function recentScans(scans, filtered, total) {
   return scans.slice(0, 4).map(scan => `<button class="latest-row" data-run="${esc(scan.run_id)}">
     <span class="shortcut-icon">${I("box", 20)}</span>
     <span class="latest-info"><strong>${esc(scan.product || t("Unnamed product"))}</strong>
-    <small>${[scan.officer_name, fmtDate(scan.date)].filter(Boolean).map(esc).join(" · ")}</small></span>
+    <small>${[scan.officer_name, overviewDate.format(new Date(scan.date)) + " UTC"].filter(Boolean).map(esc).join(" · ")}</small></span>
     ${statusChip(scan.status)}${I("arrowRight")}
   </button>`).join("");
+}
+
+// Use the complete filtered daily series. The separate inspection list is capped at 500.
+function renderDailyActivity(host, series, onDate) {
+  const { dates, labels, scans, violations } = series || {};
+  if (!Array.isArray(labels) || !labels.length || !labels.every(label => typeof label === "string") ||
+      ![scans, violations].every(values => Array.isArray(values) && values.length === labels.length &&
+        values.every(n => Number.isSafeInteger(n) && n >= 0))) {
+    host.hidden = true;
+    return;
+  }
+  host.innerHTML = `
+    <div class="daily-heading">
+      <h3>${t("Daily activity")}</h3>
+      <div role="group" aria-label="${t("Daily activity")}">
+        <button type="button" aria-pressed="true">${t("Scans")}</button>
+        <button type="button" aria-pressed="false">${t("Flagged")}</button>
+      </div>
+    </div>
+    <div class="daily-bars" role="group" aria-label="${t("Daily activity")}"></div>
+    <span class="daily-empty" role="status"></span>
+    <output></output>`;
+  const chooser = $$(".daily-heading button", host);
+  const track = $(".daily-bars", host);
+  const empty = $(".daily-empty", host);
+  const output = $("output", host);
+  const describe = i => `${labels[i]} UTC · ${t("Scans")} ${scans[i]} · ${t("Flagged")} ${violations[i]}`;
+  const canFilter = Array.isArray(dates) && dates.length === labels.length &&
+    dates.every(date => /^\d{4}-\d{2}-\d{2}$/.test(date));
+  let selected = -1;
+  let cursor = labels.length - 1;
+  let values = scans;
+  const days = labels.map((label, i) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-label", describe(i));
+    const bar = document.createElement("span");
+    bar.setAttribute("aria-hidden", "true");
+    button.append(bar, document.createTextNode(label.split(" ")[0]));
+    if (canFilter) {
+      button.title = t("Filter recent inspections by date");
+      button.setAttribute("aria-controls", "recent-by-date");
+      button.setAttribute("aria-pressed", "false");
+    }
+    button.addEventListener("click", () => {
+      move(i);
+      if (canFilter) filterDay(selected === i ? -1 : i);
+    });
+    button.addEventListener("focus", () => move(i));
+    button.addEventListener("pointerenter", () => preview(i));
+    button.addEventListener("keydown", event => {
+      const target = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: labels.length - 1 }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      days[target]?.focus();
+    });
+    return button;
+  });
+  track.replaceChildren(...days);
+  track.addEventListener("pointerleave", () => preview(cursor));
+  function preview(index) {
+    days.forEach((button, i) => button.toggleAttribute("data-current", i === index));
+    output.textContent = describe(index);
+  }
+  function move(index) {
+    days[cursor].tabIndex = -1;
+    cursor = index;
+    days[index].tabIndex = 0;
+    preview(index);
+  }
+  function filterDay(index) {
+    selected = index;
+    days.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
+    onDate(dates[index], labels[index], values[index], values === violations);
+  }
+  if (canFilter) {
+    $("#clear-date").onclick = () => {
+      filterDay(-1);
+      days[cursor].focus();
+    };
+  }
+  function plot(seriesValues) {
+    values = seriesValues;
+    const max = Math.max(...values);
+    empty.textContent = max ? "" : t(values === scans ? "No inspections in this period" : "No flags in this period");
+    chooser.forEach((button, i) => button.setAttribute("aria-pressed", String(i === (values === scans ? 0 : 1))));
+    days.forEach((button, i) => {
+      button.firstChild.style.height = max ? (values[i] / max * 100) + "%" : "0%";
+      button.firstChild.dataset.value = values[i] || "";
+    });
+    if (selected !== -1) filterDay(selected);
+  }
+  chooser[0].onclick = () => plot(scans);
+  chooser[1].onclick = () => plot(violations);
+  plot(scans);
+  days.forEach(button => { button.tabIndex = -1; });
+  move(cursor);
+  track.scrollLeft = track.scrollWidth;
 }
 
 async function vDashboard(el, seq) {
@@ -1215,7 +1315,7 @@ async function vDashboard(el, seq) {
   if (seq !== state.navSeq) return;
   const kpis = kR.data, all = aR.data, locs = lR.data;
   const c = kpis.current, delta = kpis.delta;
-  const scans = dashFilteredScans(all.scans).map(scan => ({ ...scan, brand: scan.brand || t("Unspecified") }));
+  const scans = dashFilteredScans(all.scans);
   const filtered = filterKeys.some(key => f[key].length);
   choices = {
     cities: [...(locs.locations || []).map(l => l.city), ...all.scans.map(s => s.city)],
@@ -1225,37 +1325,16 @@ async function vDashboard(el, seq) {
 
   el.innerHTML = `
     <section class="overview">
-      <h2>${t("Inspection overview")}</h2>
-      <dl>
-        ${summaryMetric("box", "Total scans", c.total.toLocaleString(), delta.total)}
-        ${summaryMetric("flag", "Flagged", c.violations.toLocaleString(), delta.violations)}
-        ${summaryMetric("shield", "Compliance rate", c.total ? c.rate + "%" : "—", delta.rate, t(" pp"))}
-        ${summaryMetric("layers", "Brands", c.brands, delta.brands)}
-      </dl>
-      <svg class="audit-art" viewBox="0 0 270 212" aria-hidden="true" fill="none">
-        <defs>
-          <linearGradient id="board" x2=".9" y2="1"><stop stop-color="#93d2ff"/><stop offset="1" stop-color="#3376fa"/></linearGradient>
-          <linearGradient id="sheet" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#cce5ff"/></linearGradient>
-          <linearGradient id="seal" x2="1" y2="1"><stop stop-color="#38efe0"/><stop offset="1" stop-color="#009eaa"/></linearGradient>
-        </defs>
-        <path d="M23 78h12m-6-6v12m180-47h12m-6-6v12M53 174h10m-5-5v10m169-57h12m-6-6v12" stroke="#8ee8ff" stroke-width="2" stroke-linecap="round"/>
-        <g transform="translate(91 24) rotate(11 56 80)">
-          <rect y="6" width="111" height="159" rx="14" fill="#164abd"/>
-          <rect width="111" height="159" rx="14" fill="url(#board)" stroke="#a2dfff" stroke-width="2"/>
-          <rect x="9" y="11" width="93" height="139" rx="8" fill="url(#sheet)"/>
-          <rect x="31" y="-4" width="48" height="23" rx="6" fill="#1759d5"/>
-          <rect x="31" y="-7" width="48" height="23" rx="6" fill="#638ef9" stroke="#b7e2ff" stroke-width="1.5"/>
-          <g stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M46 4h18" stroke="white"/>
-            <path d="m22 42 5 5 10-12m-15 33 5 5 10-12m-15 33 5 5 10-12" stroke="#148f9d"/>
-            <path d="M46 41h41m-41 26h41M46 93h41" stroke="#6b93ed"/>
-          </g>
-          <path d="M23 115v17m4-17v17m6-17v17m4-17v17m7-17v17m4-17v17m6-17v17m6-17v17m4-17v17m7-17v17m7-17v17" stroke="#3051a8" stroke-width="2.5"/>
-        </g>
-        <circle cx="181" cy="152" r="38" fill="#083899" opacity=".28"/>
-        <circle cx="182" cy="146" r="37" fill="url(#seal)" stroke="#bbffff" stroke-width="3"/>
-        <path d="m165 146 12 12 23-25" stroke="white" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
+      <div class="daily-summary">
+        <h2>${t("Inspection overview")}</h2>
+        <dl>
+          ${summaryMetric("box", "Total scans", c.total.toLocaleString(), delta.total)}
+          ${summaryMetric("flag", "Flagged", c.violations.toLocaleString(), delta.violations)}
+          ${summaryMetric("shield", "Compliance rate", c.total ? c.rate + "%" : "—", delta.rate, t(" pp"))}
+          ${summaryMetric("layers", "Brands", c.brands, delta.brands)}
+        </dl>
+      </div>
+      <div id="daily-activity"></div>
     </section>
     ${all.scans.length >= 500 ? `<p class="cap-note">${t("Details and filters use the latest 500 inspections. Totals cover the selected period.")}</p>` : ""}
     <div class="review-grid">
@@ -1263,7 +1342,8 @@ async function vDashboard(el, seq) {
         <div class="split-head"><h2>${t("Recent inspections")}</h2>
           <button class="link-btn" id="all-reports">${t("All reports")} ${I("arrowRight", 16)}</button>
         </div>
-        ${recentScans(scans, filtered, c.total)}
+        <div class="day-filter" hidden><strong></strong><button type="button" id="clear-date">${t("Clear date")} ${I("x", 14)}</button></div>
+        <div id="recent-by-date" aria-live="polite">${recentScans(scans, filtered, c.total)}</div>
       </section>
       <section class="card quick">
         <h2>${t("Quick access")}</h2>
@@ -1272,37 +1352,54 @@ async function vDashboard(el, seq) {
         <button id="manage-team"><span class="shortcut-icon">${I("user", 20)}</span>${t("Manage team")}${I("arrowRight", 17)}</button>
       </section>
     </div>
-    ${scans.length ? analyticsMarkup(f) : ""}`;
+    ${scans.length ? analyticsMarkup() : ""}`;
 
-  $("#clear-dash", el)?.addEventListener("click", () => {
-    for (const key of filterKeys) f[key] = [];
-    navigate("dashboard");
+  const list = $("#recent-by-date", el);
+  const dayFilter = $(".day-filter", el);
+  renderDailyActivity($("#daily-activity", el), kpis.series, (date, label, count, flaggedOnly) => {
+    dayFilter.hidden = !date;
+    if (!date) {
+      list.innerHTML = recentScans(scans, filtered, c.total);
+      return;
+    }
+    $("strong", dayFilter).textContent = `${label} UTC · ${t(flaggedOnly ? "Flagged" : "Scans")} ${count}`;
+    const matching = scans.filter(scan => scan.date.slice(0, 10) === date &&
+      (!flaggedOnly || scan.status === "NON-COMPLIANT"));
+    list.innerHTML = count || matching.length ? recentScans(matching, false, count)
+      : `<div class="sup-empty"><strong>${t(flaggedOnly ? "No flags on this date" : "No inspections on this date")}</strong><p>${t("Choose another day on the chart.")}</p></div>`;
+  });
+  list.addEventListener("click", event => {
+    if (event.target.closest("#clear-dash")) {
+      for (const key of filterKeys) f[key] = [];
+      navigate("dashboard");
+    }
+    const row = event.target.closest(".latest-row");
+    if (row) {
+      state.selectedRun = row.dataset.run;
+      navigate("details", state.selectedRun);
+    }
   });
   $("#all-reports", el).addEventListener("click", () => openReports());
   $("#open-cases", el).addEventListener("click", () => openReports("all", "open"));
   $("#flagged-reports", el).addEventListener("click", () => openReports("NON-COMPLIANT"));
   $("#manage-team", el).addEventListener("click", () => navigate("team"));
-  $$(".latest-row", el).forEach(button => button.addEventListener("click", () => {
-    state.selectedRun = button.dataset.run;
-    navigate("details", state.selectedRun);
-  }));
   if (!scans.length) return;
   paintBrandChart(el, scans);
-  paintDonut(el, scans);
+  const grouped = scans.map(scan => scan.brand ? scan : { ...scan, brand: t("Unspecified") });
+  paintDonut(el, grouped);
   paintViolCats(el, scans);
-  paintInsights(el, scans, kpis);
-  paintHistory(el, scans, f.days);
+  paintInsights(el, grouped, kpis);
+  paintHistory(el, grouped, f.days);
   $("#ins-report", el).addEventListener("click", () => openReports("NON-COMPLIANT"));
 }
 
 
-function analyticsMarkup(f) {
+function analyticsMarkup() {
   return `
     <div class="card">
-      <h2>Violations vs Scan Volume by Brand</h2>
-      <p class="sub">Total scans and violations for each brand (last ${f.days} days) · scroll horizontally, click a brand to drill down</p>
-      <div class="legend"><span><i style="background:#2f8bf0"></i>Scans</span><span><i style="background:#e35555"></i>Violations</span></div>
-      <div class="chart-box wide" id="ch-brand"></div>
+      <h2>${t("Inspections by brand")}</h2>
+      <p class="sub">${LANG === "hi" ? "संबंधित रिपोर्ट देखने के लिए ब्रांड चुनें।" : "Select a brand to open its reports."}</p>
+      <div id="ch-brand"></div>
     </div>
     <div class="dash-grid-3">
       <div class="card">
@@ -1335,7 +1432,7 @@ function analyticsMarkup(f) {
     <div class="card">
       <h2>Compliance History Tracker</h2>
       <p class="sub">Scans, compliant and non-compliant outcomes over time · drag the slider to zoom</p>
-      <div class="legend"><span><i style="background:#2f8bf0"></i>Scans</span><span><i style="background:#1c9a4f"></i>Compliant</span><span><i style="background:#e35555"></i>Non-compliant</span></div>
+      <div class="legend"><span><i style="background:#386a95"></i>Scans</span><span><i style="background:#337a66"></i>Compliant</span><span><i style="background:#a55152"></i>Non-compliant</span></div>
       <div class="chart-box wide" id="ch-history"></div>
     </div>`;
 
@@ -1374,11 +1471,11 @@ function paintHistory(el, scans, days) {
     dataZoom: [{ type: "slider", bottom: 8, height: 22 }, { type: "inside" }],
     series: [
       { name: "Scans", type: "line", data: daily.scans, smooth: true, symbol: "none",
-        lineStyle: { width: 2.5, color: "#2f8bf0" }, areaStyle: { color: "#2f8bf0", opacity: 0.08 } },
+        lineStyle: { width: 2.5, color: "#386a95" }, areaStyle: { color: "#386a95", opacity: 0.08 } },
       { name: "Compliant", type: "line", data: daily.comp, smooth: true, symbol: "none",
-        lineStyle: { width: 2, color: "#1c9a4f" } },
+        lineStyle: { width: 2, color: "#337a66" } },
       { name: "Non-compliant", type: "line", data: daily.viol, smooth: true, symbol: "none",
-        lineStyle: { width: 2, color: "#e35555" } },
+        lineStyle: { width: 2, color: "#a55152" } },
     ],
     animation: false,
   });
@@ -1387,38 +1484,31 @@ function paintHistory(el, scans, days) {
 function paintBrandChart(el, scans) {
   const byBrand = Object.create(null);
   scans.forEach((s) => {
-    byBrand[s.brand] = byBrand[s.brand] || { brand: s.brand, scans: 0, viol: 0 };
-    byBrand[s.brand].scans += 1;
-    if (s.status === "NON-COMPLIANT") byBrand[s.brand].viol += 1;
+    const brand = (s.brand || "").trim();
+    const row = byBrand[brand] ||= { brand, scans: 0, viol: 0 };
+    row.scans += 1;
+    if (s.status === "NON-COMPLIANT") row.viol += 1;
   });
   const rows = Object.values(byBrand).sort((a, b) => b.scans - a.scans);
   const host = $("#ch-brand", el);
   if (!rows.length) { host.innerHTML = `<div class="empty">No scans in this filter.</div>`; return; }
-  const names = rows.map((b) => b.brand);
-  const chart = mountChart("ch-brand", {
-    grid: { left: 44, right: 44, top: 12, bottom: 62 },
-    tooltip: { trigger: "axis" },
-    xAxis: { type: "category", data: names, axisLabel: { fontSize: 10, interval: 0, rotate: rows.length > 8 ? 24 : 0 } },
-    yAxis: [
-      { type: "value", splitLine: { lineStyle: { color: "#eef1f5" } } },
-      { type: "value", splitLine: { show: false } },
-    ],
-    dataZoom: [{ type: "slider", bottom: 8, height: 22, minValueSpan: 4 }, { type: "inside" }],
-    series: [
-      { name: "Scans", type: "bar", data: rows.map((b) => b.scans),
-        itemStyle: { color: "#2f8bf0", borderRadius: [6, 6, 0, 0] }, barWidth: "46%" },
-      { name: "Violations", type: "line", yAxisIndex: 1, data: rows.map((b) => b.viol),
-        lineStyle: { width: 2.5, color: "#e35555" }, symbolSize: 7,
-        itemStyle: { color: "#e35555", borderColor: "#fff", borderWidth: 2 } },
-    ],
-    animation: false,
-  });
-  if (chart) chart.on("click", (p) => {
-    const b = rows[p.dataIndex];
-    if (!b) return;
-    state.scanQuery = b.brand;
-    state.rep = { status: "all", fu: "all", pri: "all" };
-    navigate("reports");
+  // Both counts use one scale. Keep the precise figures available without hover.
+  const peak = rows[0].scans;
+  host.innerHTML = rows.map(row => `
+    <button type="button" class="brand-bar" ${row.brand ? "" : "disabled"}>
+      <strong>${esc(row.brand || t("Unspecified"))}</strong>
+      <span class="brand-track" aria-hidden="true">
+        <span style="width:${row.scans / peak * 100}%"></span>
+        <span style="width:${row.viol / peak * 100}%"></span>
+      </span>
+      <span>${t("Scans")} <b>${row.scans}</b></span>
+      <span>${t("Flagged")} <b>${row.viol}</b></span>
+      ${row.brand ? I("arrowRight", 16) : ""}
+    </button>`).join("");
+  $$(".brand-bar", host).forEach((button, index) => {
+    button.onclick = () => {
+      openReports("all", "all", rows[index].brand);
+    };
   });
 }
 
@@ -1438,7 +1528,7 @@ function paintDonut(el, scans) {
     leg.innerHTML = ""; ins.innerHTML = "";
     return;
   }
-  const palette = ["#e35555", "#f59e0b", "#eab308", "#34a463", "#2f8bf0"];
+  const palette = ["#335c80", "#529187", "#ad6c57", "#7b7396", "#bf984e", "#78899b"];
   const sorted = Object.entries(byBrand).sort((a, b) => b[1] - a[1]);
   const entries = sorted.slice(0, 5);
   if (sorted.length > 5) entries.push([t("Other brands"), sorted.slice(5).reduce((sum, [, n]) => sum + n, 0)]);
@@ -1666,7 +1756,7 @@ function paintInsights(el, scans, kpis) {
   });
   const ranked = Object.values(byBrand).filter((b) => b.scans >= 3)
     .map((b) => ({ ...b, rate: 100 * b.viol / b.scans })).sort((a, b) => b.rate - a.rate);
-  const dots = ["#e35555", "#eab308", "#1c9a4f", "#2f8bf0"];
+  const dots = ["#a55152", "#93621f", "#337a66", "#386a95"];
   const ins = [];
   if (ranked.length && ranked[0].viol) {
     const top = ranked[0];
@@ -3572,6 +3662,24 @@ async function vAccounts(el, seq) {
         <a href="/inspect">${tr("Open inspection desk", "निरीक्षण डेस्क खोलें")} ↗</a>
         <button class="btn btn-gradient" id="add-account">${I("plus", 18)}${tr("New account", "नया खाता")}</button>
       </div>
+      <div class="access-filters">
+        <select id="account-type" aria-label="${tr("Account role", "खाते की भूमिका")}">
+          <option value="">${tr("All roles", "सभी भूमिकाएँ")}</option>
+          <option value="officer">${label("officer")}</option>
+          <option value="supervisor">${label("supervisor")}</option>
+        </select>
+        <select id="account-status" aria-label="${tr("Account status", "खाते की स्थिति")}">
+          <option value="">${tr("All statuses", "सभी स्थितियाँ")}</option>
+          ${[...new Set(accounts.map(a => a.status))].sort().map(s => `<option value="${esc(s)}">${esc(t(s))}</option>`).join("")}
+        </select>
+        <select id="account-sort" aria-label="${tr("Sort accounts", "खातों का क्रम")}">
+          <option value="">${tr("Sort by", "क्रम चुनें")}</option>
+          <option value="name">${tr("Name A–Z", "नाम अ–ज्ञ")}</option>
+          <option value="id">${tr("ID A–Z", "आईडी A–Z")}</option>
+        </select>
+        <button id="clear-accounts" type="button" hidden>${tr("Clear filters", "फ़िल्टर हटाएँ")}</button>
+        <output id="account-count"></output>
+      </div>
       <div id="account-list"></div>
     </section>
     <dialog class="access-dialog" aria-labelledby="access-title">
@@ -3639,7 +3747,18 @@ async function vAccounts(el, seq) {
   function paint() {
     const q = $("#account-search", el).value.toLowerCase().trim();
     const list = $("#account-list", el);
-    const visible = accounts.filter(a => (a.name + " " + a.id).toLowerCase().includes(q));
+    const role = $("#account-type", el).value;
+    const status = $("#account-status", el).value;
+    const visible = accounts.filter(a => (!role || role === a.role) && (!status || status === a.status)
+      && (a.name + " " + a.id).toLowerCase().includes(q));
+    const sort = $("#account-sort", el).value;
+    if (sort) {
+      const collator = new Intl.Collator(LANG, { numeric: true, sensitivity: "base" });
+      visible.sort((a, b) => collator.compare(a[sort], b[sort]));
+    }
+    $("#clear-accounts", el).hidden = !q && !role && !status && !sort;
+    $("#account-count", el).textContent = tr(`${visible.length} of ${accounts.length} accounts`,
+      `${accounts.length} में से ${visible.length} खाते`);
     list.innerHTML = visible.map((a, index) => `
       <div class="access-row" data-row="${index}">
         <div class="access-user"><span aria-hidden="true">${esc(teamInitials(a.name))}</span>
@@ -3658,6 +3777,13 @@ async function vAccounts(el, seq) {
     };
   }
   $("#account-search", el).oninput = paint;
+  $$(".access-filters select", el).forEach(select => { select.onchange = paint; });
+  $("#clear-accounts", el).onclick = () => {
+    $("#account-search", el).value = "";
+    $$(".access-filters select", el).forEach(select => { select.value = ""; });
+    paint();
+    $("#account-search", el).focus();
+  };
   paint();
 
   form.onsubmit = async event => {
@@ -3670,6 +3796,9 @@ async function vAccounts(el, seq) {
     const body = mode === "status" ? { status: target.status === "Active" ? "Suspended" : "Active" } : { password: pass.value };
     if (creating) Object.assign(body, { id, name: $("#access-name", form).value.trim() });
     submit.disabled = cancel.disabled = true;
+    const actionLabel = submit.textContent;
+    submit.textContent = tr("Saving…", "सहेज रहे हैं…");
+    form.setAttribute("aria-busy", "true");
     message.textContent = "";
     try {
       const res = await fetch(creating ? base : base + "/" + encodeURIComponent(id), {
@@ -3692,6 +3821,8 @@ async function vAccounts(el, seq) {
       message.textContent = tr("Couldn’t confirm the change. Refresh accounts before retrying.", "बदलाव की पुष्टि नहीं हो सकी। पहले खाते फिर से लोड करें।");
     } finally {
       submit.disabled = cancel.disabled = false;
+      form.setAttribute("aria-busy", "false");
+      submit.textContent = actionLabel;
     }
   };
 }

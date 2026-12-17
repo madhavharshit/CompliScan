@@ -4,7 +4,7 @@
   z-index: 9999;
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse at top, #e4efff, #f5f8fc 65%);
+  background: var(--brand-paper);
   overflow: auto;
   padding: 20px;
 }
@@ -19,8 +19,8 @@
   text-align: center;
 }
 .session-panel img { display: block; margin: 0 auto 16px; border-radius: 15px; }
-.session-panel strong { color: #10274a; font-size: 23px; letter-spacing: -.035em; }
-.session-panel strong span { color: #1556d7; }
+.session-panel strong { color: var(--brand-ink); font-size: 23px; letter-spacing: -.035em; }
+.session-panel strong span { color: var(--brand-ink); }
 .session-status { font-size: 15px; color: #445a76; line-height: 1.55; margin: 10px auto 0; }
 .session-screen:not(.interrupted) .session-panel::after {
   content: "";
@@ -29,7 +29,7 @@
   height: 4px;
   margin: 24px auto 0;
   border-radius: 6px;
-  background: linear-gradient(90deg, #e1ecff 25%, #1556d7 50%, #e1ecff 75%) 100% 0 / 220% 100%;
+  background: linear-gradient(90deg, var(--brand-paper) 25%, var(--brand-accent) 50%, var(--brand-paper) 75%) 100% 0 / 220% 100%;
 }
 @media (prefers-reduced-motion: no-preference) {
   .session-panel::after { animation: checking 1.6s ease-in-out infinite alternate; }
@@ -40,15 +40,15 @@
   width: 100%;
   font-size: 15px;
   font-weight: 600;
-  color: #1556d7;
+  color: var(--brand-ink);
   min-height: 46px;
   line-height: 46px;
   border: 0;
   border-radius: 12px;
 }
-.session-panel button { margin-top: 20px; color: white; background: #1556d7; cursor: pointer; }
+.session-panel button { margin-top: 20px; color: white; background: var(--brand-ink); cursor: pointer; }
 .session-panel a { margin-top: 6px; text-decoration: none; }
 .session-panel a:hover { text-decoration: underline; }
-.session-panel button:hover { background: #103fa2; }
+.session-panel button:hover { background: #353631; }
 .session-panel [hidden] { display: none; }
-.session-panel :focus-visible { outline: 3px solid #1556d7; outline-offset: 3px; }
+.session-panel :focus-visible { outline: 3px solid var(--brand-ink); outline-offset: 3px; }

@@ -134,6 +134,9 @@ class PersistentCloud(unittest.TestCase):
             scan(0, "Milk", "A", "Mumbai", "COMPLIANT"),
         ])
         result = db.get_dashboard_kpis(7, "Delhi", "A", "Dairy")
+        self.assertEqual(result["series"]["dates"], [
+            (today - timedelta(days=i)).isoformat() for i in reversed(range(7))
+        ])
         self.assertEqual(result["series"]["scans"], [1, 0, 0, 0, 0, 0, 1])
         self.assertEqual(result["series"]["violations"], [0, 0, 0, 0, 0, 0, 1])
         self.assertEqual(result["current"]["total"], 2)
@@ -142,6 +145,13 @@ class PersistentCloud(unittest.TestCase):
         empty = db.get_dashboard_kpis(7, "Chennai")
         self.assertEqual(empty["current"]["total"], 0)
         self.assertIsNone(empty["delta"]["rate"])
+
+    def test_reports_find_literal_brand_names(self):
+        for name in ("A+ [Foods]", "AAA Foods"):
+            db._scans().insert_one(dict(run_id=uuid4().hex, inspection_id=uuid4().hex, brand=name,
+                                        date=datetime.now(timezone.utc).isoformat()))
+        self.assertEqual([row["brand"] for row in db.get_scans(q="a+ [foods]")], ["A+ [Foods]"])
+        self.assertEqual(len(db.get_scans(q="[")), 1)
 
     def test_scan_and_recapture_after_reconnect(self):
         samples = ROOT / "sample_images"

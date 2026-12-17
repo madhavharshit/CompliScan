@@ -62,6 +62,21 @@ async function check(browser, width, scenario, lang) {
   assert.equal(await find(".recent-row").count(), Math.min(data.scans.length, 5));
   assert.equal(await find("button[data-fu-row]").count(), data.followups.length);
   if (offline) assert.match(await find("#home-recent-empty").innerText(), /Unable to load/);
+  assert.equal(await find("#recent-filters").isVisible(), data.scans.length > 0);
+  assert.equal(await find("#home-recent-card").getAttribute("aria-busy"), "false");
+  assert.ok(await find(".parcel img").evaluate(img => img.naturalWidth > 0));
+  if (data.scans.length) {
+    await find('[data-recent="flagged"]').press("Enter");
+    assert.equal(await find(".recent-row").count(), Math.min(5, data.scans.filter(s => s.status === "NON-COMPLIANT").length));
+    await find('[data-recent="pending"]').click();
+    assert.equal(await find(".recent-row").count(), Math.min(5, data.scans.filter(s => !s.submitted).length));
+    await find('[data-recent="all"]').click();
+    assert.equal(await find("#recent-filters [aria-pressed=true]").count(), 1);
+    assert.equal(await find(".recent-row").count(), Math.min(5, data.scans.length));
+  }
+  if (process.env.PREVIEW_DIR) {
+    await page.screenshot({ path: path.join(process.env.PREVIEW_DIR, "officer" + width + ".png") });
+  }
   const counts = () => find(".activity dd").allTextContents();
   const unavailable = ["—", "—", "—"];
   assert.deepEqual(await counts(), offline ? unavailable :
@@ -71,6 +86,17 @@ async function check(browser, width, scenario, lang) {
   assert.deepEqual(await counts(), offline ? unavailable : Array(3).fill(String(monthly)));
   assert.equal(await find("#activity-note").isVisible(), offline || scenario === "capped");
 
+  assert.equal(await find(".recent-row").count(), Math.min(5, monthly));
+  if (data.scans.length) {
+    await find('[data-activity="flagged"]').press("Enter");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.recent), "flagged");
+    await find("#activity-period").selectOption("all");
+    assert.equal(await find(".recent-row").count(), Math.min(5, data.violations));
+    await find('[data-activity="all"]').click();
+    assert.equal(await find(".recent-row").count(), Math.min(5, data.scans.length));
+  } else {
+    assert.equal(await find("[data-activity]:enabled").count(), 0);
+  }
   assert.ok(await find("#admin-desk").isHidden());
   if (offline) {
     offline = false;
@@ -86,6 +112,26 @@ async function check(browser, width, scenario, lang) {
   await find("#qa-guide").press("Enter");
   await find("#capture-guide [value=scan]").press("Enter");
   await find("#screen-capture.active").waitFor();
+  if (process.env.PREVIEW_DIR) {
+    await page.screenshot({ path: path.join(process.env.PREVIEW_DIR, "capture" + width + ".png") });
+  }
+  assert.equal(await find("#analysis-options").evaluate(el => el.open), false);
+  assert.match(await find("#options-count").textContent(), /^3 /);
+  await find("#analysis-options summary").press("Enter");
+  assert.ok(await find("#detector-ocr").isHidden());
+  await find("#tiled-ocr").check();
+  assert.match(await find("#options-count").textContent(), /^4 /);
+  await find("#analysis-options summary").press("Enter");
+  if (width === 390 || width === 1280) {
+    await find("#bulk-input").setInputFiles(path.join(root, "img", "tea-pack.webp"));
+    await find(".capture-photo").waitFor();
+    await find("#btn-proceed-analysis:enabled").waitFor();
+    assert.equal(await find("#screen-capture .capture-actions").getAttribute("aria-busy"), "false");
+    assert.ok(await find("#tiled-ocr").isChecked());
+    await find(".capture-photo > button").click();
+    assert.equal(await find(".capture-photo").count(), 0);
+    assert.ok(await find("#btn-proceed-analysis").isDisabled());
+  }
   await find("#capture-back").click();
   await find("#screen-home.active").waitFor();
   for (const [action, next] of [["#desk-view-all", "history"], ["#qa-reports", "reports"], ["[data-nav=profile]", "profile"]]) {
@@ -96,6 +142,8 @@ async function check(browser, width, scenario, lang) {
   }
   await find("#home-scan-cta").press("Enter");
   await find("#screen-capture.active").waitFor();
+  assert.equal(await find("#analysis-options").evaluate(el => el.open), false);
+  assert.equal(await find("#tiled-ocr").isChecked(), false);
   assert.deepEqual(errors, []);
   await page.close();
   console.log("Passed", width, scenario, lang);

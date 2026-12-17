@@ -20,8 +20,8 @@ async function check(browser, width, populated, lang) {
   let interrupted = width === 360;
   const user = { role: admin ? "admin" : "supervisor", id: "TEST", name: "Aditi Rao", prefs: { lang } };
   const scans = populated ? ["NON-COMPLIANT", "COMPLIANT", "REVIEW"].map((status, index) => ({
-    run_id: String(index), product: ["Tea", "Rice", "Milk"][index], brand: "Test brand",
-    status, officer_name: "Test Officer", city: "Delhi", date: new Date().toISOString(),
+    run_id: String(index), product: ["Tea", "Rice", "Milk"][index], brand: index === 2 ? "" : "Test brand",
+    status, officer_name: "Test Officer", city: "Delhi", date: new Date(Date.now() - (index === 2 ? 86400000 : 0)).toISOString(),
     follow_up: { status: "NONE" },
   })) : [];
   let offline = false;
@@ -74,8 +74,18 @@ async function check(browser, width, populated, lang) {
       const full = populated && url.searchParams.get("cities") !== "Mumbai";
       const current = full ? { total: 3, violations: 1, rate: 33.3, brands: 1 }
         : { total: 0, violations: 0, rate: 0, brands: 0 };
-      return route.fulfill({ json: { current, days: Number(url.searchParams.get("days")),
-        delta: {}, previous: {}, series: {} } });
+      const days = Number(url.searchParams.get("days"));
+      const labels = Array.from({ length: days }, (_, i) => new Date(Date.now() - (days - 1 - i) * 86400000)
+        .toLocaleDateString("en-GB", { timeZone: "UTC", month: "short", day: "2-digit" }));
+      const dates = Array.from({ length: days }, (_, i) => new Date(Date.now() - (days - 1 - i) * 86400000)
+        .toISOString().slice(0, 10));
+      const series = { dates, labels, scans: Array(days).fill(0), violations: Array(days).fill(0) };
+      if (full) {
+        series.scans[days - 1] = 2;
+        series.scans[days - 2] = 1;
+        series.violations[days - 1] = 1;
+      }
+      return route.fulfill({ json: { current, days, delta: {}, previous: {}, series } });
     }
     return route.fulfill({ json: { scans, locations: [{ city: "Delhi" }, { city: "Mumbai" }],
       officers: [], pins: [], rule_set: {}, ocr_service: {}, total_scans: scans.length } });
@@ -148,11 +158,56 @@ async function check(browser, width, populated, lang) {
   assert.equal(await find(".latest-row").count(), scans.length);
   assert.equal(await find(".metric dd").first().textContent(), String(scans.length));
   assert.equal(await find("html").getAttribute("lang"), lang);
+  const daily = find(".daily-bars button");
+  assert.equal(await daily.count(), Number(await find("#period").inputValue()));
+  assert.equal(await daily.last().getAttribute("tabindex"), "0");
+  await daily.last().press("ArrowLeft");
+  assert.equal(await daily.nth(-2).getAttribute("tabindex"), "0");
+  await daily.nth(-2).press("Enter");
+  assert.equal(await daily.nth(-2).getAttribute("aria-pressed"), "true");
+  assert.equal(await find(".latest-row").count(), populated ? 1 : 0);
+  if (populated) {
+    assert.match(await find(".latest-row small").textContent(), /UTC$/);
+    assert.match(await find(".latest-row strong").textContent(), /Milk/);
+  }
+  await find("#clear-date").click();
+  assert.equal(await find(".latest-row").count(), scans.length);
+  assert.equal(await daily.nth(-2).evaluate(el => document.activeElement === el), true);
+  await daily.first().click();
+  assert.equal(await find(".latest-row").count(), 0);
+  await daily.first().click();
+  assert.equal(await find(".latest-row").count(), scans.length);
+  assert.equal(await find(".daily-empty").isVisible(), !populated);
+  await daily.nth(-2).press("Home");
+  assert.equal(await daily.first().getAttribute("tabindex"), "0");
+  await daily.first().press("End");
+  await find(".daily-heading button").last().press("Enter");
+  assert.equal(await daily.last().locator("span").getAttribute("data-value"), populated ? "1" : "");
+  await daily.last().click();
+  assert.equal(await find(".latest-row").count(), populated ? 1 : 0);
+  if (populated) assert.equal(await find(".latest-row .NON-COMPLIANT").count(), 1);
+  await find(".daily-heading button").first().click();
+  assert.equal(await find(".latest-row").count(), populated ? 2 : 0);
+  await find("#clear-date").click();
+  assert.equal(await daily.last().locator("span").getAttribute("data-value"), populated ? "2" : "");
   if (!populated) assert.equal(await find(".metric dd").nth(2).textContent(), "—");
   if (populated) {
+    assert.equal(await find(".brand-bar:disabled").count(), 1);
+    await find(".brand-bar").first().press("Enter");
+    await find("#rep-search").waitFor();
+    assert.equal(await find("#rep-search").inputValue(), "Test brand");
+    await nav("dashboard");
     await find(".latest-row").first().press("Enter");
     await find("#det-back").waitFor();
     await nav("dashboard");
+  }
+  if (width === 320 || width === 1280) {
+    await find("#period").selectOption("60");
+    await page.waitForFunction(() => document.querySelectorAll(".daily-bars button").length === 60);
+    await layout("long-period");
+    await daily.last().press("Home");
+    await daily.first().press("ArrowRight");
+    assert.equal(await daily.nth(1).getAttribute("tabindex"), "0");
   }
   await find("#period").selectOption("7");
   await page.waitForSelector("#filters:enabled");
@@ -190,9 +245,25 @@ async function check(browser, width, populated, lang) {
   if (admin) {
     await nav("accounts");
     await layout("accounts");
+    assert.equal(await find("[data-action=status]").last().innerText(), lang === "hi" ? "सक्रिय करें" : "Activate");
+    await find("#account-sort").selectOption("name");
+    assert.match(await find(".access-user").first().innerText(), /SUP_TEST/);
+    await find("[data-action=status]").first().click();
+    assert.match(await find("#access-note").innerText(), /SUP_TEST/);
+    await page.keyboard.press("Escape");
+    await find("#clear-accounts").click();
+    assert.equal(await find("#account-sort").inputValue(), "");
     await find("#account-search").fill("singh");
     assert.equal(await find(".access-row").count(), 1);
-    await find("#account-search").fill("");
+    await find("#account-type").selectOption("officer");
+    assert.equal(await find(".access-row").count(), 0);
+    await find("#clear-accounts").click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), "account-search");
+    await find("#account-status").selectOption("Suspended");
+    assert.equal(await find(".access-row").count(), 1);
+    assert.match(await find(".access-user").innerText(), /SUP_TEST/);
+    await find("#clear-accounts").click();
+    assert.equal(await find(".access-row").count(), 2);
     for (const role of ["officer", "supervisor"]) {
       await find("#add-account").press("Enter");
       await find("#access-role").selectOption(role);

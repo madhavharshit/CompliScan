@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib, os, secrets
+import hashlib, os, re, secrets
 from uuid import UUID
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -977,12 +977,11 @@ def get_scans(status: str = "all", q: str = "", limit: int = 200, followup: str 
     if (priority or "all").lower() in ("low", "medium", "high"):
         query["follow_up.priority"] = priority.lower()
     if q.strip():
+        # Brand names from the dashboard can contain literal punctuation.
+        term = re.escape(q.strip())
         query["$or"] = [
-            {"product": {"$regex": q.strip(), "$options": "i"}},
-            {"brand": {"$regex": q.strip(), "$options": "i"}},
-            {"officer_name": {"$regex": q.strip(), "$options": "i"}},
-            {"city": {"$regex": q.strip(), "$options": "i"}},
-            {"inspection_id": {"$regex": q.strip(), "$options": "i"}},
+            {field: {"$regex": term, "$options": "i"}}
+            for field in ("product", "brand", "officer_name", "city", "inspection_id")
         ]
     rows = list(_scans().find(query, _SLIM_RESULT).sort("date", -1).limit(max(1, min(500, limit))))
     out = []
@@ -1428,7 +1427,7 @@ def get_dashboard_kpis(days: int = 30, city: str = "all", brands: str = "all", c
                       "violations": pct(cur["violations"], prev["violations"]),
                       "rate": round(cur["rate"] - prev["rate"], 1) if cur["total"] and prev["total"] else None,
                       "brands": pct(cur["brands"], prev["brands"])},
-            "series": {"labels": labels, "scans": scans, "violations": viols}}
+            "series": {"dates": list(daily), "labels": labels, "scans": scans, "violations": viols}}
 
 def get_dashboard_trends(days: int = 7) -> dict:
     from datetime import timedelta

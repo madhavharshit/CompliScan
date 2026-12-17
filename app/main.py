@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import cv2
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from . import db, evidence_store
 from .barcodes import read_codes
@@ -131,13 +131,10 @@ def _no_cache(resp):
     resp.headers["Expires"] = "0"
     return resp
 
-@app.get("/", include_in_schema=False)
-def root():
-    return RedirectResponse(url="/login")
-
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
 def login_page():
-    html = (STATIC_DIR / "landing.html").read_text()
+    html = (STATIC_DIR / "landing.html").read_text(encoding="utf-8")
     return _no_cache(HTMLResponse(html.replace("<body>", "<body data-cloud>") if CLOUD_APP else html))
 
 @app.get("/inspect", response_class=HTMLResponse)

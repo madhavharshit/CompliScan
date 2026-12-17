@@ -161,6 +161,14 @@ const I18N = {
     "Flagged": "फ़्लैग",
     "Pending": "लंबित",
     "Recent inspections": "हाल की जाँच",
+    "No pending inspections": "कोई लंबित जाँच नहीं",
+    "No inspections this month": "इस महीने कोई जाँच नहीं",
+    "Showing this month only.": "केवल इस महीने की जाँचें दिखाई गई हैं।",
+    "No flagged inspections": "कोई चिह्नित जाँच नहीं",
+    "Checked the latest 200 inspections.": "नवीनतम 200 जाँच देखी गईं।",
+    "Analysis options": "विश्लेषण के विकल्प",
+    "{n} enabled": "{n} चालू",
+    "Preparing photos…": "फ़ोटो तैयार हो रही हैं…",
     "Follow-ups assigned ({n})": "सौंपे गए फ़ॉलो-अप ({n})",
     "View all {n} follow-ups in History": "सभी {n} फ़ॉलो-अप इतिहास में देखें",
     // Capture
@@ -1100,7 +1108,20 @@ function wireStaticEvents() {
   $("#tab-scan").addEventListener("click", () => startCaptureFlow("home"));
   $("#home-scan-cta").addEventListener("click", () => startCaptureFlow("home"));
   $("#desk-profile").addEventListener("click", () => $('.tab-item[data-nav="profile"]').click());
-  $("#activity-period").addEventListener("change", renderActivity);
+  $("#activity-period").addEventListener("change", () => {
+    renderActivity();
+    renderRecent();
+  });
+  $$("[data-activity]").forEach(button => button.addEventListener("click", () => {
+    const tab = $(`#recent-filters [data-recent="${button.dataset.activity}"]`);
+    tab.click();
+    tab.focus({ preventScroll: true });
+    $("#home-recent-card").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }));
+  $$("#recent-filters button").forEach(button => button.addEventListener("click", () => {
+    $$("#recent-filters button").forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+    renderRecent();
+  }));
   $("#desk-view-all").addEventListener("click", () => $("#qa-history").click());
   $("#qa-history").addEventListener("click", async () => { await renderHistory("all"); showScreen("history"); });
   const guide = $("#capture-guide");
@@ -1115,6 +1136,7 @@ function wireStaticEvents() {
 
   // Capture
   $("#capture-back").addEventListener("click", () => goBack());
+  $("#analysis-options").addEventListener("change", renderOptionCount);
   if (CLOUD_APP) {
     $("#detector-ocr").disabled = true;
     $("#detector-ocr").closest("label").hidden = true;
@@ -1306,13 +1328,18 @@ function wireStaticEvents() {
 let activityOverview = null;
 let historySynced = false;
 
-function renderActivity() {
-  const monthly = $("#activity-period").value === "month";
+function activityEntries() {
+  if ($("#activity-period").value !== "month") return state.history;
   const now = new Date();
-  const entries = monthly ? state.history.filter(({ date }) => {
+  return state.history.filter(({ date }) => {
     const d = new Date(date);
     return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-  }) : state.history;
+  });
+}
+
+function renderActivity() {
+  const monthly = $("#activity-period").value === "month";
+  const entries = activityEntries();
   const totals = !monthly && Number.isInteger(activityOverview?.total_scans) ? activityOverview : null;
   const available = historySynced || state.history.length > 0;
   const counts = [
@@ -1323,6 +1350,7 @@ function renderActivity() {
   ["scans", "flagged", "pending"].forEach((key, i) => {
     $("#stat-" + key).textContent = counts[i];
   });
+  $$("[data-activity]").forEach(button => { button.disabled = !state.history.length; });
   const note = $("#activity-note");
   const capped = entries.length === 200 && activityOverview?.total_scans !== 200;
   note.textContent = totals ? "" : !historySynced ? t("Showing available history only.")
@@ -1342,23 +1370,45 @@ async function renderHome() {
     weekday: "short", day: "numeric", month: "short", year: "numeric",
   });
 
+  $("#home-recent-card").setAttribute("aria-busy", "true");
   const overview = authFetch("/api/officer/overview")
     .then(res => res.ok ? res.json() : null).catch(() => null);
   [historySynced, activityOverview] = await Promise.all([syncHistoryFromServer(), overview]);
   renderActivity();
+  renderFollowupBanner();
+  renderRecent();
+  $("#home-recent-card").setAttribute("aria-busy", "false");
+}
+
+function renderRecent() {
+  const filter = $("#recent-filters [aria-pressed=true]").dataset.recent;
+  const recent = activityEntries().filter(entry => {
+    if (filter === "flagged") return entry.status === "NON-COMPLIANT";
+    if (filter === "pending") return !entry.submitted;
+    return true;
+  }).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
+  $("#recent-filters").hidden = !state.history.length;
+  $("#home-recent-list").replaceChildren(...recent.map(buildRecentRow));
+  $("#home-recent-empty").classList.toggle("hidden", recent.length > 0);
+  if (recent.length) return;
+
   const failed = !state.history.length && (!historySynced || activityOverview?.total_scans > 0);
   $("#retry-history").hidden = !failed;
   $("#retry-history").textContent = LANG === "hi" ? "फिर कोशिश करें" : "Try again";
-  $("#home-recent-empty strong").textContent = failed ? t("Unable to load inspections") : t("No inspections yet");
-  $("#home-recent-empty span").textContent = failed ? t("Check your connection and try again.") : t("Your recent scans will appear here.");
-
-  renderFollowupBanner();
-  const recent = [...state.history].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
-  const listEl = $("#home-recent-list");
-  const emptyEl = $("#home-recent-empty");
-  listEl.innerHTML = "";
-  emptyEl.classList.toggle("hidden", recent.length > 0);
-  recent.forEach((h) => listEl.appendChild(buildRecentRow(h)));
+  let heading = "No inspections yet";
+  let detail = "Your recent scans will appear here.";
+  if (failed) {
+    heading = "Unable to load inspections";
+    detail = "Check your connection and try again.";
+  } else if (state.history.length) {
+    heading = filter === "pending" ? "No pending inspections"
+      : filter === "flagged" ? "No flagged inspections" : "No inspections this month";
+    detail = !historySynced ? "Showing available history only."
+      : state.history.length >= 200 ? "Checked the latest 200 inspections."
+      : $("#activity-period").value === "month" ? "Showing this month only." : "";
+  }
+  $("#home-recent-empty strong").textContent = t(heading);
+  $("#home-recent-empty span").textContent = detail ? t(detail) : "";
 }
 
 function buildRecentRow(h) {
@@ -1909,6 +1959,11 @@ function photoLimit() {
   return Math.min(MAX_PHOTOS, Recapture.limit - (recapture?.count || 0));
 }
 
+function renderOptionCount() {
+  const count = $$("#analysis-options label:not([hidden]) input:checked:enabled").length;
+  $("#options-count").textContent = t("{n} enabled").replace("{n}", count);
+}
+
 function startCaptureFlow(origin, addition = null, parentRun = null) {
   stopPreviews();
   recapture = addition;
@@ -1926,6 +1981,8 @@ function startCaptureFlow(origin, addition = null, parentRun = null) {
   $("#import-label").checked = $("#import-label").disabled = imported;
   $("#coverage-breakdown").open = false;
   $("#catalogue-option").hidden = !!addition;
+  $("#analysis-options").open = false;
+  renderOptionCount();
   $("#capture-error").hidden = true;
   $("#btn-proceed-analysis span").textContent = t(addition ? "Add photos and reassess" : "Proceed to analysis");
   readingPhotos = false;
@@ -2208,7 +2265,8 @@ function updateCaptureState() {
   $("#capture-count").toggleAttribute("data-ready", plan.ready);
   renderCoverageRows($("#capture-fields"), plan.rows);
   $("#view-guide").textContent = captureHint(plan, n >= limit);
-  $("#capture-count").textContent = captureStatus(plan);
+  $("#screen-capture .capture-actions").setAttribute("aria-busy", String(readingPhotos));
+  $("#capture-count").textContent = readingPhotos ? t("Preparing photos…") : captureStatus(plan);
 }
 
 function onProceedToAnalysis() {

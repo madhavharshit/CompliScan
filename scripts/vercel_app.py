@@ -10,6 +10,8 @@ RENDER_ORIGIN = "https://compliscan-api.onrender.com"
 PUBLIC_ORIGIN = "https://compliscan-app.vercel.app"
 # Match only retired production hosts. Preview deployments must stay independent.
 LEGACY_HOSTS = ("compliscan-sih.vercel.app", "compliscan-sih-demo.vercel.app")
+STATIC_EXTENSIONS = {".html", ".js", ".css", ".png", ".ico", ".webp", ".woff2"}
+EXTRA_ASSETS = {"static/fonts/geist-OFL.txt", "static/img/scan-mark.svg"}
 
 
 def build(origin, out):
@@ -19,7 +21,7 @@ def build(origin, out):
     files = subprocess.check_output(["git", "ls-files", "static"], cwd=ROOT, text=True)
     for name in files.splitlines():
         source = ROOT / name
-        if source.is_symlink() or source.suffix not in {".html", ".js", ".css", ".png", ".ico"}:
+        if source.is_symlink() or (source.suffix not in STATIC_EXTENSIONS and name not in EXTRA_ASSETS):
             raise ValueError("Unexpected static file")
         dest = out / name
         dest.parent.mkdir(parents=True, exist_ok=True)

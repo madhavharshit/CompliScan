@@ -1,14 +1,16 @@
 import io
 import json
+import re
 from pathlib import Path
 import secrets
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+from fastapi.testclient import TestClient
 from PIL import Image
 
-from app import db, ocr
+from app import db, main, ocr
 from scripts.vercel_app import LEGACY_HOSTS, PUBLIC_ORIGIN, RENDER_ORIGIN, build
 
 
@@ -69,6 +71,47 @@ class CloudAppTests(unittest.TestCase):
             targets = {r["source"]: r["destination"] for r in routes}
             for route in ("/api/:path*", "/files/:path*", "/ready"):
                 self.assertEqual(targets[route], "https://compliscan-api.onrender.com" + route)
+
+    def test_homepage_and_direct_sign_in(self):
+        with TemporaryDirectory() as folder, patch.object(db, "init_db"):
+            out = Path(folder) / "site"
+            build(RENDER_ORIGIN, out)
+            routes = json.loads((out / "vercel.json").read_text())["rewrites"]
+            views = {r["source"]: r["destination"] for r in routes if r["destination"].startswith("/")}
+            self.assertEqual(views, {
+                "/": "/static/landing.html",
+                "/login": "/static/landing.html",
+                "/inspect": "/static/index.html",
+                "/supervise": "/static/supervise/index.html",
+            })
+            with TestClient(main.app, follow_redirects=False) as client:
+                response = client.get("/")
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("no-store", response.headers["cache-control"])
+                home = response.text
+                self.assertIn('href="/login"', home)
+                self.assertEqual(home.count('href="/login"'), 1)
+                self.assertIn('id="headline"', home)
+                published = (out / "static/landing.html").read_text()
+                self.assertEqual(published.replace("<body data-cloud>", "<body>"), home.replace("<body data-cloud>", "<body>"))
+                for role in ("officer", "supervisor"):
+                    login = client.get(f"/login?role={role}")
+                    self.assertEqual(login.status_code, 200)
+                    self.assertIn("/static/landing.js", login.text)
+                    self.assertEqual(login.text, home)
+                for view in ("/inspect", "/supervise"):
+                    page = (out / views[view][1:]).read_text()
+                    self.assertIn("/static/brand.css", page)
+                    self.assertIn("/static/img/scan-mark.svg", page)
+                css = (out / "static/brand.css").read_text()
+                assets = set(re.findall(r'["\'](/static/[^"\']+)["\']', home + css))
+                self.assertIn("/static/home.js", assets)
+                self.assertIn("/static/tea-tin.js", assets)
+                assets.add("/static/img/tea-pack.webp")
+                for asset in assets:
+                    with self.subTest(asset=asset):
+                        self.assertEqual(client.get(asset).content, (out / asset[1:]).read_bytes())
+                self.assertTrue((out / "static/fonts/geist-OFL.txt").is_file())
 
     def test_frontend_only_and_proxy_destinations(self):
         with TemporaryDirectory() as folder:

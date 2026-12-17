@@ -31,6 +31,7 @@ jobs:
       - run: python -m unittest discover -s tests -v
         working-directory: finetuneocr/project/backend
       - run: node --test tests/*.test.cjs
+      - run: node --check static/tea-tin.js && node --check static/home.js && node --check scripts/check_homepage.cjs
       - run: node --check static/landing.js && node --check static/camera.js
       - run: node --check static/catalogue.js
       - run: node --check static/app.js && node --check static/supervise/dashboard.js

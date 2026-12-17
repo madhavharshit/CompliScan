@@ -9,20 +9,33 @@ const LANGUAGE_KEY = "compliscan.login-language";
 const cloud = document.body.hasAttribute("data-cloud");
 let role = "officer";
 let language = "en";
+let loginStarted = false;
+let pendingLogin;
 try { if (localStorage.getItem(LANGUAGE_KEY) === "hi") language = "hi"; } catch { /* Storage is optional for language. */ }
 const t = (en, hi) => language === "hi" ? hi : en;
 const roleName = value => value === "admin" ? t("Administrator", "प्रशासक") : value === "supervisor" ? t("Supervisor", "पर्यवेक्षक") : t("Officer", "अधिकारी");
 
+function updateTitle() {
+  document.title = "CompliScan — " + ($(".login-card").hidden
+    ? t("Product label inspections", "उत्पाद लेबल निरीक्षण")
+    : t("Sign in", "साइन इन करें"));
+}
+
 function renderLanguage() {
   document.documentElement.lang = language;
-  document.title = "CompliScan — " + t("Sign in", "साइन इन करें");
+  updateTitle();
   $("#language").lang = t("hi", "en");
   $("#language span").textContent = t("हिन्दी", "English");
-  $(".intro-copy h2").textContent = t("Package label inspections", "पैकेज लेबल निरीक्षण");
-  $(".intro-copy p").textContent = t("Capture product labels, review declarations and track follow-ups in one place.",
-    "लेबल की फ़ोटो लें, घोषणाओं की जाँच करें और आगे की कार्रवाई पर नज़र रखें।");
+  $(".wordmark").setAttribute("aria-label", t("CompliScan home", "CompliScan होम"));
+  $("#headline span").textContent = t("Every label", "हर लेबल");
+  $("#headline span + span").textContent = t("in focus.", "साफ़ पढ़ें।");
+  $(".description").textContent = t(
+    "Scan a package, check the printed declarations and keep the original photos with your inspection.",
+    "पैकेट स्कैन करें, छपे विवरण जाँचें और मूल फ़ोटो निरीक्षण के साथ रखें।");
+  $(".primary span").textContent = t("Sign in", "साइन इन करें");
+  $(".back span").textContent = t("Back", "वापस");
+  labelExample(t);
   $("#login-title").textContent = t("Sign in", "साइन इन करें");
-  $(".login-card > p").textContent = t("Choose your role to continue.", "आगे बढ़ने के लिए अपनी भूमिका चुनें।");
   $("#role-tabs").setAttribute("aria-label", t("Account type", "खाते का प्रकार"));
   $$(".role-btn").forEach(b => { b.querySelector("span").textContent = roleName(b.dataset.role); });
   $("#li-id").placeholder = t("Enter your ID", "अपनी आईडी दर्ज करें");
@@ -32,7 +45,7 @@ function renderLanguage() {
   $("#resume-signout").textContent = t("Sign out", "साइन आउट करें");
   if (!$("#resume").hidden) $("#resume-role").textContent = roleName($("#resume").dataset.role);
   $("#retry").textContent = t("Try again", "फिर कोशिश करें");
-  if (cloud) renderConnection($("#connection").dataset.state || "connecting");
+  if (cloud && loginStarted) renderConnection($("#connection").dataset.state || "connecting");
   setRole(role);
 }
 
@@ -137,13 +150,60 @@ function clearSavedSession(token) {
   }
 }
 
-function boot() {
-  role = new URLSearchParams(location.search).get("role") === "supervisor" ? "supervisor" : "officer";
-  renderLanguage();
-  if (cloud) {
-    $("#retry").addEventListener("click", checkConnection);
-    checkConnection();
+function syncScreen(moveFocus = true) {
+  const signingIn = location.pathname === "/login";
+  document.body.classList.toggle("signing-in", signingIn);
+  $(".intro").hidden = signingIn;
+  $(".primary").hidden = signingIn;
+  $(".scene").inert = signingIn;
+  if (signingIn) labelExample.stop();
+  $(".login-card").hidden = !signingIn;
+  updateTitle();
+  if (signingIn) {
+    setRole(new URLSearchParams(location.search).get("role") === "supervisor" ? "supervisor" : "officer");
+    if (!loginStarted) {
+      loginStarted = true;
+      if (cloud) checkConnection();
+      tryResume();
+    }
+  } else {
+    pendingLogin?.abort();
+    $("#landing-form").reset();
+    $("details").open = false;
+    setRole("officer");
   }
+  if (moveFocus) {
+    window.scrollTo(0, 0);
+    $(signingIn ? ".role-btn.active" : ".primary").focus({ preventScroll: true });
+  }
+}
+
+function goHome() {
+  if (history.state?.fromHome) {
+    history.back();
+  } else {
+    history.replaceState(null, "", "/");
+    syncScreen();
+  }
+}
+
+function boot() {
+  renderLanguage();
+  if (cloud) $("#retry").addEventListener("click", checkConnection);
+  $$(".primary, .back, .wordmark").forEach(link => link.addEventListener("click", event => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (link.matches(".primary")) {
+      history.pushState({ fromHome: true }, "", "/login");
+      syncScreen();
+    } else {
+      goHome();
+    }
+  }));
+  window.addEventListener("popstate", () => syncScreen());
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !$("#info").open && !$(".login-card").hidden) goHome();
+  });
   $("#language").addEventListener("click", () => {
     language = t("hi", "en");
     try { localStorage.setItem(LANGUAGE_KEY, language); } catch { /* Use the current page only. */ }
@@ -168,7 +228,9 @@ function boot() {
     e.preventDefault();
     hideError();
     const btn = $("#signin-btn");
-    if (btn.disabled) return;
+    if (btn.disabled || $(".login-card").hidden) return;
+    const request = new AbortController();
+    pendingLogin = request;
     const label = btn.textContent;
     const controls = $$(".role-btn, #signin-btn, #reveal, #language");
     controls.forEach(control => { control.disabled = true; });
@@ -180,6 +242,7 @@ function boot() {
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
+        signal: request.signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           role,
@@ -194,6 +257,7 @@ function boot() {
         return;
       }
       const data = await res.json();
+      if (request.signal.aborted) return;
       if (!data.token || (data.role !== role && !(role === "supervisor" && data.role === "admin"))) throw new Error("Unexpected response");
       localStorage.setItem(SESSION_KEY, JSON.stringify({
         token: data.token, role: data.role, id: data.id, name: data.name, dept: data.dept || null,
@@ -201,13 +265,14 @@ function boot() {
       $("#landing-form").reset();
       location.replace(DEST[data.role]);
     } catch (err) {
-      showError(t("Could not sign in. Check your connection and try again.", "साइन इन नहीं हो सका। अपना कनेक्शन जाँचकर फिर कोशिश करें।"));
+      if (!request.signal.aborted) showError(t("Could not sign in. Check your connection and try again.", "साइन इन नहीं हो सका। अपना कनेक्शन जाँचकर फिर कोशिश करें।"));
     } finally {
+      pendingLogin = undefined;
       controls.forEach(control => { control.disabled = false; });
-      btn.textContent = label;
+      if (!request.signal.aborted) btn.textContent = label;
     }
   });
-  tryResume();
+  syncScreen(false);
 }
 
 document.addEventListener("DOMContentLoaded", boot);

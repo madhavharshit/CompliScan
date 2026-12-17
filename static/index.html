@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CompliScan — Legal Metrology Inspection</title>
-<link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png">
+<link rel="icon" href="/static/img/scan-mark.svg">
+<link rel="stylesheet" href="/static/brand.css">
 <link rel="apple-touch-icon" href="/static/img/logo-180.png">
 <link rel="stylesheet" href="/static/styles.css">
 <link rel="stylesheet" href="/static/catalogue.css">
@@ -14,7 +15,7 @@
 <body>
 <div id="boot-loader" class="session-screen">
   <div class="session-panel">
-    <img src="/static/img/logo-180.png" width="58" height="58" alt="">
+    <img src="/static/img/scan-mark.svg" width="58" height="58" alt="">
     <strong>Compli<span>Scan</span></strong>
     <p class="session-status" role="status">Checking your session…</p>
     <button type="button" hidden></button>
@@ -24,7 +25,7 @@
 
 <div id="device" inert>
   <nav class="tabbar" id="tabbar">
-    <div class="desk-brand"><img src="/static/img/logo-180.png" width="38" height="38" alt="">Compli<span>Scan</span></div>
+    <div class="desk-brand"><img src="/static/img/scan-mark.svg" width="38" height="38" alt="">Compli<span>Scan</span></div>
     <button class="tab-item active" data-nav="home">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="m4 11 8-7 8 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span data-i18n>Home</span>
@@ -54,7 +55,7 @@
     <section class="screen with-tabbar" id="screen-home" aria-labelledby="desk-title">
       <main class="desk">
         <div class="desk-mobile">
-          <div class="desk-brand"><img src="/static/img/logo-180.png" width="32" height="32" alt="">Compli<span>Scan</span></div>
+          <div class="desk-brand"><img src="/static/img/scan-mark.svg" width="32" height="32" alt="">Compli<span>Scan</span></div>
           <button id="desk-profile" class="desk-avatar" aria-label="Profile" data-i18n-aria="Profile"></button>
         </div>
         <header class="desk-heading">
@@ -78,61 +79,10 @@
                 <span data-i18n>Start inspection</span>
               </button>
             </div>
-            <svg class="parcel" viewBox="0 0 360 290" aria-hidden="true" fill="none">
-              <defs>
-                <linearGradient id="box-front" x2=".9" y2="1">
-                  <stop stop-color="#fff"/><stop offset=".55" stop-color="#d7eaff"/><stop offset="1" stop-color="#83afff"/>
-                </linearGradient>
-                <linearGradient id="box-side" x2="1" y2=".65">
-                  <stop stop-color="#a9cdff"/><stop offset=".25" stop-color="#77acff"/><stop offset="1" stop-color="#3978ed"/>
-                </linearGradient>
-                <linearGradient id="box-top" x2=".9" y2=".25">
-                  <stop stop-color="#fff"/><stop offset="1" stop-color="#bbdfff"/>
-                </linearGradient>
-                <linearGradient id="box-tape" x2=".1" y2="1">
-                  <stop stop-color="#72aeff"/><stop offset="1" stop-color="#1e61f2"/>
-                </linearGradient>
-                <linearGradient id="laser">
-                  <stop stop-color="#39faff" stop-opacity="0"/><stop offset=".2" stop-color="#54ffff"/>
-                  <stop offset=".52" stop-color="#fff"/><stop offset=".83" stop-color="#54ffff"/>
-                  <stop offset="1" stop-color="#39faff" stop-opacity="0"/>
-                </linearGradient>
-                <radialGradient id="shadow">
-                  <stop stop-color="#031565" stop-opacity=".65"/><stop offset="1" stop-color="#031565" stop-opacity="0"/>
-                </radialGradient>
-                <filter id="beam-blur" x="-30%" y="-100%" width="160%" height="300%">
-                  <feGaussianBlur stdDeviation="5"/>
-                </filter>
-              </defs>
-              <ellipse cx="180" cy="250" rx="122" ry="19" fill="url(#shadow)"/>
-              <g stroke="#d4fcff" stroke-linecap="round">
-                <path opacity=".5" d="M26 111h10m-5-5v10m285 74h10m-5-5v10M62 256h6m-3-3v6M290 36h6m-3-3v6"/>
-                <path stroke-width="3.5" d="M64 95V69q0-10 10-10h26m160 0h26q10 0 10 10v26M64 189v26q0 10 10 10h26m160 0h26q10 0 10-10v-26"/>
-              </g>
-              <g stroke-linejoin="round" stroke-width="2">
-                <path d="m90 85 73-39 107 32-72 44Z" fill="url(#box-top)" stroke="#c4e7ff"/>
-                <path d="m198 122 72-44v114l-72 47Z" fill="url(#box-side)" stroke="#79aaff"/>
-                <path d="m90 85 108 37v117L90 198Z" fill="url(#box-front)" stroke="#c8e4ff"/>
-              </g>
-              <path d="m132 98 72-41 24 7-72 43-1 34-4-4-3 2-3-4-4 2-3-4-6 1Z" fill="url(#box-tape)"/>
-              <path d="m132 98 24 8.5-1 34.5-4-4-3 2-3-4-4 2-3-4-6 1Z" fill="#1853cc"/>
-              <path d="m91 85 107 37 71-44m-71 44v115" stroke="white" stroke-opacity=".7"/>
-              <g transform="matrix(1 .37 0 1 103 133)">
-                <rect y="2" width="81" height="54" rx="4" fill="#1d55a1" opacity=".25"/>
-                <rect width="81" height="54" rx="4" fill="white"/>
-                <path d="M8 8h26m6 0h13M8 46h15m3 0h22m3 0h9m4 0h9" stroke="#89a5d2" stroke-width="2"/>
-                <path d="M8 15v23m3-23v23m7-23v23m5-23v23m3-23v23m8-23v23m3-23v23m8-23v23m4-23v23m3-23v23m8-23v23m6-23v23m7-23v23" stroke="#102e72" stroke-width="1.5"/>
-                <path d="M14.5 15v23M30 15v23m11-23v23m15-23v23m7-23v23m6-23v23" stroke="#0b2662" stroke-width="3.5"/>
-              </g>
-              <g transform="matrix(.95 -.61 0 1 219 182)" stroke="#1447b3" stroke-width="2" stroke-linejoin="round">
-                <path d="M18 24v-18l-4 5m4-5 4 5m6 13V6l-4 5m4-5 4 5M13 28h21"/>
-                <rect x="8" width="31" height="34" rx="3"/>
-              </g>
-              <g class="beam">
-                <rect x="20" y="140" width="320" height="12" rx="6" fill="url(#laser)" filter="url(#beam-blur)"/>
-                <rect x="14" y="144.5" width="332" height="3" rx="1.5" fill="url(#laser)"/>
-              </g>
-            </svg>
+            <div class="parcel" aria-hidden="true">
+              <img src="/static/img/tea-pack.webp" alt="" width="520" height="598">
+              <span class="beam"></span>
+            </div>
           </section>
 
           <section class="desk-card activity">
@@ -145,15 +95,15 @@
             </div>
             <dl aria-live="polite">
               <div>
-                <dt><span class="desk-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg></span><span data-i18n>Total scans</span></dt>
+                <dt><span class="desk-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg></span><button type="button" data-activity="all" aria-controls="home-recent-list" aria-describedby="stat-scans" data-i18n>Total scans</button></dt>
                 <dd id="stat-scans">—</dd>
               </div>
               <div>
-                <dt><span class="desk-icon rose"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 22V4c6-5 9 4 15 0v11c-6 4-9-5-15 0"/></svg></span><span data-i18n>Flagged</span></dt>
+                <dt><span class="desk-icon rose"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 22V4c6-5 9 4 15 0v11c-6 4-9-5-15 0"/></svg></span><button type="button" data-activity="flagged" aria-controls="home-recent-list" aria-describedby="stat-flagged" data-i18n>Flagged</button></dt>
                 <dd id="stat-flagged">—</dd>
               </div>
               <div>
-                <dt><span class="desk-icon gold"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span data-i18n>Pending</span></dt>
+                <dt><span class="desk-icon gold"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><button type="button" data-activity="pending" aria-controls="home-recent-list" aria-describedby="stat-pending" data-i18n>Pending</button></dt>
                 <dd id="stat-pending">—</dd>
               </div>
             </dl>
@@ -167,21 +117,16 @@
                 <h2 data-i18n>Recent inspections</h2>
                 <button id="desk-view-all"><span data-i18n>View all</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
               </div>
-              <div id="home-recent-list"></div>
+              <div id="recent-filters" role="group" aria-label="Recent inspections" data-i18n-aria="Recent inspections" hidden>
+                <button type="button" data-recent="all" aria-pressed="true" data-i18n>All</button>
+                <button type="button" data-recent="pending" aria-pressed="false" data-i18n>Pending</button>
+                <button type="button" data-recent="flagged" aria-pressed="false" data-i18n>Flagged</button>
+              </div>
+              <div id="home-recent-list" aria-live="polite"></div>
               <div id="home-recent-empty" class="desk-empty">
-                <svg aria-hidden="true" width="114" height="88" viewBox="0 0 114 88" fill="none">
-                  <circle cx="56" cy="44" r="40" fill="#edf4ff"/>
-                  <path d="M11 30h8m-4-4v8m77-16h6m-3-3v6M23 65h5m-2.5-2.5v5" stroke="#84afff" stroke-width="2" stroke-linecap="round"/>
-                  <circle cx="103" cy="50" r="2.5" fill="#b1caff"/>
-                  <g transform="rotate(-8 52 43)" stroke="#5083e4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="33" y="17" width="43" height="55" rx="6" fill="#cadfff"/>
-                    <rect x="37" y="21" width="35" height="47" rx="3" fill="white" stroke="none"/>
-                    <rect x="46" y="13" width="17" height="10" rx="3" fill="#94beff"/>
-                    <path d="m42 35 2 2 4-5m-6 14 2 2 4-5m-6 14 2 2 4-5M53 35h12M53 46h12M53 57h9"/>
-                  </g>
-                  <path d="m82 65 10 10" stroke="#3268ce" stroke-width="6" stroke-linecap="round"/>
-                  <circle cx="74" cy="57" r="13" stroke="#3268ce" stroke-width="3" fill="#e4f1ff"/>
-                  <path d="M67 56q1-5 6-6" stroke="white" stroke-width="3" stroke-linecap="round"/>
+                <svg aria-hidden="true" width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <path d="M5 13V8q0-3 3-3h5m14 0h5q3 0 3 3v5M5 27v5q0 3 3 3h5m14 0h5q3 0 3-3v-5"/>
+                  <path d="M12 13v14m4-14v14m5-14v14m3-14v14m5-14v14"/>
                 </svg>
                 <strong data-i18n>No inspections yet</strong>
                 <span data-i18n>Your recent scans will appear here.</span>
@@ -238,7 +183,7 @@
 
         <div class="capture-actions">
           <button class="btn btn-primary" id="btn-upload-photos">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2.4" stroke="white" stroke-width="1.7"/><circle cx="8.3" cy="9.3" r="1.6" stroke="white" stroke-width="1.5"/><path d="m4 17 5-5 3.2 3.2L16 10.5l4 4.5" stroke="white" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2.4" stroke="currentColor" stroke-width="1.7"/><circle cx="8.3" cy="9.3" r="1.6" stroke="currentColor" stroke-width="1.5"/><path d="m4 17 5-5 3.2 3.2L16 10.5l4 4.5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
             <span data-i18n>Upload photos</span>
           </button>
           <button class="btn btn-outline" id="btn-live-capture">
@@ -270,42 +215,45 @@
           </details>
         </section>
         <p id="capture-error" role="alert" tabindex="-1" hidden></p>
-        <label class="food-option">
-          <input type="checkbox" id="adaptive-ocr" checked>
-          <span><b data-i18n>Compare OCR readings</b>
-            <small data-i18n>During analysis, read a smaller copy of each photo too. Both readings are saved for review. This can take longer.</small>
-          </span>
-        </label>
-        <label class="food-option">
-          <input type="checkbox" id="region-ocr" checked>
-          <span><b data-i18n>Reread label regions</b>
-            <small data-i18n>Zoom in on the name, MRP, manufacturing date and net quantity. Up to four extra reads per photo can take longer.</small>
-          </span>
-        </label>
-        <label class="food-option">
-          <input type="checkbox" id="tiled-ocr">
-          <span><b data-i18n>Read small print and ink stamps</b>
-            <small data-i18n>Read up to five overlapping areas and two extra views of a date stamp. This takes longer. Check suggestions against the original.</small>
-          </span>
-        </label>
-        <label class="food-option">
-          <input type="checkbox" id="detector-ocr">
-          <span><b data-i18n>Find missing fields with YOLO (experimental)</b>
-            <small data-i18n>Look for unread declarations on the scan server. OCR checks the suggested areas within the four-region limit. Review recovered values.</small>
-          </span>
-        </label>
-        <label class="food-option">
-          <input type="checkbox" id="preprocess-ocr" checked>
-          <span><b data-i18n>Correct photos for OCR</b>
-            <small data-i18n>Check perspective, glare, contrast and text direction on a copy. Extra processing can take longer. The original stays unchanged.</small>
-          </span>
-        </label>
-        <label class="food-option" id="catalogue-option">
-          <input type="checkbox" id="compare-food">
-          <span><b data-i18n>Compare with Open Food Facts</b>
-            <small data-i18n>For food packages only. Send the barcode number, never the photos, to check the name and quantity.</small>
-          </span>
-        </label>
+        <details id="analysis-options">
+          <summary><span data-i18n>Analysis options</span> <span id="options-count"></span></summary>
+          <label class="food-option">
+            <input type="checkbox" id="adaptive-ocr" checked>
+            <span><b data-i18n>Compare OCR readings</b>
+              <small data-i18n>During analysis, read a smaller copy of each photo too. Both readings are saved for review. This can take longer.</small>
+            </span>
+          </label>
+          <label class="food-option">
+            <input type="checkbox" id="region-ocr" checked>
+            <span><b data-i18n>Reread label regions</b>
+              <small data-i18n>Zoom in on the name, MRP, manufacturing date and net quantity. Up to four extra reads per photo can take longer.</small>
+            </span>
+          </label>
+          <label class="food-option">
+            <input type="checkbox" id="tiled-ocr">
+            <span><b data-i18n>Read small print and ink stamps</b>
+              <small data-i18n>Read up to five overlapping areas and two extra views of a date stamp. This takes longer. Check suggestions against the original.</small>
+            </span>
+          </label>
+          <label class="food-option">
+            <input type="checkbox" id="detector-ocr">
+            <span><b data-i18n>Find missing fields with YOLO (experimental)</b>
+              <small data-i18n>Look for unread declarations on the scan server. OCR checks the suggested areas within the four-region limit. Review recovered values.</small>
+            </span>
+          </label>
+          <label class="food-option">
+            <input type="checkbox" id="preprocess-ocr" checked>
+            <span><b data-i18n>Correct photos for OCR</b>
+              <small data-i18n>Check perspective, glare, contrast and text direction on a copy. Extra processing can take longer. The original stays unchanged.</small>
+            </span>
+          </label>
+          <label class="food-option" id="catalogue-option">
+            <input type="checkbox" id="compare-food">
+            <span><b data-i18n>Compare with Open Food Facts</b>
+              <small data-i18n>For food packages only. Send the barcode number, never the photos, to check the name and quantity.</small>
+            </span>
+          </label>
+        </details>
 
         <div class="section-title"><span data-i18n>Selected photos</span> <span class="section-sub" id="photo-count-sub"></span></div>
         <p id="frame-advice" role="status" aria-atomic="true"></p>
@@ -313,7 +261,7 @@
 
       </div>
       <div class="capture-footer">
-        <div class="capture-count" id="capture-count">0 images captured</div>
+        <div class="capture-count" id="capture-count" role="status">0 images captured</div>
         <button class="btn btn-primary" id="btn-proceed-analysis" aria-describedby="capture-count view-guide" disabled>
           <span data-i18n>Proceed to analysis</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="m9 6 6 6-6 6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>

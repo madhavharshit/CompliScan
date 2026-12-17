@@ -1,6 +1,6 @@
 # CompliScan
 
-**[Open CompliScan on Vercel → https://compliscan-app.vercel.app/login](https://compliscan-app.vercel.app/login)**
+**[Open CompliScan](https://compliscan-app.vercel.app/)** · [Sign in directly](https://compliscan-app.vercel.app/login)
 
 CompliScan helps an inspection officer photograph a packaged product, extract label declarations, check them and send findings to a supervisor. The supervisor can inspect the photographs, review corrections and track follow-up work.
 
@@ -10,15 +10,19 @@ The application screens label evidence. Every enforcement decision requires huma
 
 [Inspection checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml) · [Date benchmark](benchmarks/india/ink.md)
 
+On the homepage, drag the tea tin, use the arrow buttons or choose a printed declaration. **Scan this tin** rotates through the illustrated weight, price and packing date. This example runs in the browser without opening the camera or creating an inspection.
+
+Choose **Sign in** to select your role. Returning users can open the direct sign-in link.
+
 1. Choose **Officer** and enter the ID and password assigned by your supervisor. Select **Start inspection**. Open **Capture guide** for framing and lighting tips. Photograph one package at a time, including close-ups of dates, prices and small print.
-2. Check the readings against **Evidence**. A targeted recapture adds photos to the same inspection. Review any conflicts before submitting.
+2. Open **Analysis options** to adjust OCR before analysis. Check the readings against **Evidence**. A targeted recapture adds photos to the same inspection. Review any conflicts before submitting.
 3. Choose **Supervisor** to review recent inspections and open flagged reports or follow-ups. Use **Team Management** to add or suspend officers while retaining inspection history.
 
-Administrators can assign unique IDs, set passwords and suspend or reactivate both roles in **Accounts**. Changing a job title in **Team Management** does not grant supervisor access.
+### Dashboard controls
 
-The supervisor dashboard compares the selected 7, 14, 30 or 60 UTC calendar days with the preceding period. The percentage-point change measures the difference in compliance rates. With no scans the rate is unavailable. Filters narrow the overview by city, category and brand. Counts cover all matching records, while recent details and charts use the latest 500 inspections. **All reports** opens the full reports view with filters cleared.
-
-On the officer dashboard, **Your activity** shows all-time counts by default. Choose **This month** for scans, flagged results and pending submissions in the current calendar month. The dashboard indicates when the latest 200 scans or a cached history limit the counts. **View all** opens inspection history.
+- **Officer** — Switch **Your activity** between **All time** and **This month**. Select a count to see up to five matching recent inspections. Monthly counts and recent results use available history, up to 200 scans. **View all** opens inspection history.
+- **Supervisor** — Compare 7, 14, 30 or 60 UTC days with the preceding period. Filter by city, category or brand. **Daily activity** shows scans or flagged inspections. Use arrow keys to explore dates and press Enter or click a day to filter recent inspections by date and the selected metric. **Clear date** restores the list. Totals and daily activity cover the whole period. Recent details and brand charts use the latest 500 inspections. The compliance change is measured in percentage points and is unavailable when either period has no scans. **All reports** clears report filters.
+- **Administrator** — In **Accounts**, search or sort by name or ID and filter by role and status. Assign unique IDs, set passwords, suspend access or reactivate accounts for either role. Editing a job title in **Team Management** keeps the existing sign-in role.
 
 ## Hosted application
 
@@ -171,6 +175,7 @@ python scripts/smoke_test.py
 python -m unittest discover -s tests -v
 (cd finetuneocr/project/backend && python -m unittest discover -s tests -v)
 node --test tests/*.test.cjs
+node --check static/home.js
 node --check static/camera.js
 node --check static/landing.js
 node --check static/catalogue.js
@@ -178,7 +183,11 @@ node --check static/app.js
 node --check static/supervise/dashboard.js
 ```
 
-With Playwright and its Chromium browser installed, run `node scripts/check_officer_dashboard.cjs` to verify the officer dashboard at seven screen widths. Run `node scripts/check_supervisor_dashboard.cjs` to check sign-in, filters, navigation, loading failures and team controls. Both scripts use local fixtures and block external requests.
+With Playwright and Chromium installed, run the browser checks using local fixtures. These scripts block external requests.
+
+- `node scripts/check_homepage.cjs` checks the public page at eight widths, including motion preferences, keyboard navigation and the transition to sign-in.
+- `node scripts/check_officer_dashboard.cjs` verifies the officer dashboard at seven screen widths.
+- `node scripts/check_supervisor_dashboard.cjs` checks sign-in, filters, navigation, loading failures and team controls.
 
 ## Benchmark labelled images
 
