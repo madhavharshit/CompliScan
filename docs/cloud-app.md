@@ -1,6 +1,6 @@
 # Running CompliScan in the cloud
 
-[Sign in on Vercel](https://compliscan-sih.vercel.app/login) · [Direct Render sign-in](https://compliscan-api.onrender.com/login) · [Release checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml)
+[Sign in on Vercel](https://compliscan-app.vercel.app/login) · [Direct Render sign-in](https://compliscan-api.onrender.com/login) · [Release checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml)
 
 ## Accounts
 

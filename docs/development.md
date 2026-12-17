@@ -1,6 +1,6 @@
 # CompliScan development setup
 
-For regular use, [sign in on Vercel](https://compliscan-sih.vercel.app/login). The following instructions are for an isolated development environment.
+For regular use, [sign in on Vercel](https://compliscan-app.vercel.app/login). The following instructions are for an isolated development environment.
 
 Use Python 3.10 or 3.11, a running local MongoDB instance and curl. From the repository root run the launcher in a terminal.
 

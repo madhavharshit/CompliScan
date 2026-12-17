@@ -1,6 +1,6 @@
 # CompliScan
 
-**[Open CompliScan on Vercel → https://compliscan-sih.vercel.app/login](https://compliscan-sih.vercel.app/login)**
+**[Open CompliScan on Vercel → https://compliscan-app.vercel.app/login](https://compliscan-app.vercel.app/login)**
 
 CompliScan helps an inspection officer photograph a packaged product, extract label declarations, check them and send findings to a supervisor. The supervisor can inspect the photographs, review corrections and track follow-up work.
 
@@ -22,7 +22,7 @@ On the officer dashboard, **Your activity** shows all-time counts by default. Ch
 
 | Component | Live configuration |
 | --- | --- |
-| Web interface | [Vercel](https://compliscan-sih.vercel.app/login) handles sign-in, inspection and review through one address. |
+| Web interface | [Vercel](https://compliscan-app.vercel.app/login) handles sign-in, inspection and review through one address. |
 | API and OCR | [Render](https://compliscan-api.onrender.com/login) runs FastAPI and RapidOCR. |
 | Persistent storage | MongoDB Atlas stores accounts, inspection history, evidence photos and OCR snapshots across restarts. |
 | Capture | Upload up to two photos at a time. The service processes each at up to 2 MP. |
