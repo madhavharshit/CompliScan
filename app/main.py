@@ -212,11 +212,9 @@ def api_logout(response: Response, sess: dict = Depends(session_from_header), au
 
 @app.post("/api/auth/change-password")
 def api_change_password(payload: dict, sess: dict = Depends(require_roles("supervisor"))):
-    new = str(payload.get("new", ""))
-    if CLOUD_APP and not 12 <= len(new.strip()) <= 256:
-        raise HTTPException(400, "Choose a password with 12 to 256 characters.")
-    if len(new) < 6:
-        raise HTTPException(status_code=400, detail="New password must be at least 6 characters")
+    new = payload.get("new", "")
+    if not db.valid_password(new):
+        raise HTTPException(400, "Choose a password with 8 to 256 characters.")
     if not db.change_supervisor_password(sess["user_id"], str(payload.get("current", "")), new):
         raise HTTPException(status_code=401, detail="Current password is incorrect")
     return {"status": "ok"}

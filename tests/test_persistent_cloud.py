@@ -4,6 +4,7 @@ from pathlib import Path
 import secrets
 from tempfile import TemporaryDirectory
 import unittest
+from uuid import uuid4
 from unittest.mock import Mock, patch
 
 from fastapi import HTTPException
@@ -28,7 +29,7 @@ class PersistentCloud(unittest.TestCase):
                            _data_version={"v": 0}),
             patch.multiple(main, CLOUD_APP=True, RUN_DIR=Path(self.folder.name)),
             patch.dict(os.environ, COMPLISCAN_SUPERVISOR_PASSWORD=self.supervisor,
-                       COMPLISCAN_OFFICER_PASSWORD=self.officer),
+                       COMPLISCAN_OFFICER_PASSWORD=self.officer, COMPLISCAN_PASSWORD_ROTATION_ID=""),
             patch.object(main, "read_codes", return_value={"ean13": []}),
             patch.object(main, "GeminiSemanticResolver", return_value=Mock(enabled=False)),
             patch.object(main, "recognize_via_ocr_service", side_effect=self.recognize),
@@ -119,6 +120,31 @@ class PersistentCloud(unittest.TestCase):
             self.assertIsNone(db.verify_officer("OFF001", new))
             self.assertEqual(client.get("/api/auth/me", headers=auth).status_code, 401)
             self.assertTrue(db.officer_exists("OFF001"))
+
+    def test_rotation_is_atomic_and_never_replays_on_restart(self):
+        old = db.create_session("OFF001", "officer")
+        sup = db.create_session("SUP001", "supervisor")
+        officer, supervisor = secrets.token_hex(4), secrets.token_hex(4)
+        rotation = str(uuid4())
+        with patch.dict(os.environ, COMPLISCAN_PASSWORD_ROTATION_ID=rotation,
+                        COMPLISCAN_OFFICER_PASSWORD=officer, COMPLISCAN_SUPERVISOR_PASSWORD=supervisor):
+            with patch.object(db, "_sessions") as sessions:
+                sessions.return_value.delete_many.side_effect = RuntimeError("rollback")
+                with self.assertRaises(RuntimeError):
+                    db.init_db()
+            self.assertTrue(db.verify_supervisor("SUP001", self.supervisor))
+            self.assertTrue(db.verify_officer("OFF001", self.officer))
+            db.init_db()
+            self.assertIsNone(db.get_session(old))
+            self.assertIsNone(db.get_session(sup))
+            self.assertTrue(db.verify_supervisor("SUP001", supervisor))
+            self.assertTrue(db.verify_officer("OFF001", officer))
+            new = secrets.token_hex(4)
+            self.assertTrue(db.change_supervisor_password("SUP001", supervisor, new))
+            with patch.dict(os.environ, COMPLISCAN_SUPERVISOR_PASSWORD="", COMPLISCAN_OFFICER_PASSWORD=""):
+                db.init_db()
+            self.assertTrue(db.verify_supervisor("SUP001", new))
+            self.assertIsNone(db.verify_supervisor("SUP001", supervisor))
 
     def test_transaction_rollback_and_corrupt_file(self):
         folder = Path(self.folder.name)

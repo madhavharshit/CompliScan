@@ -8,7 +8,7 @@ Select the role on the login page. Each account needs an ID and a password. A fr
 
 - Supervisors can change their password under **Settings**. This signs out their existing sessions.
 - Under **Team Management**, add an officer with a unique ID and password. To reset a password, edit the officer. An empty reset field keeps the existing password. Password changes and suspension revoke officer sessions.
-- The password fields in Render are used when creating the initial accounts. Changing those settings does not reset existing accounts. Keep the supervisor password in a password manager. There is no email recovery flow.
+- Both passwords must be distinct at setup and contain 8 to 256 characters. Choose long, unique passphrases. The two Render settings initialize fresh accounts. Editing them alone does not reset existing accounts. Keep the supervisor password in a password manager. There is no email recovery flow.
 - Suspending an officer retains the account ID and inspection records. The officer's name alone cannot grant access.
 
 ## Storage and privacy
@@ -28,8 +28,10 @@ The cloud configuration disables GPS capture, Cloudinary, Gemini and the optiona
    | --- | --- |
    | `MONGODB_URI` | Private Atlas SRV connection string with TLS and the database user's credentials |
    | `MONGODB_DB_NAME` | Database covered by the user's role |
-   | `COMPLISCAN_SUPERVISOR_PASSWORD` | Initial supervisor secret, 32–256 characters |
-   | `COMPLISCAN_OFFICER_PASSWORD` | Different initial officer secret, 32–256 characters |
+   | `COMPLISCAN_SUPERVISOR_PASSWORD` | Initial supervisor secret, 8–256 characters |
+   | `COMPLISCAN_OFFICER_PASSWORD` | Different initial officer secret, 8–256 characters |
+
+   For account recovery only, the service owner can set both passwords and a fresh UUID in `COMPLISCAN_PASSWORD_ROTATION_ID` in the same release. This resets only the two initial accounts and revokes their sessions in one transaction. Reusing a processed UUID has no effect, even after an in-app password change. Leave this setting unset for normal deployments.
 
 3. Confirm that `/ready` returns HTTP 200. It checks both the embedded OCR engine and database connectivity. For startup failures, check the Atlas network list, cluster status, database name, user role and Render environment keys.
 4. Generate a fresh frontend directory with the public HTTPS origin of that Render service. Deploy only the generated directory to Vercel as a static site, without server secrets.

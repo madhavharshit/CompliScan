@@ -1,5 +1,6 @@
 from __future__ import annotations
 import hashlib, os, secrets
+from uuid import UUID
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -79,34 +80,76 @@ def _ensure_indexes() -> None:
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
+def valid_password(value):
+    return isinstance(value, str) and len(value.strip()) >= 8 and len(value) <= 256
+
+
 def bootstrap_credentials():
     keys = ("COMPLISCAN_SUPERVISOR_PASSWORD", "COMPLISCAN_OFFICER_PASSWORD")
     supervisor, officer = (os.getenv(key, "") for key in keys)
-    if not all(32 <= len(value) <= 256 for value in (supervisor, officer)) or supervisor == officer:
-        raise RuntimeError("Configure two distinct random initial passwords of at least 32 characters")
+    if not all(map(valid_password, (supervisor, officer))) or supervisor == officer:
+        raise RuntimeError("Configure distinct passwords of 8 to 256 characters")
     return supervisor, officer
 
 
 def init_db() -> None:
     password = DEFAULT_SUPERVISOR_PASSWORD
     if CLOUD_APP:
-        password, officer = bootstrap_credentials()
         hello = _client().admin.command("hello")
         if not hello.get("setName") and hello.get("msg") != "isdbgrid":
             raise RuntimeError("Cloud storage requires MongoDB transactions")
-        # Credentials are for first setup only. Never overwrite a changed password.
-        _officers().update_one({"_id": "OFF001"}, {"$setOnInsert": {
-            "name": "Inspection Officer", "team_role": "Inspector", "status": "Active",
-            "password_hash": hash_password(officer), "created_at": now_iso(),
-        }}, upsert=True)
+        # Once provisioned, the accounts no longer depend on setup secrets.
+        if not _officers().find_one({"_id": "OFF001"}, {"_id": 1}):
+            _, officer = bootstrap_credentials()
+            _officers().update_one({"_id": "OFF001"}, {"$setOnInsert": {
+                "name": "Inspection Officer", "team_role": "Inspector", "status": "Active",
+                "password_hash": hash_password(officer), "created_at": now_iso(),
+            }}, upsert=True)
     _ensure_indexes()
     if _users().count_documents({"role": "supervisor"}) == 0:
+        if CLOUD_APP:
+            password, _ = bootstrap_credentials()
         _users().update_one({"_id": DEFAULT_SUPERVISOR_ID}, {"$setOnInsert": {
             "name": "Supervisor",
             "role": "supervisor",
             "password_hash": hash_password(password),
             "created_at": now_iso(),
         }}, upsert=True)
+
+    rotation = os.getenv("COMPLISCAN_PASSWORD_ROTATION_ID", "").strip()
+    if CLOUD_APP and rotation:
+        _rotate_initial_accounts(str(UUID(rotation)))
+
+
+def _rotate_initial_accounts(rotation):
+    """Apply an explicit owner-initiated password change once, even on rolling deploys."""
+    selector = {"_id": DEFAULT_SUPERVISOR_ID, "role": "supervisor"}
+    if _users().find_one({**selector, "password_rotations": rotation}, {"_id": 1}):
+        return
+    supervisor, officer = map(hash_password, bootstrap_credentials())
+
+    def rotate(session):
+        changed = _users().update_one(
+            {**selector, "password_rotations": {"$ne": rotation}},
+            {"$set": {"password_hash": supervisor}, "$addToSet": {"password_rotations": rotation}},
+            session=session,
+        )
+        if not changed.matched_count:
+            if _users().find_one({**selector, "password_rotations": rotation}, session=session):
+                return
+            raise RuntimeError("Initial supervisor unavailable")
+        updated = _officers().update_one({"_id": "OFF001"}, {"$set": {"password_hash": officer}},
+                                         session=session)
+        if not updated.matched_count:
+            raise RuntimeError("Initial officer unavailable")
+        _sessions().delete_many({"$or": [
+            {"role": "supervisor", "user_id": DEFAULT_SUPERVISOR_ID},
+            {"role": "officer", "user_id": "OFF001"},
+        ]}, session=session)
+
+    with _client().start_session() as session:
+        session.with_transaction(rotate)
+
 
 def backfill_runs() -> int:
     return 0
@@ -1077,8 +1120,8 @@ def add_officer(officer_id: str, name: str, dept: str = "Legal Metrology Departm
         "last_seen": now_iso(),
     }
     if CLOUD_APP:
-        if not 12 <= len(password.strip()) <= 256:
-            raise ValueError("Choose an officer password with 12 to 256 characters.")
+        if not valid_password(password):
+            raise ValueError("Choose an officer password with 8 to 256 characters.")
         if oid == DEFAULT_SUPERVISOR_ID:
             raise ValueError("This ID is reserved.")
         try:
@@ -1128,8 +1171,8 @@ def update_officer(officer_id: str, patch: dict) -> bool:
         sets["reporting_to"] = str(patch.get("reporting_to") or "").strip()
     if CLOUD_APP and patch.get("password"):
         password = patch["password"]
-        if not isinstance(password, str) or not 12 <= len(password.strip()) <= 256:
-            raise ValueError("Choose an officer password with 12 to 256 characters.")
+        if not valid_password(password):
+            raise ValueError("Choose an officer password with 8 to 256 characters.")
         sets["password_hash"] = hash_password(password)
     if not sets:
         return _officers().find_one({"_id": oid}) is not None

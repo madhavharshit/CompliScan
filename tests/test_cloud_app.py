@@ -13,15 +13,20 @@ from scripts.vercel_app import build
 
 
 class CloudAppTests(unittest.TestCase):
-    def test_requires_independent_credentials_before_db_access(self):
+    def test_requires_independent_setup_credentials(self):
         first = secrets.token_hex(32)
-        with patch.object(db, "CLOUD_APP", True), patch.object(db, "_client") as client:
+        with patch.object(db, "CLOUD_APP", True):
             for officer in ("", "short", first):
                 with patch.dict("os.environ", COMPLISCAN_SUPERVISOR_PASSWORD=first,
                                 COMPLISCAN_OFFICER_PASSWORD=officer):
                     with self.assertRaises(RuntimeError):
-                        db.init_db()
-            client.assert_not_called()
+                        db.bootstrap_credentials()
+
+    def test_password_boundaries(self):
+        for length in (8, 9, 32, 256):
+            self.assertTrue(db.valid_password("x" * length))
+        for invalid in ("x" * 7, " " * 8, "x" * 257, None, 12345678):
+            self.assertFalse(db.valid_password(invalid))
 
     def test_cloud_officer_requires_active_account_and_password(self):
         password = secrets.token_hex(32)

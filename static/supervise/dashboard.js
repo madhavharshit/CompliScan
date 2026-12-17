@@ -249,7 +249,7 @@ const HI = {
   "Deployment": "तैनाती",
   "Change Password": "पासवर्ड बदलें",
   "Current password": "वर्तमान पासवर्ड",
-  "New password (min 12 characters)": "नया पासवर्ड (न्यूनतम 12 अक्षर)",
+  "New password (min 8 characters)": "नया पासवर्ड (न्यूनतम 8 अक्षर)",
   "Update": "अपडेट करें",
   "Language": "भाषा",
   "Interface language": "इंटरफ़ेस भाषा",
@@ -310,7 +310,7 @@ const HI = {
   "Remove officer": "अधिकारी हटाएँ",
   "Their past scans stay on record.": "उनकी पुरानी स्कैनिंग रिकॉर्ड में रहेंगी।",
   "Password updated. Signing out…": "पासवर्ड अपडेट। साइन आउट…",
-  "New password must be at least 12 characters.": "नया पासवर्ड कम से कम 12 अक्षर का होना चाहिए।",
+  "New password must be at least 8 characters.": "नया पासवर्ड कम से कम 8 अक्षर का होना चाहिए।",
   "Could not update password.": "पासवर्ड अपडेट नहीं हो सका।",
   "Language saved": "भाषा सेव हुई",
   "Could not save language.": "भाषा सेव नहीं हुई।",
@@ -3228,7 +3228,7 @@ function ensureTeamDrawer() {
         <div class="phone-row"><select id="to-code" aria-label="Country code"><option value="+91">+91</option><option value="+1">+1</option><option value="+44">+44</option><option value="+61">+61</option></select><input id="to-phone" placeholder="98765 43210" autocomplete="off"></div></div>
       <label class="drawer-field"><span>Employee ID *</span><input id="to-id" placeholder="e.g. OFF1234" autocomplete="off"></label>
       ${CLOUD_APP ? `<label class="drawer-field"><span id="to-password-label">Password *</span>
-        <input id="to-password" type="password" autocomplete="new-password" minlength="12" maxlength="256" placeholder="12 to 256 characters"></label>` : ""}
+        <input id="to-password" type="password" autocomplete="new-password" minlength="8" maxlength="256" placeholder="8 to 256 characters"></label>` : ""}
       <div class="drawer-field"><span>Role *</span><div class="cdrop" id="to-role"></div></div>
       <div class="drawer-sec">City &amp; Assignment</div>
       <div class="drawer-field"><span>City *</span><div class="cdrop" id="to-city-dd"></div>
@@ -3397,9 +3397,9 @@ async function submitTeamDrawer() {
   };
   const password = $("#to-password")?.value || "";
   if (CLOUD_APP && (password || !tm.editing)) {
-    if (password.trim().length < 12 || password.length > 256) {
+    if (password.trim().length < 8 || password.length > 256) {
       $("#to-password").focus();
-      return say("Choose an officer password with 12 to 256 characters.");
+      return say("Choose an officer password with 8 to 256 characters.");
     }
     payload.password = password;
   }
@@ -3445,7 +3445,7 @@ async function vSettings(el) {
       <p class="sub">Replace the initial supervisor password — all sessions sign out afterwards</p>
       <div class="inline-form">
         <input id="pw-current" type="password" placeholder="Current password" autocomplete="current-password">
-        <input id="pw-new" type="password" placeholder="New password (min 12 characters)" autocomplete="new-password">
+        <input id="pw-new" type="password" minlength="8" maxlength="256" placeholder="New password (min 8 characters)" autocomplete="new-password">
         <button class="btn btn-gradient btn-sm" id="pw-change">Update</button>
       </div>
       <div class="muted" id="pw-msg" style="margin-top:10px;"></div>
@@ -3473,7 +3473,7 @@ async function vSettings(el) {
     const msg = $("#pw-msg");
     const current = $("#pw-current").value;
     const next = $("#pw-new").value;
-    if (next.trim().length < 12) { msg.textContent = "New password must be at least 12 characters."; return; }
+    if (next.trim().length < 8) { msg.textContent = "New password must be at least 8 characters."; return; }
     const res = await fetch("/api/auth/change-password", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...authHeader() },
