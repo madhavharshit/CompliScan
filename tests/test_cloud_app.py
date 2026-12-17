@@ -51,14 +51,15 @@ class CloudAppTests(unittest.TestCase):
             out = Path(folder) / "site"
             build(RENDER_ORIGIN, out)
             redirects = json.loads((out / "vercel.json").read_text())["redirects"]
-            self.assertEqual(len(redirects), 2)
+            self.assertEqual(len(redirects), 4)
             self.assertEqual(len(set(LEGACY_HOSTS)), 2)
-            for rule, host in zip(redirects, LEGACY_HOSTS):
+            for host in LEGACY_HOSTS:
                 self.assertNotEqual("https://" + host, PUBLIC_ORIGIN)
-                self.assertEqual(rule["has"], [{"type": "host", "value": host}])
-                self.assertEqual(rule["source"], "/:path*")
-                self.assertEqual(rule["destination"], "https://compliscan-app.vercel.app/:path*")
-                self.assertTrue(rule["permanent"])
+                matching = [rule for rule in redirects if rule["has"] == [{"type": "host", "value": host}]]
+                self.assertEqual([rule["source"] for rule in matching], ["/", "/:path*"])
+                for rule in matching:
+                    self.assertEqual(rule["destination"], "https://compliscan-app.vercel.app" + rule["source"])
+                    self.assertTrue(rule["permanent"])
 
     def test_production_proxy_routes_use_the_same_service(self):
         with TemporaryDirectory() as folder:

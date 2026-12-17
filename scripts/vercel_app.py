@@ -36,9 +36,11 @@ def build(origin, out):
                dict(key="X-Content-Type-Options", value="nosniff"),
                dict(key="X-Frame-Options", value="DENY")]
     redirects = [
-        dict(source="/:path*", has=[dict(type="host", value=host)],
-             destination=PUBLIC_ORIGIN + "/:path*", permanent=True)
+        dict(source=path, has=[dict(type="host", value=host)],
+             destination=PUBLIC_ORIGIN + path, permanent=True)
         for host in LEGACY_HOSTS
+        # Vercel handles the empty path separately from wildcard captures.
+        for path in ("/", "/:path*")
     ]
     config = dict(redirects=redirects, rewrites=rewrites, headers=[dict(source="/(.*)", headers=headers)])
     (out / "vercel.json").write_text(json.dumps(config, indent=2))
