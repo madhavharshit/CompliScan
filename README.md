@@ -8,9 +8,11 @@ The application screens label evidence. Every enforcement decision requires huma
 
 [CompliScan sign-in](https://compliscan-sih.vercel.app/login) · [Deployment and recovery guide](docs/cloud-app.md) · [Inspection checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml) · [Date benchmark](benchmarks/india/ink.md)
 
-1. Choose **Officer** and enter the ID and password assigned by your supervisor. Select **Scan a product**. Photograph one package at a time, including close-ups of dates, prices and small print.
+1. Choose **Officer** and enter the ID and password assigned by your supervisor. Select **Start inspection**. Open **Capture guide** for framing and lighting tips. Photograph one package at a time, including close-ups of dates, prices and small print.
 2. Check the readings against **Evidence**. A targeted recapture adds photos to the same inspection. Review any conflicts before submitting.
 3. Choose **Supervisor** to review inspections, track follow-ups and manage accounts under **Team Management**. Suspend an account to block access while retaining its inspection history.
+
+On the officer dashboard, **Your activity** shows all-time counts by default. Choose **This month** for scans, flagged results and pending submissions in the current calendar month. The dashboard indicates when the latest 200 scans or a cached history limit the counts. **View all** opens inspection history.
 
 | Component | Cloud configuration | Development configuration |
 | --- | --- | --- |
@@ -188,6 +190,8 @@ node --check static/catalogue.js
 node --check static/app.js
 node --check static/supervise/dashboard.js
 ```
+
+With Playwright and its Chromium browser installed, run `node scripts/check_officer_dashboard.cjs` to verify the officer dashboard at seven screen widths. This check uses local fixtures for inspections, follow-ups and unavailable history.
 
 ## Benchmark labelled images
 

@@ -124,6 +124,29 @@ const I18N = {
     "Inspection Result": "जाँच परिणाम",
     "Report preview": "रिपोर्ट पूर्वावलोकन",
     // Home
+    "Inspection dashboard": "जाँच डैशबोर्ड",
+    "Photograph the packaging to check label declarations.": "लेबल पर दी गई जानकारी जाँचने के लिए पैकेट की फ़ोटो लें।",
+    "Start inspection": "जाँच शुरू करें",
+    "Your activity": "आपकी गतिविधि",
+    "Activity period": "गतिविधि की अवधि",
+    "This month": "इस महीने",
+    "All time": "अब तक",
+    "Total scans": "कुल स्कैन",
+    "View all": "सभी देखें",
+    "No inspections yet": "अभी कोई जाँच नहीं",
+    "Your recent scans will appear here.": "आपके हाल के स्कैन यहाँ दिखेंगे।",
+    "Quick access": "त्वरित पहुँच",
+    "Inspection history": "जाँच का इतिहास",
+    "Revisit tracker": "पुनः जाँच ट्रैकर",
+    "Capture guide": "फ़ोटो लेने की गाइड",
+    "Start with the front of the pack. Include the brand, product name and quantity.": "पहले पैकेट के सामने की फ़ोटो लें। ब्रांड, उत्पाद का नाम और मात्रा शामिल करें।",
+    "Take a close-up of the price, dates and manufacturer details on the same pack.": "उसी पैकेट की कीमत, तारीखों और निर्माता की जानकारी की पास से फ़ोटो लें।",
+    "Tilt the pack away from glare. Check that small print is in focus before analysis.": "चमक से बचने के लिए पैकेट झुकाएँ। विश्लेषण से पहले देखें कि छोटे अक्षर साफ़ हैं।",
+    "Close": "बंद करें",
+    "Based on the latest 200 scans.": "नवीनतम 200 स्कैन के आधार पर।",
+    "Showing available history only.": "केवल उपलब्ध इतिहास दिखाया जा रहा है।",
+    "Unable to load inspections": "जाँच लोड नहीं हो सकीं",
+    "Check your connection and reopen Home.": "कनेक्शन जाँचें और होम फिर से खोलें।",
     "Hello": "नमस्ते",
     "Let's keep the market fair today.": "आइए आज बाज़ार को निष्पक्ष रखें।",
     "Acquiring GPS...": "GPS प्राप्त हो रहा है...",
@@ -138,7 +161,6 @@ const I18N = {
     "Flagged": "फ़्लैग",
     "Pending": "लंबित",
     "Recent inspections": "हाल की जाँच",
-    "No inspections yet. Start your first scan above.": "अभी कोई जाँच नहीं। ऊपर अपना पहला स्कैन शुरू करें।",
     "Follow-ups assigned ({n})": "सौंपे गए फ़ॉलो-अप ({n})",
     "View all {n} follow-ups in History": "सभी {n} फ़ॉलो-अप इतिहास में देखें",
     // Capture
@@ -559,6 +581,7 @@ function t(s) { return (I18N[LANG] && I18N[LANG][s]) || s; }
 
 // Re-translate static HTML chrome, then repaint the visible screen.
 function applyLang(repaint = true) {
+  document.documentElement.lang = LANG;
   $$("[data-i18n]").forEach((el) => {
     let key = el.getAttribute("data-i18n");
     if (!key) { key = el.textContent.trim(); el.setAttribute("data-i18n", key); }
@@ -724,11 +747,14 @@ function showScreen(name, opts = {}) {
   $$(".screen").forEach((el) => el.classList.remove("active"));
   const el = $("#screen-" + name);
   if (el) el.classList.add("active");
+  $("#device").classList.toggle("has-tabs", TABBAR_SCREENS.has(name));
   const tabbar = $("#tabbar");
   if (TABBAR_SCREENS.has(name)) {
     tabbar.classList.remove("hidden");
     $$(".tab-item", tabbar).forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.nav === name);
+      if (btn.dataset.nav === name) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
     });
   } else {
     tabbar.classList.add("hidden");
@@ -872,12 +898,14 @@ function cacheHistory() {
 
 async function syncHistoryFromServer() {
   if (!state.officer) return;
+  let synced = false;
   try {
     const res = await authFetch("/api/officer/scans?limit=200");
     const data = await res.json();
     if (!res.ok) throw new Error("History unavailable");
-    const docs = Array.isArray(data.scans) ? data.scans : [];
-    state.history = docs.map(mapScanDoc);
+    if (!Array.isArray(data.scans)) throw new Error("Invalid history");
+    state.history = data.scans.map(mapScanDoc);
+    synced = true;
     // Cache per-officer for offline viewer (stripped of heavy boxes, just markers)
     cacheHistory();
     state.settings.lastSync = new Date().toISOString();
@@ -892,6 +920,7 @@ async function syncHistoryFromServer() {
     const fdata = await fres.json();
     state.followups = Array.isArray(fdata.followups) ? fdata.followups.map(mapScanDoc) : [];
   } catch (e) { /* keep previous */ }
+  return synced;
 }
 
 const SESSION_KEY = "compliscan.session";
@@ -942,7 +971,6 @@ async function enterApp() {
   await syncOfficerPrefs();
   applyLang(false); // translate static chrome before screens paint
   renderProfile();
-  await syncHistoryFromServer();
   await renderHome();
   try { history.replaceState({ screen: "home" }, "", location.href); } catch (e) { /* ignore */ }
   showScreen("home");
@@ -950,11 +978,15 @@ async function enterApp() {
   tryGeolocate();
   // Keep officer view live: resync when tab regains focus or visibility
   window.addEventListener("focus", async () => {
+    if ($("#screen-home").classList.contains("active")) {
+      await renderHome();
+      _fuSig = fuSig(state.followups);
+      return;
+    }
     await syncHistoryFromServer();
     _fuSig = fuSig(state.followups);
     const active = document.querySelector(".screen.active");
     if (!active) return;
-    if (active.id === "screen-home") await renderHome();
     if (active.id === "screen-history") await renderHistory(_historyFilter || "all");
     if (active.id === "screen-reports") await renderReports();
     if (active.id === "screen-followup" && _fuCaseRunId && !_fuOutcomeAnimating) renderFollowupCase();
@@ -1083,7 +1115,18 @@ function wireStaticEvents() {
   });
   $("#tab-scan").addEventListener("click", () => startCaptureFlow("home"));
   $("#home-scan-cta").addEventListener("click", () => startCaptureFlow("home"));
-  $("#qa-history").addEventListener("click", async () => { await renderHistory(); showScreen("history"); });
+  $("#desk-profile").addEventListener("click", () => $('.tab-item[data-nav="profile"]').click());
+  $("#activity-period").addEventListener("change", renderActivity);
+  $("#desk-view-all").addEventListener("click", () => $("#qa-history").click());
+  $("#qa-history").addEventListener("click", async () => { await renderHistory("all"); showScreen("history"); });
+  const guide = $("#capture-guide");
+  $("#qa-guide").addEventListener("click", () => {
+    guide.returnValue = "";
+    guide.showModal();
+  });
+  guide.addEventListener("close", () => {
+    if (guide.returnValue === "scan") startCaptureFlow("home");
+  });
   $("#qa-reports").addEventListener("click", async () => { await renderReports(); showScreen("reports"); });
 
   // Capture
@@ -1276,40 +1319,52 @@ function wireStaticEvents() {
 /* ============================================================
     HOME
     ============================================================ */
+let activityOverview = null;
+let historySynced = false;
+
+function renderActivity() {
+  const monthly = $("#activity-period").value === "month";
+  const now = new Date();
+  const entries = monthly ? state.history.filter(({ date }) => {
+    const d = new Date(date);
+    return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+  }) : state.history;
+  const totals = !monthly && Number.isInteger(activityOverview?.total_scans) ? activityOverview : null;
+  const available = historySynced || state.history.length > 0;
+  const counts = [
+    totals?.total_scans ?? (available ? entries.length : "—"),
+    totals?.violations ?? (available ? entries.filter(h => h.status === "NON-COMPLIANT").length : "—"),
+    totals?.pending ?? (available ? entries.filter(h => !h.submitted).length : "—"),
+  ];
+  ["scans", "flagged", "pending"].forEach((key, i) => {
+    $("#stat-" + key).textContent = counts[i];
+  });
+  const note = $("#activity-note");
+  const capped = entries.length === 200 && activityOverview?.total_scans !== 200;
+  note.textContent = totals ? "" : !historySynced ? t("Showing available history only.")
+    : capped ? t("Based on the latest 200 scans.") : "";
+  note.hidden = !note.textContent;
+}
+
 async function renderHome() {
   if (!state.officer) return;
-  $("#home-greeting").textContent = `${t("Hello")}, ${state.officer.name.split(" ")[0]}!`;
+  const { name, id } = state.officer;
+  $("#desk-name").textContent = name;
+  $("#desk-id").textContent = id;
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
+  $$(".desk-avatar").forEach(el => { el.textContent = initials; });
+  const today = new Date();
+  $("#desk-date").textContent = today.toLocaleDateString(LANG === "hi" ? "hi-IN" : "en-IN", {
+    weekday: "short", day: "numeric", month: "short", year: "numeric",
+  });
 
-  // Ensure latest from server before painting stats
-  await syncHistoryFromServer();
-
-  // Prefer server overview for accurate counts (fallback to local filter)
-  let scansThisMonth = 0, flaggedThisMonth = 0, pendingCount = 0;
-  try {
-    const ov = await (await authFetch("/api/officer/overview")).json();
-    pendingCount = ov.pending || 0;
-    // derive month slice locally for scans/flagged; total pending from server
-    const now = new Date();
-    const monthEntries = state.history.filter((h) => {
-      const d = new Date(h.date);
-      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-    });
-    scansThisMonth = monthEntries.length;
-    flaggedThisMonth = monthEntries.filter((h) => h.status === "NON-COMPLIANT").length;
-  } catch (e) {
-    const now = new Date();
-    const monthEntries = state.history.filter((h) => {
-      const d = new Date(h.date);
-      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-    });
-    scansThisMonth = monthEntries.length;
-    flaggedThisMonth = monthEntries.filter((h) => h.status === "NON-COMPLIANT").length;
-    pendingCount = state.history.filter((h) => !h.submitted).length;
-  }
-
-  $("#stat-scans").textContent = scansThisMonth;
-  $("#stat-flagged").textContent = flaggedThisMonth;
-  $("#stat-pending").textContent = pendingCount;
+  const overview = authFetch("/api/officer/overview")
+    .then(res => res.ok ? res.json() : null).catch(() => null);
+  [historySynced, activityOverview] = await Promise.all([syncHistoryFromServer(), overview]);
+  renderActivity();
+  const failed = !state.history.length && (!historySynced || activityOverview?.total_scans > 0);
+  $("#home-recent-empty strong").textContent = failed ? t("Unable to load inspections") : t("No inspections yet");
+  $("#home-recent-empty span").textContent = failed ? t("Check your connection and reopen Home.") : t("Your recent scans will appear here.");
 
   renderFollowupBanner();
   const recent = [...state.history].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
@@ -1321,7 +1376,8 @@ async function renderHome() {
 }
 
 function buildRecentRow(h) {
-  const row = document.createElement("div");
+  const row = document.createElement("button");
+  row.type = "button";
   row.className = "recent-row";
   row.innerHTML = `
     <div class="recent-thumb">${ICONS.image}</div>
@@ -1329,7 +1385,7 @@ function buildRecentRow(h) {
       <div class="rn">${esc(h.product || t("Unnamed product"))}</div>
       <div class="rd">${esc(fmtDate(h.date))}</div>
     </div>
-    <span class="status-chip ${h.status}"><span class="status-dot"></span>${statusLabel(h.status)}</span>
+    <span class="status-chip ${esc(h.status)}"><span class="status-dot"></span>${esc(statusLabel(h.status))}</span>
   `;
   row.addEventListener("click", () => openHistoryEntry(h.id, "home"));
   return row;
@@ -1512,16 +1568,7 @@ async function pollOfficerFollowups() {
 }
 
 function renderFollowupBanner() {
-  let banner = $("#home-followup-card");
-  if (!banner) {
-    const anchor = $("#home-recent-card");
-    if (!anchor) return;
-    banner = document.createElement("div");
-    banner.className = "card";
-    banner.id = "home-followup-card";
-    banner.style.cssText = "padding:10px 12px;margin-top:10px;";
-    anchor.parentNode.insertBefore(banner, anchor);
-  }
+  const banner = $("#home-followup-card");
   const open = followFuCases();
   if (!open.length) {
     banner.innerHTML = "";
@@ -1532,7 +1579,7 @@ function renderFollowupBanner() {
   banner.innerHTML = `
     <div class="section-title fu-banner-title">${esc(t("Follow-ups assigned ({n})").replace("{n}", String(open.length)))}</div>
     ${open.slice(0, 3).map((h) => {
-      return `<div class="hist-item fu-item" data-fu-row="${esc(h.runId)}">
+      return `<button type="button" class="hist-item fu-item" data-fu-row="${esc(h.runId)}">
         <div class="hist-thumb">${ICONS.warn}</div>
         <div class="hist-info">
           <div class="hn">${esc(h.product || t("Unnamed product"))}</div>
@@ -1540,7 +1587,7 @@ function renderFollowupBanner() {
           ${fuMetaBits(h)}
         </div>
         <div class="hist-right">${ICONS.arrowRight}</div>
-      </div>`;
+      </button>`;
     }).join("")}
     ${open.length > 3 ? `<button class="fu-more" id="fu-banner-more">${esc(t("View all {n} follow-ups in History").replace("{n}", String(open.length)))}</button>` : ""}`;
   const more = $("#fu-banner-more");

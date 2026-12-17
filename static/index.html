@@ -20,58 +20,201 @@
     <div class="boot-sub">Preparing your inspection desk&hellip;</div>
   </div>
 
+  <nav class="tabbar" id="tabbar">
+    <div class="desk-brand"><img src="/static/img/logo-180.png" width="38" height="38" alt="">Compli<span>Scan</span></div>
+    <button class="tab-item active" data-nav="home">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="m4 11 8-7 8 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span data-i18n>Home</span>
+    </button>
+    <button class="tab-item" data-nav="history">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 1 0 3-6.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 4v5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span data-i18n>History</span>
+    </button>
+    <button class="tab-fab" id="tab-scan" aria-label="Scan product" data-i18n-aria="Scan product">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2M20 8V6a2 2 0 0 0-2-2h-2M20 16v2a2 2 0 0 1-2 2h-2" stroke="white" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" stroke="white" stroke-width="1.8"/></svg>
+    </button>
+    <button class="tab-item" data-nav="reports">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 0 1 15.3-6.4M21 12a9 9 0 0 1-15.3 6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18 3v4h-4M6 21v-4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span data-i18n>Revisit</span>
+    </button>
+    <button class="tab-item" data-nav="profile">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.8"/><path d="M5 19.5c1.2-3.4 4-5 7-5s5.8 1.6 7 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span data-i18n>Profile</span>
+      <span class="desk-avatar" aria-hidden="true"></span>
+      <span class="desk-user"><strong id="desk-name"></strong><small id="desk-id"></small></span>
+    </button>
+  </nav>
+
   <div class="app-body" id="app-body">
 
     <!-- ============ HOME ============ -->
-    <section class="screen with-tabbar" id="screen-home">
-      <div class="screen-content">
-        <div class="hello-block">
-          <div class="hello-row">
-            <div>
-              <div class="eyebrow" id="home-greeting">Hello, Officer!</div>
-              <h1 data-i18n>Let's keep the market fair today.</h1>
-            </div>
+    <section class="screen with-tabbar" id="screen-home" aria-labelledby="desk-title">
+      <main class="desk">
+        <div class="desk-mobile">
+          <div class="desk-brand"><img src="/static/img/logo-180.png" width="32" height="32" alt="">Compli<span>Scan</span></div>
+          <button id="desk-profile" class="desk-avatar" aria-label="Profile" data-i18n-aria="Profile"></button>
+        </div>
+        <header class="desk-heading">
+          <h1 id="desk-title" data-i18n>Inspection dashboard</h1>
+          <div class="desk-meta">
+            <time id="desk-date"></time>
+            <span class="desk-location">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+              <span class="loc-badge" id="loc-badge" role="status"></span>
+            </span>
           </div>
-          <div class="loc-badge" id="loc-badge">Acquiring GPS...</div>
-        </div>
+        </header>
 
-        <button type="button" class="scan-cta" id="home-scan-cta">
-          <span class="sc-icon">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2M20 8V6a2 2 0 0 0-2-2h-2M20 16v2a2 2 0 0 1-2 2h-2" stroke="white" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" stroke="white" stroke-width="1.8"/></svg>
-          </span>
-          <span>
-            <span class="sc-title" data-i18n>Scan a product</span>
-            <span class="sc-sub" data-i18n>Start a new inspection</span>
-          </span>
-          <svg class="sc-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="m9 6 6 6-6 6" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
+        <div class="desk-grid">
+          <section class="scan-panel">
+            <div class="scan-intro">
+              <h2 data-i18n>Scan a product</h2>
+              <p data-i18n>Photograph the packaging to check label declarations.</p>
+              <button type="button" id="home-scan-cta">
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M7 9v6m3-6v6m4-6v6m3-6v6"/></svg>
+                <span data-i18n>Start inspection</span>
+              </button>
+            </div>
+            <svg class="parcel" viewBox="0 0 360 290" aria-hidden="true" fill="none">
+              <defs>
+                <linearGradient id="box-front" x2=".9" y2="1">
+                  <stop stop-color="#fff"/><stop offset=".55" stop-color="#d7eaff"/><stop offset="1" stop-color="#83afff"/>
+                </linearGradient>
+                <linearGradient id="box-side" x2="1" y2=".65">
+                  <stop stop-color="#a9cdff"/><stop offset=".25" stop-color="#77acff"/><stop offset="1" stop-color="#3978ed"/>
+                </linearGradient>
+                <linearGradient id="box-top" x2=".9" y2=".25">
+                  <stop stop-color="#fff"/><stop offset="1" stop-color="#bbdfff"/>
+                </linearGradient>
+                <linearGradient id="box-tape" x2=".1" y2="1">
+                  <stop stop-color="#72aeff"/><stop offset="1" stop-color="#1e61f2"/>
+                </linearGradient>
+                <linearGradient id="laser">
+                  <stop stop-color="#39faff" stop-opacity="0"/><stop offset=".2" stop-color="#54ffff"/>
+                  <stop offset=".52" stop-color="#fff"/><stop offset=".83" stop-color="#54ffff"/>
+                  <stop offset="1" stop-color="#39faff" stop-opacity="0"/>
+                </linearGradient>
+                <radialGradient id="shadow">
+                  <stop stop-color="#031565" stop-opacity=".65"/><stop offset="1" stop-color="#031565" stop-opacity="0"/>
+                </radialGradient>
+                <filter id="beam-blur" x="-30%" y="-100%" width="160%" height="300%">
+                  <feGaussianBlur stdDeviation="5"/>
+                </filter>
+              </defs>
+              <ellipse cx="180" cy="250" rx="122" ry="19" fill="url(#shadow)"/>
+              <g stroke="#d4fcff" stroke-linecap="round">
+                <path opacity=".5" d="M26 111h10m-5-5v10m285 74h10m-5-5v10M62 256h6m-3-3v6M290 36h6m-3-3v6"/>
+                <path stroke-width="3.5" d="M64 95V69q0-10 10-10h26m160 0h26q10 0 10 10v26M64 189v26q0 10 10 10h26m160 0h26q10 0 10-10v-26"/>
+              </g>
+              <g stroke-linejoin="round" stroke-width="2">
+                <path d="m90 85 73-39 107 32-72 44Z" fill="url(#box-top)" stroke="#c4e7ff"/>
+                <path d="m198 122 72-44v114l-72 47Z" fill="url(#box-side)" stroke="#79aaff"/>
+                <path d="m90 85 108 37v117L90 198Z" fill="url(#box-front)" stroke="#c8e4ff"/>
+              </g>
+              <path d="m132 98 72-41 24 7-72 43-1 34-4-4-3 2-3-4-4 2-3-4-6 1Z" fill="url(#box-tape)"/>
+              <path d="m132 98 24 8.5-1 34.5-4-4-3 2-3-4-4 2-3-4-6 1Z" fill="#1853cc"/>
+              <path d="m91 85 107 37 71-44m-71 44v115" stroke="white" stroke-opacity=".7"/>
+              <g transform="matrix(1 .37 0 1 103 133)">
+                <rect y="2" width="81" height="54" rx="4" fill="#1d55a1" opacity=".25"/>
+                <rect width="81" height="54" rx="4" fill="white"/>
+                <path d="M8 8h26m6 0h13M8 46h15m3 0h22m3 0h9m4 0h9" stroke="#89a5d2" stroke-width="2"/>
+                <path d="M8 15v23m3-23v23m7-23v23m5-23v23m3-23v23m8-23v23m3-23v23m8-23v23m4-23v23m3-23v23m8-23v23m6-23v23m7-23v23" stroke="#102e72" stroke-width="1.5"/>
+                <path d="M14.5 15v23M30 15v23m11-23v23m15-23v23m7-23v23m6-23v23" stroke="#0b2662" stroke-width="3.5"/>
+              </g>
+              <g transform="matrix(.95 -.61 0 1 219 182)" stroke="#1447b3" stroke-width="2" stroke-linejoin="round">
+                <path d="M18 24v-18l-4 5m4-5 4 5m6 13V6l-4 5m4-5 4 5M13 28h21"/>
+                <rect x="8" width="31" height="34" rx="3"/>
+              </g>
+              <g class="beam">
+                <rect x="20" y="140" width="320" height="12" rx="6" fill="url(#laser)" filter="url(#beam-blur)"/>
+                <rect x="14" y="144.5" width="332" height="3" rx="1.5" fill="url(#laser)"/>
+              </g>
+            </svg>
+          </section>
 
-        <div class="quick-actions">
-          <button class="qa-btn" id="qa-history">
-            <div class="qa-icon blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 1 0 3-6.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 4v5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div>
-            <div class="qa-title" data-i18n>View history</div>
-            <div class="qa-sub" data-i18n>Past inspections</div>
-          </button>
-          <button class="qa-btn" id="qa-reports">
-            <div class="qa-icon violet"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 0 1 15.3-6.4M21 12a9 9 0 0 1-15.3 6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18 3v4h-4M6 21v-4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-            <div class="qa-title" data-i18n>Revisit</div>
-            <div class="qa-sub" data-i18n>Follow-up tracker</div>
-          </button>
-        </div>
+          <section class="desk-card activity">
+            <div class="desk-card-head">
+              <h2 data-i18n>Your activity</h2>
+              <select id="activity-period" aria-label="Activity period" data-i18n-aria="Activity period">
+                <option value="all" data-i18n>All time</option>
+                <option value="month" data-i18n>This month</option>
+              </select>
+            </div>
+            <dl aria-live="polite">
+              <div>
+                <dt><span class="desk-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/></svg></span><span data-i18n>Total scans</span></dt>
+                <dd id="stat-scans">—</dd>
+              </div>
+              <div>
+                <dt><span class="desk-icon rose"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 22V4c6-5 9 4 15 0v11c-6 4-9-5-15 0"/></svg></span><span data-i18n>Flagged</span></dt>
+                <dd id="stat-flagged">—</dd>
+              </div>
+              <div>
+                <dt><span class="desk-icon gold"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span data-i18n>Pending</span></dt>
+                <dd id="stat-pending">—</dd>
+              </div>
+            </dl>
+            <p id="activity-note" hidden role="status"></p>
+          </section>
 
-        <div class="section-title" data-i18n>Quick stats (this month)</div>
-        <div class="stats-row">
-          <div class="stat-tile"><b id="stat-scans">0</b><span data-i18n>Scans</span></div>
-          <div class="stat-tile flag"><b id="stat-flagged">0</b><span data-i18n>Flagged</span></div>
-          <div class="stat-tile pend"><b id="stat-pending">0</b><span data-i18n>Pending</span></div>
-        </div>
+          <div class="desk-feed">
+            <section id="home-followup-card" class="desk-card"></section>
+            <section id="home-recent-card" class="desk-card">
+              <div class="desk-card-head">
+                <h2 data-i18n>Recent inspections</h2>
+                <button id="desk-view-all"><span data-i18n>View all</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+              </div>
+              <div id="home-recent-list"></div>
+              <div id="home-recent-empty" class="desk-empty">
+                <svg aria-hidden="true" width="114" height="88" viewBox="0 0 114 88" fill="none">
+                  <circle cx="56" cy="44" r="40" fill="#edf4ff"/>
+                  <path d="M11 30h8m-4-4v8m77-16h6m-3-3v6M23 65h5m-2.5-2.5v5" stroke="#84afff" stroke-width="2" stroke-linecap="round"/>
+                  <circle cx="103" cy="50" r="2.5" fill="#b1caff"/>
+                  <g transform="rotate(-8 52 43)" stroke="#5083e4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="33" y="17" width="43" height="55" rx="6" fill="#cadfff"/>
+                    <rect x="37" y="21" width="35" height="47" rx="3" fill="white" stroke="none"/>
+                    <rect x="46" y="13" width="17" height="10" rx="3" fill="#94beff"/>
+                    <path d="m42 35 2 2 4-5m-6 14 2 2 4-5m-6 14 2 2 4-5M53 35h12M53 46h12M53 57h9"/>
+                  </g>
+                  <path d="m82 65 10 10" stroke="#3268ce" stroke-width="6" stroke-linecap="round"/>
+                  <circle cx="74" cy="57" r="13" stroke="#3268ce" stroke-width="3" fill="#e4f1ff"/>
+                  <path d="M67 56q1-5 6-6" stroke="white" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+                <strong data-i18n>No inspections yet</strong>
+                <span data-i18n>Your recent scans will appear here.</span>
+              </div>
+            </section>
+          </div>
 
-        <div class="section-title" data-i18n>Recent inspections</div>
-        <div class="card list-card" id="home-recent-card">
-          <div class="empty-note" id="home-recent-empty" data-i18n>No inspections yet. Start your first scan above.</div>
-          <div id="home-recent-list"></div>
+          <section class="desk-card shortcuts">
+            <h2 data-i18n>Quick access</h2>
+            <button id="qa-history">
+              <span class="desk-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l3 2"/></svg></span>
+              <span data-i18n>Inspection history</span>
+            </button>
+            <button id="qa-reports">
+              <span class="desk-icon purple"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 4v6h-6m6 0a8.5 8.5 0 0 0-16-1m0 11v-6h6m-6 0a8.5 8.5 0 0 0 16 1"/></svg></span>
+              <span data-i18n>Revisit tracker</span>
+            </button>
+            <button id="qa-guide" aria-haspopup="dialog">
+              <span class="desk-icon teal"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg></span>
+              <span data-i18n>Capture guide</span>
+            </button>
+          </section>
         </div>
-      </div>
+      </main>
+      <dialog id="capture-guide" aria-labelledby="guide-title">
+        <h2 id="guide-title" data-i18n>Capture guide</h2>
+        <ol>
+          <li data-i18n>Start with the front of the pack. Include the brand, product name and quantity.</li>
+          <li data-i18n>Take a close-up of the price, dates and manufacturer details on the same pack.</li>
+          <li data-i18n>Tilt the pack away from glare. Check that small print is in focus before analysis.</li>
+        </ol>
+        <form method="dialog">
+          <button data-i18n>Close</button>
+          <button value="scan" data-i18n>Start inspection</button>
+        </form>
+      </dialog>
     </section>
 
     <!-- ============ CAPTURE ============ -->
@@ -594,28 +737,6 @@
     </section>
 
   </div>
-
-  <nav class="tabbar" id="tabbar">
-    <button class="tab-item active" data-nav="home">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="m4 11 8-7 8 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-6h4v6h3a1 1 0 0 0 1-1v-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span data-i18n>Home</span>
-    </button>
-    <button class="tab-item" data-nav="history">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 1 0 3-6.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 4v5h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <span data-i18n>History</span>
-    </button>
-    <button class="tab-fab" id="tab-scan" aria-label="Scan product" data-i18n-aria="Scan product">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2M20 8V6a2 2 0 0 0-2-2h-2M20 16v2a2 2 0 0 1-2 2h-2" stroke="white" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="3.2" stroke="white" stroke-width="1.8"/></svg>
-    </button>
-    <button class="tab-item" data-nav="reports">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 0 1 15.3-6.4M21 12a9 9 0 0 1-15.3 6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18 3v4h-4M6 21v-4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span data-i18n>Revisit</span>
-    </button>
-    <button class="tab-item" data-nav="profile">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.8"/><path d="M5 19.5c1.2-3.4 4-5 7-5s5.8 1.6 7 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <span data-i18n>Profile</span>
-    </button>
-  </nav>
 
   <div class="toast" id="toast"><span class="t-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" fill="currentColor"/></svg></span><span id="toast-text">Saved</span><span class="t-bar"><i></i></span></div>
 
