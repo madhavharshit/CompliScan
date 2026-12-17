@@ -1295,19 +1295,35 @@ def get_dashboard_kpis(days: int = 30, city: str = "all", brands: str = "all", c
     def in_category(doc: dict) -> bool:
         return not cat_list or _product_category(doc.get("product")) in cat_list
 
-    def period(s, e):
-        q = base({"date": {"$gte": s, "$lt": e}})
-        rows = list(_scans().find(q, {"status": 1, "brand": 1, "product": 1}))
-        rows = [r for r in rows if in_category(r)]
-        total = len(rows)
-        viol = sum(1 for r in rows if r.get("status") == "NON-COMPLIANT")
-        comp = sum(1 for r in rows if r.get("status") == "COMPLIANT")
-        brands = len({r.get("brand") for r in rows}) if total else 0
-        return {"total": total, "violations": viol, "compliant": comp, "brands": brands,
+    # Reuse the filtered rows for daily counts, including category filters.
+    # Dates are persisted as UTC ISO strings, so midnight boundaries are shared.
+    dates = [cur_start + timedelta(days=i) for i in range(days)]
+    daily = {day.isoformat(): [0, 0] for day in dates}
+
+    def period(start, end, *, collect_daily=False):
+        query = base({"date": {"$gte": start.isoformat(), "$lt": end.isoformat()}})
+        fields = {"_id": 0, "status": 1, "brand": 1, "product": 1, "date": 1}
+        total = viol = comp = 0
+        seen_brands = set()
+        for row in _scans().find(query, fields):
+            if not in_category(row):
+                continue
+            flagged = row.get("status") == "NON-COMPLIANT"
+            total += 1
+            viol += flagged
+            comp += row.get("status") == "COMPLIANT"
+            if row.get("brand"):
+                seen_brands.add(row["brand"])
+            if collect_daily:
+                bucket = daily.get(row["date"][:10])
+                if bucket is not None:
+                    bucket[0] += 1
+                    bucket[1] += flagged
+        return {"total": total, "violations": viol, "compliant": comp, "brands": len(seen_brands),
                 "rate": round(100.0 * comp / total, 1) if total else 0.0}
 
-    cur = period(cur_start.isoformat(), (today + timedelta(days=1)).isoformat())
-    prev = period(prev_start.isoformat(), cur_start.isoformat())
+    cur = period(cur_start, today + timedelta(days=1), collect_daily=True)
+    prev = period(prev_start, cur_start)
 
     def pct(a, b):
         # No baseline (fresh database) → null so the UI shows "—" instead of junk %.
@@ -1315,18 +1331,13 @@ def get_dashboard_kpis(days: int = 30, city: str = "all", brands: str = "all", c
             return None
         return round(100.0 * (a - b) / b, 1)
 
-    labels, scans, viols = [], [], []
-    for i in range(days):
-        day = cur_start + timedelta(days=i)
-        nxt = day + timedelta(days=1)
-        q = base({"date": {"$gte": day.isoformat(), "$lt": nxt.isoformat()}})
-        labels.append(day.strftime("%d %b"))
-        scans.append(_scans().count_documents(q))
-        viols.append(_scans().count_documents({**q, "status": "NON-COMPLIANT"}))
+    labels = [day.strftime("%d %b") for day in dates]
+    scans = [counts[0] for counts in daily.values()]
+    viols = [counts[1] for counts in daily.values()]
     return {"days": days, "current": cur, "previous": prev,
             "delta": {"total": pct(cur["total"], prev["total"]),
                       "violations": pct(cur["violations"], prev["violations"]),
-                      "rate": round(cur["rate"] - prev["rate"], 1) if prev["total"] else None,
+                      "rate": round(cur["rate"] - prev["rate"], 1) if cur["total"] and prev["total"] else None,
                       "brands": pct(cur["brands"], prev["brands"])},
             "series": {"labels": labels, "scans": scans, "violations": viols}}
 

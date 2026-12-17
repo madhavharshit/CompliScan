@@ -26,6 +26,25 @@ let LANG = (() => {
   try { return localStorage.getItem(PREFS_KEY) === '"hi"' ? "hi" : "en"; } catch (e) { return "en"; }
 })();
 const HI = {
+  "Location capture is off for cloud inspections.": "क्लाउड जाँच में स्थान दर्ज करना बंद है।",
+  "Brands": "ब्रांड", "Unspecified": "दर्ज नहीं", " pp": " प्रतिशत अंक",
+  "Filter inspections by status, follow-up or priority.": "स्थिति, फ़ॉलो-अप या प्राथमिकता से जाँच फ़िल्टर करें।",
+  "No matching scans in the latest 500": "नवीनतम 500 स्कैन में कोई मेल नहीं",
+  "Details and filters use the latest 500 inspections. Totals cover the selected period.": "विवरण और फ़िल्टर नवीनतम 500 जाँच पर आधारित हैं। कुल संख्या चुनी अवधि की है।",
+  "Supervisor dashboard": "पर्यवेक्षक डैशबोर्ड", "Dashboard": "डैशबोर्ड", "Workspace": "कार्यक्षेत्र",
+  "Resources": "संसाधन", "Administration": "प्रशासन", "Menu": "मेन्यू",
+  "Inspection overview": "जाँच का सारांश", "Inspection period": "जाँच की अवधि",
+  "Recent inspections": "हाल की जाँच", "All reports": "सभी रिपोर्ट", "Total scans": "कुल स्कैन",
+  "No matching inspections": "कोई मिलती-जुलती जाँच नहीं", "No inspections in this period": "इस अवधि में कोई जाँच नहीं",
+  "Scans from your officers will appear here.": "अधिकारियों के स्कैन यहाँ दिखेंगे।",
+  "Clear the filters or choose another time period.": "फ़िल्टर हटाएँ या दूसरी अवधि चुनें।",
+  "Compliance rate": "अनुपालन दर", "Quick access": "त्वरित पहुँच", "Open follow-ups": "खुले फ़ॉलो-अप",
+  "Flagged reports": "चिह्नित रिपोर्ट", "Manage team": "टीम प्रबंधन", "Flagged": "चिह्नित",
+  "Filter inspections": "जाँच फ़िल्टर करें", "Cities": "शहर", "Apply filters": "फ़िल्टर लगाएँ",
+  "Filter options appear after the first inspection.": "पहली जाँच के बाद फ़िल्टर विकल्प दिखेंगे।",
+  "Clear filters": "फ़िल्टर हटाएँ", "vs prior period": "पिछली अवधि की तुलना में",
+  "Unable to load this view. Check your connection.": "पेज नहीं खुला। कनेक्शन जाँचें।", "Try again": "फिर कोशिश करें",
+  "Chart unavailable. Open Reports to review inspections.": "चार्ट उपलब्ध नहीं। जाँच के लिए रिपोर्ट खोलें।",
   "GPS-tagged scans": "GPS-टैग स्कैन",
   "heat follows the selected overlay": "हीट चयनित ओवरले के अनुसार",
   "Heatmap": "हीटमैप",
@@ -40,7 +59,6 @@ const HI = {
   "Active officers per city vs open enforcement actions · from the live database": "प्रति शहर सक्रिय अधिकारी बनाम खुले प्रवर्तन · लाइव डेटाबेस से",
   "Officer Activity by Region": "क्षेत्र अनुसार अधिकारी गतिविधि",
   "Interface language only — official documents and stored records keep English": "केवल इंटरफ़ेस भाषा — आधिकारिक दस्तावेज़ और रिकॉर्ड अंग्रेज़ी में रहेंगे",
-  "Live Data Pipeline": "लाइव डेटा पाइपलाइन",
   "Monitor. Analyze. Take Action.": "निगरानी करें। विश्लेषण करें। कार्रवाई करें।",
   "Compliance Dashboard": "अनुपालन डैशबोर्ड",
   "Reports": "रिपोर्ट",
@@ -104,7 +122,6 @@ const HI = {
   "Actions": "कार्रवाई",
   "S.No": "क्र.",
   "Search product, brand, official...": "उत्पाद, ब्रांड, अधिकारी खोजें…",
-  "Search product, brand, SKU...": "उत्पाद, ब्रांड, SKU खोजें…",
   "No scans match.": "कोई स्कैनिंग नहीं मिली।",
   "No products match.": "कोई उत्पाद नहीं मिला।",
   "No data yet.": "अभी डेटा नहीं है।",
@@ -225,7 +242,7 @@ const HI = {
   "Last 90 days": "पिछले 90 दिन",
   "Total Officers": "कुल अधिकारी",
   "Active Officers": "सक्रिय अधिकारी",
-  "Pending Invites": "लंबित आमंत्रण",
+  "Pending accounts": "लंबित खाते",
   "Add Officer": "अधिकारी जोड़ें",
   "Add New Officer": "नया अधिकारी",
   "Edit Officer": "अधिकारी संपादित करें",
@@ -285,7 +302,6 @@ const HI = {
   "No legal notice on this case yet.": "इस केस में अभी कोई कानूनी नोटिस नहीं।",
   "No similar violations found in this region": "इस क्षेत्र में समान उल्लंघन नहीं मिले",
   "Nothing needs attention.": "किसी ध्यान की आवश्यकता नहीं।",
-  "No scans in the shared database yet.": "डेटाबेस में अभी कोई स्कैनिंग नहीं।",
   "Register officers under Team Management, then every scan from the officer app appears here automatically.": "टीम प्रबंधन में अधिकारी पंजीकृत करें, फिर अधिकारी ऐप की हर स्कैनिंग यहाँ दिखेगी।",
   "Officer scans": "अधिकारी स्कैन",
   "Officer roster": "अधिकारी सूची",
@@ -416,7 +432,7 @@ function langCharts() {
   try {
     if (typeof echarts === "undefined") return;
     const map = { "Compliant": "अनुपालन", "Review": "समीक्षा", "Non-compliant": "अनुपालन-हीन", "Scans": "स्कैन", "Violations": "उल्लंघन", "Violation rate": "उल्लंघन दर", "Volume": "आयतन", "Officers": "अधिकारी", "Open cases": "खुले केस", "Challans unpaid": "अभुगतान चालान", "flagged": "चिह्नित", "violations": "उल्लंघन", "scans": "स्कैन", "flag count": "फ़्लैग संख्या", "Total": "कुल" };
-    $$(".chart-box, .kpi-spark").forEach((el) => {
+    $$(".chart-box").forEach((el) => {
       const c = echarts.getInstanceByDom(el);
       if (!c) return;
       try {
@@ -429,12 +445,14 @@ function langCharts() {
   } catch (e) {}
 }
 function applyNavLang() {
-  const NAV = { dashboard: "Compliance Dashboard", reports: "Reports", products: "Products", rules: "Rules", map: "Map View", team: "Team Management", settings: "Settings" };
+  const NAV = { dashboard: "Dashboard", reports: "Reports", products: "Products", rules: "Rules", map: "Map View", team: "Team Management", settings: "Settings" };
   $$("#side-nav button").forEach((b) => {
     const label = NAV[b.dataset.view];
     const tw = b && b.lastChild && b.lastChild.nodeType === 3 ? b.lastChild : null;
     if (tw && label) tw.textContent = " " + t(label);
   });
+  $$(".side-label").forEach((el, i) => { el.textContent = t(["Workspace", "Resources", "Administration"][i]); });
+  $("#menu-toggle").setAttribute("aria-label", t("Menu"));
   const lo = $("#sup-logout");
   if (lo && lo.lastChild && lo.lastChild.nodeType === 3) lo.lastChild.textContent = " " + t("Sign out");
 }
@@ -470,12 +488,6 @@ function applyLang() {
   if (el && tt) el.textContent = t(tt[0]);
   const sp = $("#page-sub");
   if (sp && tt) sp.textContent = tt[1] ? t(tt[1]) : "";
-  const NAV = { dashboard: "Compliance Dashboard", reports: "Reports", products: "Products", rules: "Rules", map: "Map View", team: "Team Management", settings: "Settings" };
-  $$("#side-nav button").forEach((b) => {
-    const label = NAV[b.dataset.view];
-    const tw = b && b.lastChild && b.lastChild.nodeType === 3 ? b.lastChild : null;
-    if (tw && label) tw.textContent = " " + t(label);
-  });
   navigate(state.view, state.selectedRun, { soft: true });
   setTimeout(langCharts, 1600);
 }
@@ -555,6 +567,7 @@ async function api(path, opts = {}) {
   }
   // 204 (silent revalidate hit nothing) -> caller falls back to cache
   if (res.status === 204) { const e = new Error("nochange"); e.nochange = true; throw e; }
+  if (!res.ok) throw new Error("Request failed");
   return res.json();
 }
 
@@ -572,7 +585,7 @@ async function apiCached(path) {
           const r = await fetch(path, { headers: authHeader() });
           if (!r.ok || r.status === 204) return;
           const nd = await r.json();
-          if (nd && !nd.error) _cache.set(path, { ts: Date.now(), data: nd });
+          if (_cache.get(path) === ent && nd && !nd.error) _cache.set(path, { ts: Date.now(), data: nd });
         } catch (e) { /* keep stale */ }
       })();
       return { data: ent.data, fresh: false };
@@ -705,8 +718,8 @@ const state = {
 };
 
 const TITLES = {
-  dashboard: ["Compliance Dashboard"],
-  reports: ["Reports", "View all scans per official with status"],
+  dashboard: ["Supervisor dashboard"],
+  reports: ["Reports", "Filter inspections by status, follow-up or priority."],
   details: ["Case File", "End-to-end follow-up and investigation tracking"],
   doc: ["Document", "Printable record — Print / Save as PDF"],
   report: ["Inspection Report", "Printable record — Print / Save as PDF"],
@@ -819,13 +832,21 @@ window._openDetails = (runId) => navigate("details", runId);
 let _charts = [];
 function mountChart(id, option) {
   const el = document.getElementById(id);
-  if (!el || typeof echarts === "undefined") return null;
+  if (!el) return null;
+  if (typeof echarts === "undefined") {
+    el.innerHTML = `<div class="empty">${t("Chart unavailable. Open Reports to review inspections.")}</div>`;
+    return null;
+  }
   try {
     const c = echarts.init(el);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) option.animation = false;
     c.setOption(option);
     _charts.push(c);
     return c;
-  } catch (e) { return null; }
+  } catch {
+    el.innerHTML = `<div class="empty">${t("Chart unavailable. Open Reports to review inspections.")}</div>`;
+    return null;
+  }
 }
 function disposeCharts() {
   _charts.forEach((c) => { try { c.dispose(); } catch (e) { /* ignore */ } });
@@ -837,12 +858,21 @@ async function navigate(view, param, opts = {}) {
   state.view = view;
   disposeCharts();
   if (view !== "map") destroyMap();
-  $$("#side-nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
+  $$("#side-nav button").forEach(b => {
+    const current = b.dataset.view === view;
+    b.classList.toggle("active", current);
+    if (current) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
   const [title, sub] = TITLES[view] || [view, ""];
   $("#page-title").textContent = t(title);
   $("#page-sub").textContent = sub ? t(sub) : "";
+  updateTools();
   renderRefreshPill(false);
   const el = $("#view");
+  el.setAttribute("aria-busy", "true");
+  $("#filters").disabled = true;
+  $("#refresh-dashboard").setAttribute("aria-busy", "true");
   const savedY = soft ? (window.scrollY || 0) : 0;
   const activeTag = soft && document.activeElement ? document.activeElement.id : "";
   const WARM = {
@@ -869,9 +899,17 @@ async function navigate(view, param, opts = {}) {
     else if (view === "settings") await vSettings(el);
   } catch (e) {
     if (seq !== state.navSeq) return; // a newer navigation won — drop this stale render
-    el.innerHTML = `<div class="card"><div class="empty">${t("Could not load data. Is the server running?")}<br><span class="muted">${esc(e.message)}</span></div></div>`;
+    el.innerHTML = `<div class="card"><div class="empty" role="alert">${t("Unable to load this view. Check your connection.")}</div>
+      <button class="btn btn-outline" id="retry-view">${t("Try again")}</button></div>`;
+    $("#retry-view").addEventListener("click", () => {
+      invalidate("/api/dashboard/");
+      navigate(view, param, { force: true });
+    });
   } finally {
     if (seq !== state.navSeq) return;
+    el.setAttribute("aria-busy", "false");
+    $("#filters").disabled = false;
+    $("#refresh-dashboard").setAttribute("aria-busy", "false");
     if (state.view === "map" && _leafletMap) setTimeout(() => _leafletMap.invalidateSize(), 120);
     if (!soft) { el.classList.remove("view-enter"); void el.offsetWidth; el.classList.add("view-enter"); }
     stagger(el);
@@ -910,14 +948,6 @@ function renderRefreshPill(show) {
   }
 }
 
-function emptyState(el, total) {
-  if (total > 0) return false;
-  el.innerHTML = `<div class="note-banner">
-      <span><b>${t("No scans in the shared database yet.")}</b> ${t("Register officers under Team Management, then every scan from the officer app appears here automatically.")}</span>
-    </div>`;
-  return true;
-}
-
 /* ================= compliance dashboard data helpers ================= */
 function productCategory(name) {
   const s = String(name || "").toLowerCase();
@@ -951,18 +981,14 @@ const FLAG_COLORS = {
   readability: "#93670a",
 };
 function violCatOf(checkId) { return VIOL_CAT_OF[checkId] || "Labeling / Claims"; }
-function skuFor(product, brand) {
-  const init = String(product || "").split(/[\s,&]+/).filter(Boolean).slice(0, 3).map((w) => w[0]).join("").toUpperCase() || "PRD";
-  let h = 0;
-  const s = `${brand}|${product}`;
-  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 900;
-  return `SKU: ${init}-${String(h + 100)}`;
-}
 function dashFilteredScans(scans) {
   const f = state.dash;
-  const cutoff = Date.now() - f.days * 864e5;
+  const today = new Date();
+  const end = today.setUTCHours(24, 0, 0, 0);
+  const cutoff = end - f.days * 864e5;
   return (scans || []).filter((s) => {
-    if (new Date(s.date).getTime() < cutoff) return false;
+    const timestamp = Date.parse(s.date);
+    if (!Number.isFinite(timestamp) || timestamp < cutoff || timestamp >= end) return false;
     if (f.cities.length && !f.cities.includes(s.city)) return false;
     if (f.brands.length && !f.brands.includes(s.brand)) return false;
     if (f.categories.length && !f.categories.includes(productCategory(s.product))) return false;
@@ -1084,22 +1110,106 @@ function scanViolCats(s) {
   (comp.conflicts || []).forEach(() => out.push("Labeling / Claims"));
   return out;
 }
-function sparkChart(id, data, color) {
-  mountChart(id, {
-    grid: { left: 0, right: 0, top: 4, bottom: 0 },
-    xAxis: { type: "category", show: false, data: data.map((_, i) => i) },
-    yAxis: { type: "value", show: false },
-    series: [{ type: "line", data, smooth: true, symbol: "none",
-      lineStyle: { width: 2, color }, areaStyle: { color, opacity: 0.12 } }],
-    animation: false,
+const dashGroups = { cities: "Cities", categories: "Categories", brands: "Brands" };
+const filterKeys = Object.keys(dashGroups);
+const dashboardPeriods = [7, 14, 30, 60];
+let choices = {};
+
+function updateTools() {
+  const tools = $("#dash-tools");
+  tools.hidden = state.view !== "dashboard";
+  if (tools.hidden) return;
+  $("#page-sub").textContent = new Date().toLocaleDateString(LANG === "hi" ? "hi-IN" : "en-IN",
+    { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const period = $("#period");
+  period.setAttribute("aria-label", t("Inspection period"));
+  period.innerHTML = dashboardPeriods.map(days =>
+    `<option value="${days}">${LANG === "hi" ? `पिछले ${days} दिन` : `Last ${days} days`}</option>`).join("");
+  period.value = String(state.dash.days);
+  const count = filterKeys.reduce((sum, key) => sum + state.dash[key].length, 0);
+  $("#filters").innerHTML = I("funnel", 17) + t("Filters") + (count ? ` (${count})` : "");
+  $("#refresh-dashboard").innerHTML = I("refresh", 17) + `<span>${t("Refresh")}</span>`;
+  $("#refresh-dashboard").setAttribute("aria-label", t("Refresh"));
+}
+
+function dashboardEvents() {
+  const dialog = $("#dash-dialog");
+  $("#period").addEventListener("change", event => {
+    state.dash.days = Number(event.target.value);
+    navigate("dashboard");
+  });
+  $("#refresh-dashboard").addEventListener("click", () => {
+    if ($("#refresh-dashboard").getAttribute("aria-busy") === "true") return;
+    invalidate("/api/dashboard/");
+    navigate("dashboard", null, { force: true });
+  });
+  $("#filters").addEventListener("click", () => {
+    $("#filter-title").textContent = t("Filter inspections");
+    $("#close-filter").innerHTML = I("x", 20);
+    $("#close-filter").setAttribute("aria-label", t("Close"));
+    $("#reset-filters").textContent = t("Clear filters");
+    $("#apply-filters").textContent = t("Apply filters");
+    $("#dash-options").innerHTML = filterKeys.map(key => {
+      const selected = state.dash[key];
+      const options = [...new Set([...(choices[key] || []), ...selected])].filter(Boolean).sort();
+      if (!options.length) return "";
+      return `<fieldset><legend>${t(dashGroups[key])}</legend>
+        ${options.map(value => `<label><input type="checkbox" name="${key}" value="${esc(value)}"
+          ${selected.includes(value) ? "checked" : ""}>${esc(dval(value))}</label>`).join("")}</fieldset>`;
+    }).join("") || `<p>${t("Filter options appear after the first inspection.")}</p>`;
+    dialog.returnValue = "";
+    dialog.showModal();
+  });
+  dialog.addEventListener("close", () => {
+    if (!["apply", "reset"].includes(dialog.returnValue)) return;
+    const form = new FormData(dialog.querySelector("form"));
+    for (const key of filterKeys) state.dash[key] = dialog.returnValue === "apply" ? form.getAll(key) : [];
+    navigate("dashboard");
   });
 }
-function deltaHtml(val, invert) {
-  if (val == null) return `<div class="kpi-delta na">—<span>vs previous ${state.dash.days} days</span></div>`;
-  const up = val >= 0;
-  const good = invert ? !up : up;
-  const arrow = up ? I("trendUp", 14) : I("trendDown", 14);
-  return `<div class="kpi-delta ${good ? "up" : "down"}">${arrow} ${up ? "+" : ""}${val}%<span> vs previous ${state.dash.days} days</span></div>`;
+
+function openReports(status = "all", fu = "all") {
+  state.scanQuery = "";
+  state.rep = { status, fu, pri: "all" };
+  state.repFiltersOpen = false;
+  navigate("reports");
+}
+
+function summaryMetric(icon, label, value, change, unit = "%") {
+  const diff = change == null ? "" : `<small>${change > 0 ? "+" : ""}${change}${unit} ${t("vs prior period")}</small>`;
+  return `<div class="metric">
+    <dt>${I(icon, 19)}${t(label)}</dt>
+    <dd>${value}${diff}</dd>
+  </div>`;
+}
+
+function recentScans(scans, filtered, total) {
+  if (!scans.length) {
+    const heading = total ? "No matching scans in the latest 500" : filtered ? "No matching inspections" : "No inspections in this period";
+    return `<div class="sup-empty">
+      <svg width="126" height="94" viewBox="0 0 126 94" fill="none" aria-hidden="true">
+        <circle cx="63" cy="48" r="44" fill="#edf4ff"/>
+        <path d="M12 48h9m-4.5-4.5v9m85-24h8m-4-4v8M92 79h6m-3-3v6" stroke="#84afff" stroke-width="2" stroke-linecap="round"/>
+        <g stroke="#5586e8" stroke-width="2" stroke-linejoin="round">
+          <path fill="#94baff" d="M29 39q0-5 5-5h17l6 7h33v36H32Z"/>
+          <g transform="rotate(9 69 39)"><rect x="45" y="12" width="42" height="54" rx="5" fill="white"/>
+            <path d="M54 24h14m-14 7h24m-24 7h19m-19 7h24" stroke-linecap="round"/></g>
+          <path d="M32 77h54q4 0 5-5l6-20q1-4-3-4H44q-4 0-5 4Z" fill="#cee2ff"/>
+          <circle cx="82" cy="64" r="12" fill="white" stroke-width="3"/>
+          <path d="m91 73 8 9" stroke-width="5" stroke-linecap="round"/>
+        </g>
+      </svg>
+      <strong>${t(heading)}</strong>
+      <p>${t(filtered ? "Clear the filters or choose another time period." : "Scans from your officers will appear here.")}</p>
+      ${filtered ? `<button class="link-btn" id="clear-dash">${t("Clear filters")}</button>` : ""}
+    </div>`;
+  }
+  return scans.slice(0, 4).map(scan => `<button class="latest-row" data-run="${esc(scan.run_id)}">
+    <span class="shortcut-icon">${I("box", 20)}</span>
+    <span class="latest-info"><strong>${esc(scan.product || t("Unnamed product"))}</strong>
+    <small>${[scan.officer_name, fmtDate(scan.date)].filter(Boolean).map(esc).join(" · ")}</small></span>
+    ${statusChip(scan.status)}${I("arrowRight")}
+  </button>`).join("");
 }
 
 async function vDashboard(el, seq) {
@@ -1109,43 +1219,90 @@ async function vDashboard(el, seq) {
   ]);
   if (seq !== state.navSeq) return;
   const kpis = kR.data, all = aR.data, locs = lR.data;
-  if (emptyState(el, kpis.current.total)) return;
-  state.lastScanTotal = kpis.current.total;
-  const scans = dashFilteredScans(all.scans);
-  const cities = (locs.locations || []).map((l) => l.city).sort();
-  const brandsAll = [...new Set(all.scans.map((s) => s.brand))].sort();
-  const catsAll = [...new Set(all.scans.map((s) => productCategory(s.product)))].sort();
-  const c = kpis.current, dlt = kpis.delta;
+  const c = kpis.current, delta = kpis.delta;
+  const scans = dashFilteredScans(all.scans).map(scan => ({ ...scan, brand: scan.brand || t("Unspecified") }));
+  const filtered = filterKeys.some(key => f[key].length);
+  choices = {
+    cities: [...(locs.locations || []).map(l => l.city), ...all.scans.map(s => s.city)],
+    brands: all.scans.map(s => s.brand),
+    categories: all.scans.map(s => productCategory(s.product)),
+  };
 
   el.innerHTML = `
-    <div class="dash-filters">
-      <div class="cdrop" id="dd-days"></div>
-      <div class="cdrop" id="dd-city"></div>
-      <div class="cdrop" id="dd-cat"></div>
-      <div class="cdrop" id="dd-brand"></div>
+    <section class="overview">
+      <h2>${t("Inspection overview")}</h2>
+      <dl>
+        ${summaryMetric("box", "Total scans", c.total.toLocaleString(), delta.total)}
+        ${summaryMetric("flag", "Flagged", c.violations.toLocaleString(), delta.violations)}
+        ${summaryMetric("shield", "Compliance rate", c.total ? c.rate + "%" : "—", delta.rate, t(" pp"))}
+        ${summaryMetric("layers", "Brands", c.brands, delta.brands)}
+      </dl>
+      <svg class="audit-art" viewBox="0 0 270 212" aria-hidden="true" fill="none">
+        <defs>
+          <linearGradient id="board" x2=".9" y2="1"><stop stop-color="#93d2ff"/><stop offset="1" stop-color="#3376fa"/></linearGradient>
+          <linearGradient id="sheet" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#cce5ff"/></linearGradient>
+          <linearGradient id="seal" x2="1" y2="1"><stop stop-color="#38efe0"/><stop offset="1" stop-color="#009eaa"/></linearGradient>
+        </defs>
+        <path d="M23 78h12m-6-6v12m180-47h12m-6-6v12M53 174h10m-5-5v10m169-57h12m-6-6v12" stroke="#8ee8ff" stroke-width="2" stroke-linecap="round"/>
+        <g transform="translate(91 24) rotate(11 56 80)">
+          <rect y="6" width="111" height="159" rx="14" fill="#164abd"/>
+          <rect width="111" height="159" rx="14" fill="url(#board)" stroke="#a2dfff" stroke-width="2"/>
+          <rect x="9" y="11" width="93" height="139" rx="8" fill="url(#sheet)"/>
+          <rect x="31" y="-4" width="48" height="23" rx="6" fill="#1759d5"/>
+          <rect x="31" y="-7" width="48" height="23" rx="6" fill="#638ef9" stroke="#b7e2ff" stroke-width="1.5"/>
+          <g stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M46 4h18" stroke="white"/>
+            <path d="m22 42 5 5 10-12m-15 33 5 5 10-12m-15 33 5 5 10-12" stroke="#148f9d"/>
+            <path d="M46 41h41m-41 26h41M46 93h41" stroke="#6b93ed"/>
+          </g>
+          <path d="M23 115v17m4-17v17m6-17v17m4-17v17m7-17v17m4-17v17m6-17v17m6-17v17m4-17v17m7-17v17m7-17v17" stroke="#3051a8" stroke-width="2.5"/>
+        </g>
+        <circle cx="181" cy="152" r="38" fill="#083899" opacity=".28"/>
+        <circle cx="182" cy="146" r="37" fill="url(#seal)" stroke="#bbffff" stroke-width="3"/>
+        <path d="m165 146 12 12 23-25" stroke="white" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </section>
+    ${all.scans.length >= 500 ? `<p class="cap-note">${t("Details and filters use the latest 500 inspections. Totals cover the selected period.")}</p>` : ""}
+    <div class="review-grid">
+      <section class="card latest">
+        <div class="split-head"><h2>${t("Recent inspections")}</h2>
+          <button class="link-btn" id="all-reports">${t("All reports")} ${I("arrowRight", 16)}</button>
+        </div>
+        ${recentScans(scans, filtered, c.total)}
+      </section>
+      <section class="card quick">
+        <h2>${t("Quick access")}</h2>
+        <button id="open-cases"><span class="shortcut-icon">${I("clock", 20)}</span>${t("Open follow-ups")}${I("arrowRight", 17)}</button>
+        <button id="flagged-reports"><span class="shortcut-icon">${I("flag", 20)}</span>${t("Flagged reports")}${I("arrowRight", 17)}</button>
+        <button id="manage-team"><span class="shortcut-icon">${I("user", 20)}</span>${t("Manage team")}${I("arrowRight", 17)}</button>
+      </section>
     </div>
-    <div class="kpi-row">
-      <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-ic blue">${I("grid")}</span><span class="kpi-label">Total Scans</span></div>
-        <div class="kpi-main"><b>${c.total.toLocaleString()}</b><div class="kpi-spark" id="sp-scans"></div></div>
-        ${deltaHtml(dlt.total, false)}
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-ic red">${I("warn")}</span><span class="kpi-label">Violations</span></div>
-        <div class="kpi-main"><b>${c.violations.toLocaleString()}</b><div class="kpi-spark" id="sp-viol"></div></div>
-        ${deltaHtml(dlt.violations, true)}
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-ic green">${I("shield")}</span><span class="kpi-label">Compliance Rate</span></div>
-        <div class="kpi-main"><b>${c.rate}%</b><div class="kpi-spark" id="sp-rate"></div></div>
-        ${deltaHtml(dlt.rate, false)}
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-top"><span class="kpi-ic violet">${I("layers")}</span><span class="kpi-label">Brands Monitored</span></div>
-        <div class="kpi-main"><b>${c.brands}</b><div class="kpi-spark" id="sp-brands"></div></div>
-        ${deltaHtml(dlt.brands, false)}
-      </div>
-    </div>
+    ${scans.length ? analyticsMarkup(f) : ""}`;
+
+  $("#clear-dash", el)?.addEventListener("click", () => {
+    for (const key of filterKeys) f[key] = [];
+    navigate("dashboard");
+  });
+  $("#all-reports", el).addEventListener("click", () => openReports());
+  $("#open-cases", el).addEventListener("click", () => openReports("all", "open"));
+  $("#flagged-reports", el).addEventListener("click", () => openReports("NON-COMPLIANT"));
+  $("#manage-team", el).addEventListener("click", () => navigate("team"));
+  $$(".latest-row", el).forEach(button => button.addEventListener("click", () => {
+    state.selectedRun = button.dataset.run;
+    navigate("details", state.selectedRun);
+  }));
+  if (!scans.length) return;
+  paintBrandChart(el, scans);
+  paintDonut(el, scans);
+  paintViolCats(el, scans);
+  paintInsights(el, scans, kpis);
+  paintHistory(el, scans, f.days);
+  $("#ins-report", el).addEventListener("click", () => openReports("NON-COMPLIANT"));
+}
+
+
+function analyticsMarkup(f) {
+  return `
     <div class="card">
       <h2>Violations vs Scan Volume by Brand</h2>
       <p class="sub">Total scans and violations for each brand (last ${f.days} days) · scroll horizontally, click a brand to drill down</p>
@@ -1154,8 +1311,8 @@ async function vDashboard(el, seq) {
     </div>
     <div class="dash-grid-3">
       <div class="card">
-        <h2>Violation Ratio by Brand</h2>
-        <p class="sub">% of scanned products with violations</p>
+        <h2>Share of flags by brand</h2>
+        <p class="sub">Distribution of flagged inspections</p>
         <div class="chart-box sm" id="ch-donut"></div>
         <div id="donut-legend"></div>
         <div id="donut-insight"></div>
@@ -1187,48 +1344,11 @@ async function vDashboard(el, seq) {
       <div class="chart-box wide" id="ch-history"></div>
     </div>`;
 
-  // filters
-  const refetch = () => { state.prodPage = 1; navigate("dashboard"); };
-  mountSingleDrop($("#dd-days", el), {
-    value: String(f.days),
-    options: [7, 14, 30, 60].map((n) => ({ value: String(n), label: `Last ${n} days` })),
-    onPick: (v) => { state.dash.days = +v; refetch(); },
-  });
-  mountMultiDrop($("#dd-city", el), {
-    values: f.cities, options: cities, allLabel: "All Facilities", prefix: "Facilities",
-    onApply: (v) => { state.dash.cities = v; refetch(); },
-  });
-  mountMultiDrop($("#dd-cat", el), {
-    values: f.categories, options: catsAll, allLabel: "All Categories", prefix: "Categories",
-    onApply: (v) => { state.dash.categories = v; refetch(); },
-  });
-  mountMultiDrop($("#dd-brand", el), {
-    values: f.brands, options: brandsAll, allLabel: "All Brands", prefix: "Brands",
-    onApply: (v) => { state.dash.brands = v; refetch(); },
-  });
-
-  // sparklines (client-side daily buckets, filter-consistent)
-  const daily = dailyBuckets(scans, f.days);
-  sparkChart("sp-scans", daily.scans, "#2f8bf0");
-  sparkChart("sp-viol", daily.viol, "#e35555");
-  sparkChart("sp-rate", daily.rate, "#1c9a4f");
-  sparkChart("sp-brands", daily.brands, "#7c5cff");
-
-  paintBrandChart(el, scans);
-  paintDonut(el, scans);
-  paintViolCats(el, scans);
-  paintInsights(el, scans, kpis);
-  paintHistory(el, scans, f.days);
-
-  $("#ins-report", el).addEventListener("click", () => {
-    state.rep = { status: "NON-COMPLIANT", fu: "all", pri: "all" };
-    navigate("reports");
-  });
 }
 
 function dailyBuckets(scans, days) {
   const out = { scans: [], viol: [], comp: [], rate: [], brands: [], labels: [] };
-  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
   const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   for (let i = days - 1; i >= 0; i--) {
     const d0 = new Date(today.getTime() - i * 864e5), d1 = new Date(d0.getTime() + 864e5);
@@ -1240,7 +1360,7 @@ function dailyBuckets(scans, days) {
     out.comp.push(comp);
     out.rate.push(day.length ? Math.round(100 * comp / day.length) : 0);
     out.brands.push(new Set(day.map((s) => s.brand)).size);
-    out.labels.push(`${d0.getDate()} ${mon[d0.getMonth()]}`);
+    out.labels.push(`${d0.getUTCDate()} ${mon[d0.getUTCMonth()]}`);
   }
   return out;
 }
@@ -1324,7 +1444,9 @@ function paintDonut(el, scans) {
     return;
   }
   const palette = ["#e35555", "#f59e0b", "#eab308", "#34a463", "#2f8bf0"];
-  const entries = Object.entries(byBrand).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const sorted = Object.entries(byBrand).sort((a, b) => b[1] - a[1]);
+  const entries = sorted.slice(0, 5);
+  if (sorted.length > 5) entries.push([t("Other brands"), sorted.slice(5).reduce((sum, [, n]) => sum + n, 0)]);
   mountChart("ch-donut", {
     tooltip: { trigger: "item", formatter: "{b}: {c} ({d}%)" },
     series: [{ type: "pie", radius: ["62%", "82%"],
@@ -1337,9 +1459,8 @@ function paintDonut(el, scans) {
   leg.innerHTML = entries.map(([b, v], i) =>
     `<div class="donut-row"><span class="dot" style="background:${palette[i % palette.length]}"></span>
      <span class="donut-brand">${esc(b.length > 16 ? b.slice(0, 15) + "…" : b)}</span>
-     <span class="donut-pct">${(100 * v / scans.length).toFixed(1)}%</span></div>`).join("");
-  const scanCount = scans.filter((s) => s.brand === entries[0][0]).length;
-  ins.innerHTML = `<div class="callout">ⓘ <b>${esc(entries[0][0])}</b> has the highest violation rate (${(100 * entries[0][1] / scans.length).toFixed(1)}%) with ${scanCount} scans, indicating higher risk compared to other brands.</div>`;
+     <span class="donut-pct">${(100 * v / totalV).toFixed(1)}%</span></div>`).join("");
+  ins.innerHTML = `<div class="callout"><b>${esc(entries[0][0])}</b> · ${entries[0][1]} / ${totalV} ${t("Flagged")}</div>`;
 }
 
 function paintViolCats(el, scans) {
@@ -1363,7 +1484,7 @@ function productRows(scans) {
   const map = {};
   scans.forEach((s) => {
     const k = JSON.stringify([s.product, s.brand, s.flavour || null]);
-    map[k] = map[k] || { product: s.product, brand: s.brand, flavour: s.flavour,
+    map[k] = map[k] || { product: s.product || t("Unnamed product"), brand: s.brand || "—", flavour: s.flavour,
       scans: 0, viol: 0, last: "", lastRun: "", cats: new Set(), reports: [] };
     const r = map[k];
     r.scans += 1;
@@ -1378,7 +1499,7 @@ function productRows(scans) {
   return Object.values(map).map((rr) => {
     rr.reports.sort((a, b) => (b.date > a.date ? 1 : -1));
     const displayName = [rr.product, rr.flavour].filter(Boolean).join(" · ");
-    return { ...rr, displayName, category: productCategory(rr.product), sku: skuFor(displayName, rr.brand),
+    return { ...rr, displayName, category: productCategory(rr.product),
       rate: rr.scans ? 100 * rr.viol / rr.scans : 0, cats: [...rr.cats] };
   });
 }
@@ -1399,7 +1520,7 @@ function paintProducts(el, scans) {
     if (state.prodBrand !== "all" && r.brand !== state.prodBrand) return false;
     if (state.prodCat !== "all" && r.category !== state.prodCat) return false;
     if (state.prodViol !== "all" && !r.cats.includes(state.prodViol)) return false;
-    if (q && !`${r.displayName} ${r.brand} ${r.sku}`.toLowerCase().includes(q)) return false;
+    if (q && !`${r.displayName} ${r.brand}`.toLowerCase().includes(q)) return false;
     return true;
   });
   const sorters = {
@@ -1419,7 +1540,7 @@ function paintProducts(el, scans) {
   $("#prod-tbody", el).innerHTML = slice.map((r, i) => `<tr class="tr-anim">
       <td class="muted">${start + i + 1}</td>
       <td><div class="prod-cell"><div><b title="${esc(r.product)}">${esc(r.product.length > 26 ? r.product.slice(0, 25) + "..." : r.product)}</b>
-        <div class="small">${r.flavour ? esc(r.flavour) + " · " : ""}<span class="muted">${esc(r.sku)}</span></div></div></div></td>
+        <div class="small">${esc(r.flavour)}</div></div></div></td>
       <td>${esc(r.brand.length > 18 ? r.brand.slice(0, 17) + "..." : r.brand)}</td>
       <td>${esc(r.category)}</td>
       <td><b>${r.scans}</b></td><td><b>${r.viol}</b></td>
@@ -1430,6 +1551,7 @@ function paintProducts(el, scans) {
         <button class="link-btn" data-prodhist="${start + i}">History (${r.reports.length})</button>
       </div></td>
     </tr>`).join("") || `<tr><td colspan="10"><div class="empty">No products match.</div></td></tr>`;
+  labelRecords($("#prod-tbody", el));
   stagger($("#prod-tbody", el) || el);
   $("#prod-pages", el).innerHTML = pagerHTML(state.prodPage, pages);
   wirePager($("#prod-pages", el), (v) => {
@@ -1458,7 +1580,7 @@ function paintProducts(el, scans) {
     clearTimeout(deb);
     deb = setTimeout(() => { state.prodSearch = e.target.value; re(); }, 400);
   });
-  const brandsAll = [...new Set(scans.map((s) => s.brand))].sort();
+  const brandsAll = [...new Set(scans.map((s) => s.brand).filter(Boolean))].sort();
   const catsAll = [...new Set(scans.map((s) => productCategory(s.product)))].sort();
   mountSingleDrop($("#pf-brand", el), {
     value: state.prodBrand,
@@ -1558,10 +1680,10 @@ function paintInsights(el, scans, kpis) {
   }
   const dv = kpis.delta.violations;
   if (dv == null) ins.push(`Tracking ${kpis.current.violations} violation${kpis.current.violations === 1 ? "" : "s"} in the selected period.`);
-  else ins.push(`Violations are ${dv >= 0 ? "up" : "down"} ${Math.abs(dv)}% compared to the previous ${kpis.days} days.`);
+  else ins.push(`Violations are ${dv > 0 ? "up" : dv < 0 ? "down" : "unchanged at"} ${Math.abs(dv)}% compared to the previous ${kpis.days} days.`);
   const dr = kpis.delta.rate;
   if (dr == null) ins.push(`Compliance rate is ${kpis.current.rate}% in the selected period.`);
-  else ins.push(`Compliance rate ${dr >= 0 ? "improved" : "changed"} by ${dr}% (from ${kpis.previous.rate}% to ${kpis.current.rate}%).`);
+  else ins.push(`Compliance rate changed from ${kpis.previous.rate}% to ${kpis.current.rate}%.`);
   const catCounts = {};
   scans.forEach((s) => { const c = productCategory(s.product); if (s.status === "NON-COMPLIANT") catCounts[c] = (catCounts[c] || 0) + 1; });
   const topCat = Object.entries(catCounts).sort((a, b) => b[1] - a[1])[0];
@@ -1591,11 +1713,8 @@ function paintInsights(el, scans, kpis) {
   if (dairyish) acts.push(`Audit ${dairyish.brand} dairy line`);
   else if (ranked[1] && ranked[1].viol) acts.push(`Audit ${ranked[1].brand} packing line`);
   if (topCat) acts.push(`Check for recurring ${topCat[0].toLowerCase()} issues`);
-  $("#actions-list", el).innerHTML = acts.map((a) =>
-    `<button class="act-row"><span class="att-check"></span><span>${esc(a)}</span><span class="att-go">${I("arrowRight", 14)}</span></button>`).join("");
-  $$("#actions-list .act-row", el).forEach((b) => b.addEventListener("click", () => {
-    b.classList.toggle("done");
-  }));
+  $("#actions-list", el).innerHTML = acts.map(a => `<p class="suggestion">${esc(a)}</p>`).join("")
+    || `<div class="empty">${t("No recommendations for this period.")}</div>`;
 }
 
 function reportsQuery() {
@@ -1620,14 +1739,14 @@ function followupShort(fu) {
 }
 
 async function vReports(el, opts = {}) {
+  const seq = state.navSeq;
   const data = (await apiCached(reportsQuery())).data;
+  if (seq !== state.navSeq) return;
   state._repScans = data.scans || [];
   state.repPage = 1;
   const advActive = state.rep.status !== "all" || state.rep.fu !== "all" || state.rep.pri !== "all";
   el.innerHTML = `
     <div class="card rep-card page-fill">
-      <h2>Reports</h2>
-      <p class="sub">All scans per official with status · same data as the officer app</p>
       <div class="toolbar">
         <div class="chip-row" id="rep-filters">
           ${[["all", "All"], ["COMPLIANT", "Compliant"], ["NON-COMPLIANT", "Non-Compliant"], ["REVIEW", "Review"]].map(([f, l]) =>
@@ -1658,6 +1777,7 @@ async function vReports(el, opts = {}) {
   state.repPer = fitPer(el.querySelector("table.data"), 62, 170);
   paintRepPage(el);
   requestAnimationFrame(() => {
+    if (seq !== state.navSeq) return;
     const better = refinePer(el, 62);
     if (better && better !== state.repPer) { state.repPer = better; paintRepPage(el); }
   });
@@ -1755,6 +1875,7 @@ function paintRepPage(el) {
   const tb = $("#rep-tbody", el);
   if (tb) {
     tb.innerHTML = reportsRows(scans.slice(start, start + per), start);
+    labelRecords(tb);
     stagger(tb.parentElement || el);
     wireReportRows(el);
   }
@@ -1790,6 +1911,16 @@ function pagerHTML(page, pages) {
 
 function wirePager(host, go) {
   $$("[data-pg]", host).forEach((b) => b.addEventListener("click", () => go(b.dataset.pg)));
+}
+
+// Repeat column labels within each record when the table stacks on a phone.
+function labelRecords(body) {
+  const headers = [...body.closest("table").tHead.rows[0].cells].map(th => t(th.textContent.trim()));
+  for (const row of body.rows) {
+    for (const cell of row.cells) {
+      if (cell.colSpan === 1) cell.dataset.label = headers[cell.cellIndex];
+    }
+  }
 }
 
 function reportsRows(scans, start = 0) {
@@ -2000,7 +2131,9 @@ async function vDetails(el, runId) {
     return;
   }
   if (state._detKey !== runId) { state._detKey = runId; state.detTab = null; state.caseUI = null; }
-  const d = (await apiCached(`/api/dashboard/scans/${runId}`)).data;
+  const seq = state.navSeq;
+  const d = (await apiCached(`/api/dashboard/scans/${encodeURIComponent(runId)}`)).data;
+  if (seq !== state.navSeq) return;
   if (d.error) {
     el.innerHTML = `<div class="card"><div class="empty">${esc(d.error)}</div></div>`;
     return;
@@ -2483,7 +2616,9 @@ async function vDoc(el, runId, kind) {
     el.innerHTML = `<div class="card"><div class="empty">Select a case first.</div></div>`;
     return;
   }
-  const d = (await apiCached(`/api/dashboard/scans/${runId}`)).data;
+  const seq = state.navSeq;
+  const d = (await apiCached(`/api/dashboard/scans/${encodeURIComponent(runId)}`)).data;
+  if (seq !== state.navSeq) return;
   if (d.error) {
     el.innerHTML = `<div class="card"><div class="empty">${esc(d.error)}</div></div>`;
     return;
@@ -2565,7 +2700,9 @@ async function vReport(el, runId) {
     el.innerHTML = `<div class="card"><div class="empty">${t("Select a report first.")}</div></div>`;
     return;
   }
-  const d = (await apiCached(`/api/dashboard/scans/${runId}`)).data;
+  const seq = state.navSeq;
+  const d = (await apiCached(`/api/dashboard/scans/${encodeURIComponent(runId)}`)).data;
+  if (seq !== state.navSeq) return;
   if (d.error) {
     el.innerHTML = `<div class="card"><div class="empty">${esc(d.error)}</div></div>`;
     return;
@@ -2644,15 +2781,17 @@ async function vReport(el, runId) {
 }
 
 async function vProducts(el) {
+  const seq = state.navSeq;
   const data = (await apiCached("/api/dashboard/scans?limit=500")).data;
+  if (seq !== state.navSeq) return;
   const scans = data.scans || [];
-  const brandsAll = [...new Set(scans.map((s) => s.brand))].sort();
+  const brandsAll = [...new Set(scans.map((s) => s.brand).filter(Boolean))].sort();
   const catsAll = [...new Set(scans.map((s) => productCategory(s.product)))].sort();
   el.innerHTML = `
     <div class="card page-fill">
-      <div class="split-head"><div><h2>Flagged Products</h2><p class="sub">Every product on record — search, filter, sort and audit</p></div></div>
+      <div class="split-head"><div><h2>Product history</h2><p class="sub">Grouped by name, brand and flavour across the latest 500 inspections.</p></div></div>
       <div class="toolbar prod-tools">
-        <input class="search" id="prod-search" placeholder="Search product, brand, SKU…" value="${esc(state.prodSearch)}" autocomplete="off">
+        <input class="search" id="prod-search" placeholder="Search product, brand or flavour…" value="${esc(state.prodSearch)}" autocomplete="off">
         <div class="cdrop" id="pf-brand"></div>
         <div class="cdrop" id="pf-cat"></div>
         <div class="cdrop" id="pf-viol"></div>
@@ -2667,6 +2806,7 @@ async function vProducts(el) {
   state.prodPer = fitPer(el.querySelector("table.prod-table"), 62, 170);
   paintProducts(el, scans);
   requestAnimationFrame(() => {
+    if (seq !== state.navSeq) return;
     const better = refinePer(el, 62);
     if (better && better !== state.prodPer) { state.prodPer = better; paintProducts(el, scans); }
   });
@@ -2755,11 +2895,13 @@ function paintRulesCats(host) {
 }
 
 async function vMap(el) {
+  const seq = state.navSeq;
   const [pinsR, anaR, offR] = await Promise.all([
     apiCached("/api/dashboard/map-pins"),
     apiCached("/api/dashboard/map-analytics?days=" + state.mapDays),
     apiCached("/api/dashboard/officers"),
   ]);
+  if (seq !== state.navSeq) return;
   const pins = pinsR.data.pins || [];
   const cities = anaR.data.cities || [];
   const officers = (offR.data.officers || []).map(normalizeOfficer);
@@ -2768,7 +2910,7 @@ async function vMap(el) {
     <div class="card">
       <div class="split-head">
         <div><h2>${t("Live Violation Map")}</h2>
-          <p class="sub">${pins.length ? `${pins.length} ${t("GPS-tagged scans")} · ${t("heat follows the selected overlay")}` : t("No GPS-tagged scans yet — allow location on the officer device")}</p></div>
+          <p class="sub">${pins.length ? `${pins.length} ${t("GPS-tagged scans")} · ${t("heat follows the selected overlay")}` : t(CLOUD_APP ? "Location capture is off for cloud inspections." : "No GPS-tagged scans yet — allow location on the officer device")}</p></div>
         <div class="heat-toggle">
           <span class="heat-cap">${t("Heatmap")}</span>
           <span class="heat-pill-group">
@@ -2988,7 +3130,7 @@ function paintTeam(el) {
       <div class="team-kpi"><span class="team-kpi-ic blue">${I("user")}</span><div><span class="team-kpi-label">Total Officers</span><b>${total}</b><span class="team-kpi-sub">across ${cities.length} ${cities.length === 1 ? "city" : "cities"}</span></div></div>
       <div class="team-kpi"><span class="team-kpi-ic green">${I("pin")}</span><div><span class="team-kpi-label">Cities</span><b>${cities.length}</b><span class="team-kpi-sub">${cities.length ? "All cities active" : "No cities yet"}</span></div></div>
       <div class="team-kpi"><span class="team-kpi-ic shield">${I("shield")}</span><div><span class="team-kpi-label">Active Officers</span><b>${active}</b><span class="team-kpi-sub">${activePct}% of total</span></div></div>
-      <div class="team-kpi"><span class="team-kpi-ic amber">${I("clock")}</span><div><span class="team-kpi-label">Pending Invites</span><b>${pending}</b><span class="team-kpi-sub">Awaiting acceptance</span></div></div>
+      <div class="team-kpi"><span class="team-kpi-ic amber">${I("clock")}</span><div><span class="team-kpi-label">Pending accounts</span><b>${pending}</b><span class="team-kpi-sub">Pending status</span></div></div>
     </div>
     <div class="card team-toolbar-card">
       <div class="toolbar team-toolbar">
@@ -3217,10 +3359,9 @@ function ensureTeamDrawer() {
   const wrap = document.createElement("div");
   wrap.innerHTML = `
     <div class="team-drawer-backdrop" id="team-backdrop"></div>
-    <aside class="team-drawer" id="team-drawer" aria-label="Add new officer">
-      <div class="drawer-head"><div><h2>Add New Officer</h2><p class="sub">Register an officer and assign them to a city</p></div>
+    <aside class="team-drawer" id="team-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" inert>
+      <div class="drawer-head"><div><h2 id="drawer-title">Add New Officer</h2><p class="sub">Register an officer and assign them to a city</p></div>
         <button class="kebab" id="team-drawer-x" aria-label="Close">${I("x", 14)}</button></div>
-      <div class="drawer-steps"><span class="on"><i>1</i>Personal Info</span><span class="on"><i>2</i>Assignment</span><span><i>3</i>Access &amp; Review</span></div>
       <div class="drawer-sec">Personal Information</div>
       <label class="drawer-field"><span>Full Name *</span><input id="to-name" placeholder="Enter full name" autocomplete="off"></label>
       <label class="drawer-field"><span>Email Address *</span><input id="to-email" placeholder="officer@company.com" autocomplete="off"></label>
@@ -3235,9 +3376,6 @@ function ensureTeamDrawer() {
         <input id="to-city" placeholder="Type new city name" autocomplete="off" style="display:none;margin-top:6px;"></div>
       <div class="drawer-field"><span>Status *</span><div class="cdrop" id="to-status"></div></div>
       <div class="drawer-field"><span>Reporting To (Optional)</span><div class="cdrop" id="to-rep"></div></div>
-      <div class="drawer-sec">Additional Details</div>
-      <div class="drawer-field"><span>Profile Photo</span>
-        <label class="photo-drop"><input type="file" id="to-photo" accept="image/*" hidden><span class="photo-ic">${I("upload", 18)}</span><b>Click to upload photo</b><span class="muted small">or drag and drop · PNG, JPG (Max 2MB)</span><span class="muted small" id="to-photo-name"></span></label></div>
       <div class="muted small" id="team-form-msg" role="status" style="min-height:18px;"></div>
       <div class="drawer-actions"><button class="btn btn-outline btn-sm" id="team-cancel">Cancel</button><button class="btn btn-gradient btn-sm" id="team-submit">Add Officer</button></div>
       <p class="muted small">The officer signs in on the inspect app with <b>Employee ID + ${CLOUD_APP ? "password" : "Full Name"}</b> immediately after creation.</p>
@@ -3252,11 +3390,6 @@ function ensureTeamDrawer() {
       const dr = document.getElementById("team-drawer");
       if (dr && dr.classList.contains("open")) closeDrawerOnly(null);
     }
-  });
-  document.getElementById("to-photo")?.addEventListener("change", (e) => {
-    const f = e.target.files && e.target.files[0];
-    const pn = document.getElementById("to-photo-name");
-    if (pn) pn.textContent = f ? `Selected: ${f.name}` : "";
   });
   document.getElementById("team-submit")?.addEventListener("click", submitTeamDrawer);
 }
@@ -3275,6 +3408,8 @@ function openDrawer(el, editId) {
   dr.dataset.wired = "";
   dr.dataset.editId = tm.editing || "";
   if (bd) bd.classList.add("open");
+  dr.inert = false;
+  $("#sup-app").inert = true;
   dr.classList.add("open");
   document.body.style.overflow = "hidden";
   wireDrawer(el);
@@ -3287,7 +3422,9 @@ function closeDrawerOnly(el) {
   const bd = $("#team-backdrop");
   const dr = $("#team-drawer");
   if (bd) bd.classList.remove("open");
-  if (dr) { dr.classList.remove("open"); dr.dataset.wired = ""; }
+  if (dr) { dr.classList.remove("open"); dr.dataset.wired = ""; dr.inert = true; }
+  $("#sup-app").inert = false;
+  $("#team-add")?.focus({ preventScroll: true });
   document.body.style.overflow = "";
 }
 function wireDrawer(el) {
@@ -3366,7 +3503,6 @@ function wireDrawer(el) {
     $("#to-phone").value = ""; $("#to-code").value = "+91";
     $("#team-form-msg").textContent = "";
     const inp = $("#to-city"); if (inp) inp.value = "";
-    const pn = $("#to-photo-name"); if (pn) pn.textContent = "";
   }
 }
 
@@ -3429,26 +3565,24 @@ async function submitTeamDrawer() {
 }
 
 async function vSettings(el) {
+  const seq = state.navSeq;
   const health = (await apiCached("/api/health")).data;
+  if (seq !== state.navSeq) return;
   el.innerHTML = `
     <div class="card">
-      <h2>Deployment</h2>
-      <p class="sub">One service, two doors, one shared database</p>
-      <div class="det-kv"><span class="k">Officer app</span><span class="v"><a href="/inspect">/inspect</a> — mobile scanning</span></div>
-      <div class="det-kv"><span class="k">This dashboard</span><span class="v"><a href="/supervise">/supervise</a> — desktop supervision</span></div>
-      <div class="det-kv"><span class="k">Database</span><span class="v">MongoDB Atlas · officers + scans in one store</span></div>
+      <h2>Service status</h2>
       <div class="det-kv"><span class="k">Rule set</span><span class="v">${esc(health.rule_set.rule_set_id)} — ${esc(health.rule_set.title)}</span></div>
       <div class="det-kv"><span class="k">OCR service</span><span class="v">${health.ocr_service && health.ocr_service.reachable ? "reachable (" + esc(health.ocr_service.service || "OCR") + ")" : "unreachable"}</span></div>
     </div>
     <div class="card">
       <h2>Change Password</h2>
-      <p class="sub">Replace the initial supervisor password — all sessions sign out afterwards</p>
+      <p class="sub">Changing your password signs you out on all devices.</p>
       <div class="inline-form">
-        <input id="pw-current" type="password" placeholder="Current password" autocomplete="current-password">
-        <input id="pw-new" type="password" minlength="8" maxlength="256" placeholder="New password (min 8 characters)" autocomplete="new-password">
+        <input id="pw-current" aria-label="Current password" type="password" placeholder="Current password" autocomplete="current-password">
+        <input id="pw-new" aria-label="New password" type="password" minlength="8" maxlength="256" placeholder="New password (min 8 characters)" autocomplete="new-password">
         <button class="btn btn-gradient btn-sm" id="pw-change">Update</button>
       </div>
-      <div class="muted" id="pw-msg" style="margin-top:10px;"></div>
+      <div class="muted" id="pw-msg" role="status" style="margin-top:10px;"></div>
     </div>
     <div class="card">
       <h2>${t("Language")}</h2>
@@ -3458,13 +3592,7 @@ async function vSettings(el) {
         <button class="lang-opt${LANG === "hi" ? " on" : ""}" data-lang="hi" type="button">हिन्दी</button>
       </div>
     </div>
-    <div class="card">
-      <h2>${t("Live Data Pipeline")}</h2>
-      <p class="sub">Service status</p>
-      <div class="det-kv"><span class="k">Officer scans</span><span class="v">/inspect → MongoDB scans collection → this dashboard (live)</span></div>
-      <div class="det-kv"><span class="k">Officer roster</span><span class="v">Team Management → officers table → login checks</span></div>
-      <div class="det-kv"><span class="k">Refresh</span><span class="v">Manual Refresh buttons + a "New scans" pill — pages never reload on their own</span></div>
-    </div>`;
+`;
   $$("[data-lang]", el).forEach((b) => b.addEventListener("click", () => {
     setLang(b.dataset.lang);
     toast(t("Language"), "success");
@@ -3495,23 +3623,39 @@ async function boot() {
   let me = null;
   try {
     me = await api("/api/auth/me");
-  } catch (e) { /* keep gate visible; don't auto-redirect and hide the sign-in prompt */ return; }
+  } catch { /* Show the sign-in link below. */ }
   if (!me || me.role !== "supervisor") {
+    $("#gate-title").textContent = t("Supervisor sign-in required");
+    $("#gate-login").hidden = false;
     return;
   }
   document.getElementById("sup-gate")?.classList.add("hidden");
   state.sup = { id: me.id, name: me.name };
   const lang = (me.prefs || {}).lang;
   if ((lang === "en" || lang === "hi") && lang !== LANG) { LANG = lang; try { localStorage.setItem(PREFS_KEY, JSON.stringify(LANG)); } catch (e) {} }
+  document.documentElement.lang = LANG;
   applyNavLang();
+  dashboardEvents();
+  const menu = $("#menu-toggle");
+  function toggleMenu(open) {
+    $(".sidebar").classList.toggle("expanded", open);
+    menu.setAttribute("aria-expanded", String(open));
+  }
+  menu.addEventListener("click", () => toggleMenu(menu.getAttribute("aria-expanded") !== "true"));
+  $(".sidebar").addEventListener("keydown", event => {
+    if (event.key === "Escape") { toggleMenu(false); menu.focus(); }
+  });
   $("#sup-app").classList.remove("hidden");
-  $("#sup-who").textContent = `${me.name} · ${me.id}`;
+  $("#sup-who").textContent = me.name;
+  $("#sup-code").textContent = me.id;
   const ava = $("#sup-avatar");
-  if (ava) ava.textContent = (me.name || "S").trim().charAt(0).toUpperCase();
+  if (ava) ava.textContent = teamInitials(me.name || "Supervisor");
   $$("#side-nav button").forEach((b) => b.addEventListener("click", () => {
     state.selectedRun = null;
     if (state.team && state.team.drawer) closeDrawerOnly(null);
+    toggleMenu(false);
     navigate(b.dataset.view);
+    $("#page-title").focus({ preventScroll: true });
   }));
   $("#sup-logout").addEventListener("click", async () => {
     try { await api("/api/auth/logout", { method: "POST" }); } catch (e) { /* ignore */ }
@@ -3534,12 +3678,11 @@ async function boot() {
       state.lastScanTotal = ov.total_scans || 0;
     } catch (e) { /* poll is best-effort; manual Refresh always works */ }
   }, 45000);
+  navigate("dashboard");
   try {
     const ov0 = await api("/api/dashboard/overview");
     state.lastScanTotal = ov0.total_scans || 0;
   } catch (e) { /* ignore */ }
-  // The sidebar is already interactive while the overview loads.
-  if (state.navSeq === 0) navigate("dashboard");
 }
 
 document.addEventListener("DOMContentLoaded", boot);

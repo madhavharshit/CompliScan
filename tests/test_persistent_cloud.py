@@ -1,4 +1,5 @@
 """Isolated transaction tests. Supply only the port of a disposable loopback replica."""
+from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
 import secrets
@@ -58,6 +59,32 @@ class PersistentCloud(unittest.TestCase):
         res = client.post("/api/auth/login", json={"role": role, "id": uid, "secret": secret})
         self.assertEqual(res.status_code, 200)
         return {"Authorization": "Bearer " + res.json()["token"]}
+
+    def test_filtered_supervisor_totals_match_daily_counts(self):
+        today = datetime.now(timezone.utc).date()
+
+        def scan(days, product, brand, city, status):
+            date = (today - timedelta(days=days)).isoformat()
+            return dict(run_id=uuid4().hex, inspection_id=uuid4().hex,
+                        date=date + "T00:00:00+00:00", product=product, brand=brand, city=city, status=status)
+
+        db._scans().insert_many([
+            scan(0, "Milk", "A", "Delhi", "NON-COMPLIANT"),
+            scan(6, "Curd", "A", "Delhi", "COMPLIANT"),
+            scan(7, "Milk", "A", "Delhi", "COMPLIANT"),
+            scan(0, "Soap", "A", "Delhi", "NON-COMPLIANT"),
+            scan(0, "Curd", "B", "Delhi", "NON-COMPLIANT"),
+            scan(0, "Milk", "A", "Mumbai", "COMPLIANT"),
+        ])
+        result = db.get_dashboard_kpis(7, "Delhi", "A", "Dairy")
+        self.assertEqual(result["series"]["scans"], [1, 0, 0, 0, 0, 0, 1])
+        self.assertEqual(result["series"]["violations"], [0, 0, 0, 0, 0, 0, 1])
+        self.assertEqual(result["current"]["total"], 2)
+        self.assertEqual(result["previous"]["total"], 1)
+        self.assertEqual(result["delta"]["rate"], -50)
+        empty = db.get_dashboard_kpis(7, "Chennai")
+        self.assertEqual(empty["current"]["total"], 0)
+        self.assertIsNone(empty["delta"]["rate"])
 
     def test_scan_and_recapture_after_reconnect(self):
         samples = ROOT / "sample_images"

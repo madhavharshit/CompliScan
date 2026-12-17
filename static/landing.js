@@ -22,13 +22,16 @@ function setRole(next) {
   const secret = $("#li-secret");
   secret.type = password ? "password" : "text";
   secret.placeholder = password ? "Enter your password" : "Enter your full name";
+  secret.autocomplete = password ? "current-password" : "name";
   secret.value = "";
+  $("#reveal").hidden = !password;
+  $("#reveal").setAttribute("aria-label", "Show password");
   $("#signin-btn").textContent = isSup ? "Sign in as Supervisor" : "Sign in as Officer";
-  $("#login-hint").textContent = cloud
-    ? "Use your assigned ID and password."
-    : isSup
-    ? `Use the Supervisor ID and password issued.`
-    : `Use the Officer ID and full name your supervisor registered.`;
+  $("#login-hint").textContent = isSup
+    ? "Use your assigned supervisor ID. Contact your administrator if you need a new password."
+    : cloud
+    ? "Use the ID assigned by your supervisor. Ask them to check your account or reset your password."
+    : "Use the officer ID and full name your supervisor registered.";
   hideError();
 }
 
@@ -45,44 +48,62 @@ async function tryResume() {
   if (!saved || !saved.token) return;
   try {
     const res = await fetch("/api/auth/me", { headers: { Authorization: "Bearer " + saved.token } });
-    if (!res.ok) throw new Error("expired");
+    if (res.status === 401 || res.status === 403) {
+      clearSavedSession(saved.token);
+      return;
+    }
+    if (!res.ok) return;
     const me = await res.json();
     // Don't auto-redirect — let the user choose. Show a continue banner.
-    const hint = document.getElementById("login-hint");
-    if (hint) {
-      const dest = DEST[me.role] || "/login";
-      const label = me.role === "supervisor" ? "Supervisor" : "Officer";
-      hint.innerHTML = `Signed in as <b id="resume-name"></b> (${label}) — <a href="${dest}" id="resume-continue" style="color:var(--blue-600); font-weight:700;">Continue to ${label === "Supervisor" ? "dashboard" : "app"}</a> · <a href="#" id="resume-signout" style="color:var(--muted);">Sign out</a>`;
-      $("#resume-name").textContent = me.name;
-      const go = document.getElementById("resume-continue");
-      if (go) go.addEventListener("click", (e) => { e.preventDefault(); location.href = dest; });
-      const out = document.getElementById("resume-signout");
-      if (out) out.addEventListener("click", async (e) => {
-        e.preventDefault();
-        try {
-          const reply = await fetch("/api/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + saved.token } });
-          if (!reply.ok && reply.status !== 401) throw new Error();
-          localStorage.removeItem(SESSION_KEY);
-          location.reload();
-        } catch { showError("Sign out failed. Please retry."); }
-      });
-    }
-  } catch (e) {
+    if (JSON.parse(localStorage.getItem(SESSION_KEY) || "null")?.token !== saved.token) return;
+    const hint = $("#resume");
+    hint.hidden = false;
+    const dest = DEST[me.role] || "/login";
+    const label = me.role === "supervisor" ? "Supervisor" : "Officer";
+    hint.innerHTML = '<b id="resume-name"></b> · ' + label + '<br><a id="resume-continue">Continue session</a> · <button type="button" id="resume-signout">Sign out</button>';
+    $("#resume-continue").href = dest;
+    $("#resume-name").textContent = me.name;
+    $("#resume-signout").addEventListener("click", async () => {
+      try {
+        const reply = await fetch("/api/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + saved.token } });
+        if (!reply.ok && reply.status !== 401) throw new Error();
+        clearSavedSession(saved.token);
+        location.reload();
+      } catch { showError("Sign out failed. Please retry."); }
+    });
+  } catch { /* A temporary connection failure does not expire a session. */ }
+}
+
+function clearSavedSession(token) {
+  if (JSON.parse(localStorage.getItem(SESSION_KEY) || "null")?.token === token) {
     localStorage.removeItem(SESSION_KEY);
   }
 }
 
 function boot() {
-  if (document.body.hasAttribute("data-cloud")) {
-    $(".gov-tag").textContent = "CompliScan · Package inspections";
-  }
-  setRole("officer");
-  $$(".role-btn").forEach((b) => b.addEventListener("click", () => setRole(b.dataset.role)));
+  setRole(new URLSearchParams(location.search).get("role") === "supervisor" ? "supervisor" : "officer");
+  $$(".role-btn").forEach(b => b.addEventListener("click", () => {
+    if (role !== b.dataset.role) setRole(b.dataset.role);
+  }));
+  $("#reveal").addEventListener("click", () => {
+    const field = $("#li-secret");
+    const visible = field.type === "password";
+    field.type = visible ? "text" : "password";
+    $("#reveal").setAttribute("aria-label", visible ? "Hide password" : "Show password");
+  });
   $("#landing-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     hideError();
     const btn = $("#signin-btn");
-    btn.disabled = true;
+    if (btn.disabled) return;
+    const label = btn.textContent;
+    const controls = $$(".role-btn, #signin-btn, #reveal");
+    controls.forEach(control => { control.disabled = true; });
+    btn.textContent = "Signing in…";
+    if (!$("#reveal").hidden) {
+      $("#li-secret").type = "password";
+      $("#reveal").setAttribute("aria-label", "Show password");
+    }
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
@@ -93,16 +114,23 @@ function boot() {
           secret: $("#li-secret").value,
         }),
       });
+      if (!res.ok) {
+        if ([401, 403].includes(res.status)) showError($("#reveal").hidden ? "Check your officer ID and full name." : "Check your role, ID and password, then try again.");
+        else if (res.status === 429) showError("Too many attempts. Wait a moment before trying again.");
+        else showError("Sign-in is unavailable. Please try again shortly.");
+        return;
+      }
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Sign-in failed");
+      if (!data.token || data.role !== role) throw new Error("Unexpected response");
       localStorage.setItem(SESSION_KEY, JSON.stringify({
         token: data.token, role: data.role, id: data.id, name: data.name, dept: data.dept || null,
       }));
       location.href = DEST[data.role] || "/login";
     } catch (err) {
-      showError(err.message || "Sign-in failed — please try again.");
+      showError("Could not sign in. Check your connection and try again.");
     } finally {
-      btn.disabled = false;
+      controls.forEach(control => { control.disabled = false; });
+      btn.textContent = label;
     }
   });
   tryResume();

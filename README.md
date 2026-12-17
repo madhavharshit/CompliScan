@@ -10,7 +10,9 @@ The application screens label evidence. Every enforcement decision requires huma
 
 1. Choose **Officer** and enter the ID and password assigned by your supervisor. Select **Start inspection**. Open **Capture guide** for framing and lighting tips. Photograph one package at a time, including close-ups of dates, prices and small print.
 2. Check the readings against **Evidence**. A targeted recapture adds photos to the same inspection. Review any conflicts before submitting.
-3. Choose **Supervisor** to review inspections, track follow-ups and manage accounts under **Team Management**. Suspend an account to block access while retaining its inspection history.
+3. Choose **Supervisor** to review recent inspections and open flagged reports or follow-ups. Use **Team Management** to add or suspend officers while retaining inspection history.
+
+The supervisor dashboard compares the selected 7, 14, 30 or 60 UTC calendar days with the preceding period. The percentage-point change measures the difference in compliance rates. With no scans the rate is unavailable. Filters narrow the overview by city, category and brand. Counts cover all matching records, while recent details and charts use the latest 500 inspections. **All reports** opens the full reports view with filters cleared.
 
 On the officer dashboard, **Your activity** shows all-time counts by default. Choose **This month** for scans, flagged results and pending submissions in the current calendar month. The dashboard indicates when the latest 200 scans or a cached history limit the counts. **View all** opens inspection history.
 
@@ -191,7 +193,7 @@ node --check static/app.js
 node --check static/supervise/dashboard.js
 ```
 
-With Playwright and its Chromium browser installed, run `node scripts/check_officer_dashboard.cjs` to verify the officer dashboard at seven screen widths. This check uses local fixtures for inspections, follow-ups and unavailable history.
+With Playwright and its Chromium browser installed, run `node scripts/check_officer_dashboard.cjs` to verify the officer dashboard at seven screen widths. Run `node scripts/check_supervisor_dashboard.cjs` to check sign-in, filters, navigation, loading failures and team controls. Both scripts use local fixtures and block external requests.
 
 ## Benchmark labelled images
 

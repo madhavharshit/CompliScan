@@ -5,42 +5,118 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CompliScan — Sign in</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png">
-<link rel="icon" type="image/x-icon" href="/static/img/favicon.ico">
 <link rel="apple-touch-icon" href="/static/img/logo-180.png">
 <link rel="stylesheet" href="/static/landing.css">
 </head>
 <body>
-<div class="landing">
-  <div class="login-card">
-    <div class="login-mark">
-      <img src="/static/img/logo-icon.png" class="brand-img" width="40" height="40" alt="CompliScan logo" style="border-radius:10px">
+<main class="landing">
+  <section class="intro" aria-label="CompliScan">
+    <div class="wordmark"><img src="/static/img/logo-180.png" alt="" width="42" height="42">Compli<span>Scan</span></div>
+    <svg class="inspection-art" viewBox="0 0 490 350" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="paper" x2="1" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#bcd9ff"/></linearGradient>
+        <linearGradient id="edge" x2=".9" y2=".25"><stop stop-color="#86baff"/><stop offset="1" stop-color="#c4e5ff"/></linearGradient>
+        <linearGradient id="tin">
+          <stop stop-color="#70acf9"/><stop offset=".2" stop-color="#e5f3ff"/><stop offset=".35" stop-color="white"/>
+          <stop offset=".68" stop-color="#d0e6ff"/><stop offset="1" stop-color="#5b90de"/>
+        </linearGradient>
+        <linearGradient id="light"><stop stop-color="#54ffff" stop-opacity="0"/><stop offset=".22" stop-color="#54ffff"/><stop offset=".5" stop-color="white"/><stop offset=".8" stop-color="#54ffff"/><stop offset="1" stop-color="#54ffff" stop-opacity="0"/></linearGradient>
+        <radialGradient id="ground"><stop stop-color="#04144d" stop-opacity=".72"/><stop offset="1" stop-color="#072c73" stop-opacity="0"/></radialGradient>
+        <filter id="blur" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="6"/></filter>
+      </defs>
+      <ellipse cx="238" cy="294" rx="186" ry="31" fill="url(#ground)"/>
+      <g stroke="#beedff" stroke-linecap="round">
+        <path opacity=".3" d="M36 302h410M92 55v263M395 55v263M65 72h360" stroke-dasharray="3 6"/>
+        <path d="M46 107h12m-6-6v12m350 165h12m-6-6v12M111 24h8m-4-4v8m270 8h8m-4-4v8"/>
+        <path stroke-width="4" d="M92 114V85q0-13 13-13h32m213 0h32q13 0 13 13v29M92 231v30q0 13 13 13h32m213 0h32q13 0 13-13v-30"/>
+      </g>
+      <!-- Label artwork follows the three visible planes of the carton. -->
+      <path d="m166 67 132-25 53 26-130 29Z" fill="#e3f5ff"/>
+      <path d="m166 67 55 30v209l-55-37Z" fill="url(#edge)"/>
+      <path d="m221 97 130-29v205l-130 33Z" fill="url(#paper)"/>
+      <path d="m193 82 131-28m-103 43v208" stroke="#fff" opacity=".8"/>
+      <g transform="matrix(1 -.24 0 1 221 97)">
+        <path d="M0 0h130v80q-30 30-65 18T0 113Z" fill="#2463cd"/>
+        <path d="M0 96 35 61l28 26 44-48 23 22v32L0 125Z" fill="#73b9fd"/>
+        <path d="m72 77 35-38 23 22-24-9-10 12-5-4Z" fill="#e8f7ff"/>
+        <circle cx="42" cy="32" r="14" fill="#ffda87"/>
+        <path d="M0 108Q38 60 130 90v19Q42 84 0 128Z" fill="#17b2af"/>
+        <path d="M0 104Q59 125 130 82v25Q52 134 0 112Z" fill="#08788d"/>
+        <path d="M23 140h82" stroke="#2858a7" stroke-width="9" stroke-linecap="round"/>
+        <path d="M28 155h73m-60 10h47" stroke="#87afed" stroke-width="4" stroke-linecap="round"/>
+        <rect x="43" y="179" width="43" height="14" rx="7" fill="#3278da"/>
+      </g>
+      <g transform="matrix(1 .56 0 1 173 100)">
+        <rect width="40" height="88" rx="2" fill="#f5fbff"/>
+        <path d="M5 9h30M5 17h30M5 22h21M5 30h30M5 37h30M5 44h30M5 51h30M5 58h30M5 65h30M5 72h30M5 79h18" stroke="#386ab3" stroke-width="2"/>
+      </g>
+      <path d="M113 177v109a56 17 0 0 0 112 0V177Z" fill="url(#tin)"/>
+      <ellipse cx="169" cy="177" rx="56" ry="16" fill="#afd3ff" stroke="#eefaff" stroke-width="4"/>
+      <ellipse cx="169" cy="177" rx="45" ry="11" stroke="#719ed9" stroke-width="2"/>
+      <path d="M113 204a56 17 0 0 0 112 0v68a56 17 0 0 1-112 0Z" fill="#105bc6" opacity=".9"/>
+      <g transform="translate(135 229)" stroke="white">
+        <path d="M0 0v32M5 0v32M14 0v32M19 0v32M31 0v32M37 0v32M46 0v32M55 0v32M65 0v32" stroke-width="2"/>
+        <path d="M9 0v32M25 0v32M41 0v32M51 0v32M60 0v32" stroke-width="4"/>
+      </g>
+      <g class="laser">
+        <rect x="46" y="139" width="391" height="12" fill="url(#light)" filter="url(#blur)"/>
+        <rect x="38" y="143" width="408" height="4" rx="2" fill="url(#light)"/>
+      </g>
+      <g transform="translate(298 188)">
+        <rect y="6" width="133" height="72" rx="15" fill="#002879" opacity=".22"/>
+        <rect width="133" height="72" rx="15" fill="white"/>
+        <circle cx="33" cy="36" r="19" fill="#0aab88"/>
+        <path d="m24 36 6 6 12-13" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
+        <path d="M65 27h49" stroke="#235db9" stroke-width="7" stroke-linecap="round"/>
+        <path d="M65 39h40m-40 9h28" stroke="#a2c6fc" stroke-width="4" stroke-linecap="round"/>
+      </g>
+    </svg>
+    <div class="intro-copy">
+      <h2>Package label inspections</h2>
+      <p>Capture product labels, review declarations and track follow-ups in one place.</p>
     </div>
-    <h1>CompliScan</h1>
-    <p>Scan. Verify. Ensure fair trade.</p>
+  </section>
 
-    <div class="role-tabs" id="role-tabs">
+  <section class="login-card" aria-labelledby="login-title">
+    <h1 id="login-title">Sign in</h1>
+    <p>Choose your role to continue.</p>
+    <div class="role-tabs" id="role-tabs" role="group" aria-label="Account type">
       <span class="role-slider" id="role-slider"></span>
-      <button type="button" class="role-btn active" data-role="officer">Officer</button>
-      <button type="button" class="role-btn" data-role="supervisor">Supervisor</button>
+      <button type="button" class="role-btn active" data-role="officer" aria-pressed="true">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>Officer
+      </button>
+      <button type="button" class="role-btn" data-role="supervisor" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2Q8 5 4 5v7q0 6 8 10 8-4 8-10V5q-4 0-8-3Z"/><path d="m8.5 12 2.5 2.5 5-5"/></svg>Supervisor
+      </button>
     </div>
-
     <form id="landing-form">
       <div class="field">
         <label for="li-id" id="li-id-label">Officer ID</label>
-        <input id="li-id" placeholder="Enter your ID" autocomplete="username" required>
+        <div class="input-wrap">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><circle cx="8" cy="11" r="2"/><path d="M5 16q3-4 6 0m3-6h5m-5 4h3"/></svg>
+          <input id="li-id" placeholder="Enter your ID" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
       </div>
       <div class="field">
-        <label for="li-secret" id="li-secret-label">Full name</label>
-        <input id="li-secret" type="text" placeholder="Enter your full name" autocomplete="current-password" required>
+        <label for="li-secret" id="li-secret-label">Password</label>
+        <div class="input-wrap">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 1 1 10 0v3m-5 5v2"/></svg>
+          <input id="li-secret" type="password" placeholder="Enter your password" autocomplete="current-password" required>
+          <button type="button" id="reveal" aria-label="Show password" aria-controls="li-secret">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12q10-16 20 0-10 16-20 0Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3 3l18 18"/></svg>
+          </button>
+        </div>
       </div>
       <div class="form-error hidden" id="form-error" role="alert"></div>
-      <button type="submit" class="btn btn-gradient" id="signin-btn">Sign in as Officer</button>
+      <button type="submit" id="signin-btn">Sign in as Officer</button>
     </form>
-
-    <div class="login-hint" id="login-hint"></div>
-    <div class="gov-tag">Department of Consumer Affairs<br>Government of India</div>
-  </div>
-</div>
+    <div id="resume" hidden></div>
+    <details>
+      <summary>Need help signing in?</summary>
+      <p id="login-hint"></p>
+    </details>
+  </section>
+</main>
 <script src="/static/landing.js"></script>
 </body>
 </html>
