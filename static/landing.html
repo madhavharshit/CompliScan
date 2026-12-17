@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="/static/landing.css">
 </head>
 <body>
-<canvas id="estate" width="2200" height="680" aria-hidden="true"></canvas>
+<div class="stage">
 <header class="masthead">
   <a class="wordmark" href="/" aria-label="CompliScan home">
     <img src="/static/img/scan-mark.svg" width="44" height="44" alt="">CompliScan
@@ -34,11 +34,14 @@
 </header>
 <main>
   <section class="intro" aria-labelledby="headline">
-    <h1 id="headline"><span>Every label</span> <span>in focus.</span></h1>
-    <p class="description">Scan a package, check the printed declarations and keep the original photos with your inspection.</p>
-    <button id="replay" type="button">
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M2 12h20"/></svg>
-      <span>Scan this tin</span>
+    <div class="copy">
+      <p class="chapter" hidden></p>
+      <h1 id="headline"><span>Every label</span> <span>in focus.</span></h1>
+      <p class="description">Photograph a package, check the printed details and send the evidence for review with CompliScan.</p>
+    </div>
+    <button id="explore" type="button">
+      <span>Scroll to explore</span>
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m7-7-7 7-7-7"/></svg>
     </button>
     <noscript>Enable JavaScript to sign in to CompliScan.</noscript>
   </section>
@@ -95,32 +98,37 @@
   <div class="scene" role="group" aria-label="Example label scan">
     <div class="studio">
       <div class="shadow"></div>
-      <canvas class="product" width="960" height="1120" aria-label="Assam tea tin" role="img">
-        Assam tea, 250 g. MRP ₹320. Packed August 2026.
+      <div class="viewfinder" aria-hidden="true"></div>
+      <canvas class="product" width="1280" height="1120" aria-label="Package inspection" role="img">
+        Oat carton, 250 g. Body wash, MRP ₹180. Coffee can, packed August 2026.
       </canvas>
       <div class="scan-beam" aria-hidden="true"></div>
-      <div class="callout" aria-hidden="true">
+      <div class="callout" aria-hidden="true" hidden>
         <i></i><div><span>Net quantity</span><strong>250 g</strong></div>
       </div>
     </div>
     <div class="turn">
-      <button type="button" id="previous" aria-label="Previous side"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+      <button type="button" id="previous" aria-label="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
       <span class="scan-status" role="status">Drag to rotate</span>
-      <button type="button" id="next" aria-label="Next side"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      <button type="button" id="next" aria-label="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
     </div>
     <div class="readings" role="group" aria-label="Inspect a declaration">
-      <button type="button" aria-pressed="true"><span>Net quantity</span></button>
+      <button type="button" aria-pressed="true"><span>Overview</span></button>
+      <button type="button" aria-pressed="false"><span>Quantity</span></button>
       <button type="button" aria-pressed="false"><span>MRP</span></button>
       <button type="button" aria-pressed="false"><span>Packed on</span></button>
     </div>
   </div>
 </main>
+<div class="progress" aria-hidden="true"></div>
+</div>
+<div id="distance" aria-hidden="true"></div>
 <dialog id="info" aria-labelledby="info-title">
   <form method="dialog"><button aria-label="Close" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></form>
   <h2 id="info-title"></h2>
   <ol></ol>
 </dialog>
-<script src="/static/tea-tin.js"></script>
+<script src="/static/package-scene.js"></script>
 <script src="/static/home.js"></script>
 <script src="/static/landing.js"></script>
 </body>

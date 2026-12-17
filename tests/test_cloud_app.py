@@ -106,12 +106,27 @@ class CloudAppTests(unittest.TestCase):
                 css = (out / "static/brand.css").read_text()
                 assets = set(re.findall(r'["\'](/static/[^"\']+)["\']', home + css))
                 self.assertIn("/static/home.js", assets)
-                self.assertIn("/static/tea-tin.js", assets)
+                self.assertIn("/static/package-scene.js", assets)
                 assets.add("/static/img/tea-pack.webp")
                 for asset in assets:
                     with self.subTest(asset=asset):
                         self.assertEqual(client.get(asset).content, (out / asset[1:]).read_bytes())
                 self.assertTrue((out / "static/fonts/geist-OFL.txt").is_file())
+
+    def test_direct_html_matches_cloud_and_local_sign_in_modes(self):
+        pages = {"/login": "landing.html", "/inspect": "index.html", "/supervise": "supervise/index.html"}
+        with patch.object(db, "init_db"), TestClient(main.app) as client:
+            for cloud in (True, False):
+                for route, filename in pages.items():
+                    with self.subTest(cloud=cloud, route=route), patch.object(main, "CLOUD_APP", cloud):
+                        url = f"/static/{filename}"
+                        response = client.get(url)
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(response.content, client.get(route).content)
+                        self.assertEqual("<body data-cloud>" in response.text, cloud)
+                        self.assertIn("no-store", response.headers["cache-control"])
+                        self.assertEqual(client.head(url).headers["content-length"], str(len(response.content)))
+                        self.assertEqual(client.post(url).status_code, 405)
 
     def test_frontend_only_and_proxy_destinations(self):
         with TemporaryDirectory() as folder:

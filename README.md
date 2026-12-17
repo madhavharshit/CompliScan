@@ -10,7 +10,7 @@ The application screens label evidence. Every enforcement decision requires huma
 
 [Inspection checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml) · [Date benchmark](benchmarks/india/ink.md)
 
-On the homepage, drag the tea tin, use the arrow buttons or choose a printed declaration. **Scan this tin** rotates through the illustrated weight, price and packing date. This example runs in the browser without opening the camera or creating an inspection.
+Scroll through the homepage to see how an officer checks quantity, price and packing date on different products. Drag to turn the packaging or use the step controls. The examples run in the browser without opening the camera or creating an inspection.
 
 Choose **Sign in** to select your role. Returning users can open the direct sign-in link.
 
@@ -175,6 +175,7 @@ python scripts/smoke_test.py
 python -m unittest discover -s tests -v
 (cd finetuneocr/project/backend && python -m unittest discover -s tests -v)
 node --test tests/*.test.cjs
+node --check static/package-scene.js
 node --check static/home.js
 node --check static/camera.js
 node --check static/landing.js
@@ -185,7 +186,7 @@ node --check static/supervise/dashboard.js
 
 With Playwright and Chromium installed, run the browser checks using local fixtures. These scripts block external requests.
 
-- `node scripts/check_homepage.cjs` checks the public page at eight widths, including motion preferences, keyboard navigation and the transition to sign-in.
+- `node scripts/check_homepage.cjs` checks the public page at eight widths, including native scrolling, package rotation, motion preferences, keyboard navigation and the transition to sign-in.
 - `node scripts/check_officer_dashboard.cjs` verifies the officer dashboard at seven screen widths.
 - `node scripts/check_supervisor_dashboard.cjs` checks sign-in, filters, navigation, loading failures and team controls.
 

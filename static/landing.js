@@ -27,11 +27,6 @@ function renderLanguage() {
   $("#language").lang = t("hi", "en");
   $("#language span").textContent = t("हिन्दी", "English");
   $(".wordmark").setAttribute("aria-label", t("CompliScan home", "CompliScan होम"));
-  $("#headline span").textContent = t("Every label", "हर लेबल");
-  $("#headline span + span").textContent = t("in focus.", "साफ़ पढ़ें।");
-  $(".description").textContent = t(
-    "Scan a package, check the printed declarations and keep the original photos with your inspection.",
-    "पैकेट स्कैन करें, छपे विवरण जाँचें और मूल फ़ोटो निरीक्षण के साथ रखें।");
   $(".primary span").textContent = t("Sign in", "साइन इन करें");
   $(".back span").textContent = t("Back", "वापस");
   labelExample(t);
@@ -156,7 +151,7 @@ function syncScreen(moveFocus = true) {
   $(".intro").hidden = signingIn;
   $(".primary").hidden = signingIn;
   $(".scene").inert = signingIn;
-  if (signingIn) labelExample.stop();
+  labelExample.reset();
   $(".login-card").hidden = !signingIn;
   updateTitle();
   if (signingIn) {

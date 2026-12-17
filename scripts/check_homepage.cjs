@@ -11,7 +11,7 @@ const html = fs.readFileSync(path.join(root, "landing.html"), "utf8");
 async function check(browser, width) {
   const cloud = width !== 1024;
   const page = await browser.newPage({
-    viewport: { width, height: width < 700 ? 844 : 920 },
+    viewport: { width, height: width===320 ? 568 : width===680 ? 390 : width < 700 ? 844 : 920 },
     hasTouch: width < 700,
     reducedMotion: width === 1280 ? "no-preference" : "reduce",
   });
@@ -63,37 +63,43 @@ async function check(browser, width) {
   });
   const front = await sample();
   if (width !== 1280) assert.equal(await find(".intro").evaluate(el => getComputedStyle(el).animationName), "none");
-  await find("#replay:enabled").waitFor();
-  await find("#replay").press("Enter");
-  assert.ok(await find(".scene.scanning").count());
-  if (width === 1280) {
-    await page.waitForSelector('.scene[data-row="1"]');
-    assert.equal(await find(".scan-beam").evaluate(el => getComputedStyle(el).animationName), "sweep");
-  } else {
-    assert.equal(await find(".scan-beam").isVisible(), false);
-  }
-  await find(".readings button").nth(1).press("Enter");
-  assert.equal(await find(".scene").getAttribute("data-row"), "1");
-  assert.equal(await find(".scene.scanning").count(), 0);
-  assert.equal(await find(".callout strong").textContent(), "₹320");
-  if (width !== 1280) {
-    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
-    assert.notDeepEqual(await sample(), front);
-  }
+  const step = async (index, value) => {
+    await page.waitForFunction(i => {
+      const scene = document.querySelector(".scene");
+      const distance = document.querySelector("#distance").offsetHeight;
+      return scene.dataset.row === String(i) && !scene.classList.contains("moving") &&
+        Math.abs(scrollY - (i ? document.documentElement.scrollHeight - innerHeight - distance*(1-i/3) : 0)) < 3;
+    }, index);
+    assert.equal(await find(".readings [aria-pressed=true]").count(), 1);
+    assert.equal(await find(".callout strong").textContent(), value);
+    assert.ok(await find(".primary").evaluate(el => el.getBoundingClientRect().top >= 0));
+    await layout();
+  };
+  assert.ok(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight*2));
+  await find("#explore").press("Enter");
+  await step(1,"250 g");
+  assert.notDeepEqual(await sample(), front);
+  if (width !== 1280) assert.equal(await find(".scan-beam").isVisible(),false);
   await find(".readings button").nth(1).press("ArrowRight");
-  assert.equal(await find(".callout strong").textContent(), "08 / 2026");
+  await step(2,"₹180");
+  assert.equal(await page.evaluate(() => document.activeElement.matches(".readings [aria-pressed=true]")),true);
   await find("#next").click();
-  assert.equal(await find(".callout strong").textContent(), "250 g");
+  await step(3,"08 / 2026");
+  await find("#explore").click();
+  await step(0,"");
   if (width === 390 || width === 1440) {
-    await canvas.scrollIntoViewIfNeeded();
     const box = await canvas.boundingBox();
-    await page.mouse.move(box.x + box.width*.72,box.y + box.height*.5);
+    await page.mouse.move(box.x+box.width*.72,box.y+box.height*.5);
     await page.mouse.down();
-    await page.mouse.move(box.x + box.width*.28,box.y + box.height*.5,{steps: 8});
+    await page.mouse.move(box.x+box.width*.28,box.y+box.height*.5,{steps:8});
+    await page.waitForSelector(".scene.dragging");
+    assert.notDeepEqual(await sample(),front);
     await page.mouse.up();
-    await page.waitForSelector('.scene[data-row="1"]:not(.dragging)');
+    await page.waitForSelector(".scene:not(.dragging)");
+    await page.mouse.wheel(0,Math.round(await find("#distance").evaluate(el => el.offsetHeight/3)));
+    await step(1,"250 g");
     await find("#previous").click();
-    assert.equal(await find(".scene").getAttribute("data-row"),"0");
+    await step(0,"");
   }
   await find("#guide").press("Enter");
   await find("#info[open]").waitFor();
@@ -102,10 +108,13 @@ async function check(browser, width) {
   await find("#language").click();
   assert.equal(await find("html").getAttribute("lang"), "hi");
   await layout();
+  await find(".readings button").last().click();
+  await step(3,"08 / 2026");
   assert.equal(probes, 0);
   await find(".primary").press("Enter");
   await find(".login-card").waitFor();
   await layout();
+  assert.equal(await page.evaluate(() => document.querySelector("#distance").offsetHeight),0);
   assert.equal(page.url(), origin + "/login");
   assert.equal(documents, 1);
   assert.ok(await find(".role-btn.active").evaluate(b => b === document.activeElement));

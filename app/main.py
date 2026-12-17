@@ -1,5 +1,6 @@
 from __future__ import annotations
 import json, hashlib, shutil, uuid, re
+from asyncio import to_thread
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -91,6 +92,11 @@ class NoCacheStaticFiles(StaticFiles):
     """Frontend JS/CSS changes between releases — always revalidate so phones
     never run a stale scanner/dashboard."""
     async def get_response(self, path: str, scope) -> Response:
+        # Bookmarked HTML files must use the same sign-in mode as public routes.
+        if CLOUD_APP and scope["method"] in {"GET", "HEAD"} and path in {
+            "landing.html", "index.html", "supervise/index.html"
+        }:
+            return await to_thread(_page, path)
         resp = await super().get_response(path, scope)
         resp.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
         resp.headers["Pragma"] = "no-cache"
@@ -107,8 +113,6 @@ def _db_startup():
         if CLOUD_APP:
             raise RuntimeError("Cannot initialize cloud database. Check Atlas and Render configuration.") from None
         print(f"[db] startup retry failed: {e}")
-
-SUPERVISE_DIR = STATIC_DIR / "supervise"
 
 def _tag(request: Request, obj_or_fn) -> Response:
     """ETag/304 for heavy list GETs. When the client's cached copy is current
@@ -131,21 +135,25 @@ def _no_cache(resp):
     resp.headers["Expires"] = "0"
     return resp
 
+def _page(filename: str):
+    html = (STATIC_DIR / filename).read_text(encoding="utf-8")
+    if CLOUD_APP:
+        html = html.replace("<body>", "<body data-cloud>")
+    return _no_cache(HTMLResponse(html))
+
+
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/login", response_class=HTMLResponse, include_in_schema=False)
 def login_page():
-    html = (STATIC_DIR / "landing.html").read_text(encoding="utf-8")
-    return _no_cache(HTMLResponse(html.replace("<body>", "<body data-cloud>") if CLOUD_APP else html))
+    return _page("landing.html")
 
 @app.get("/inspect", response_class=HTMLResponse)
 def inspect():
-    html = (STATIC_DIR / "index.html").read_text()
-    return _no_cache(HTMLResponse(html.replace("<body>", "<body data-cloud>") if CLOUD_APP else html))
+    return _page("index.html")
 
 @app.get("/supervise", response_class=HTMLResponse)
 def supervise():
-    html = (SUPERVISE_DIR / "index.html").read_text()
-    return _no_cache(HTMLResponse(html.replace("<body>", "<body data-cloud>") if CLOUD_APP else html))
+    return _page("supervise/index.html")
 
 @app.get("/api/health")
 def health():
