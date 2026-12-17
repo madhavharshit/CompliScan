@@ -133,17 +133,36 @@ def init_db() -> None:
 def _provision_admin():
     login = os.getenv("COMPLISCAN_ADMIN_ID", "")
     secret = os.getenv("COMPLISCAN_ADMIN_PASSWORD", "")
-    if not login and not secret:
+    rotation = os.getenv("COMPLISCAN_ADMIN_PASSWORD_ROTATION_ID", "").strip()
+    if not login and not secret and not rotation:
         return  # Existing installations are unaffected until provisioned.
-    if (not login.isascii() or "." not in login or not 8 <= len(login) <= 48
+    if (not login.isascii()
+            or (login != "admin" and ("." not in login or not 8 <= len(login) <= 48))
             or any(c.isspace() for c in login) or not valid_password(secret)
             or secret in (os.getenv("COMPLISCAN_SUPERVISOR_PASSWORD"), os.getenv("COMPLISCAN_OFFICER_PASSWORD"))):
         raise RuntimeError("Invalid private account configuration")
-    if not _users().find_one({"_id": ADMIN_KEY}, {"_id": 1}):
-        _users().update_one({"_id": ADMIN_KEY}, {"$setOnInsert": {
+    if rotation:
+        try:
+            rotation = str(UUID(rotation))
+        except ValueError:
+            raise RuntimeError("Invalid admin password rotation ID") from None
+
+    users = _users()
+    if not users.find_one({"_id": ADMIN_KEY}, {"_id": 1}):
+        users.update_one({"_id": ADMIN_KEY}, {"$setOnInsert": {
             "role": "admin", "name": "Administrator", "password_hash": hash_password(secret),
             "created_at": now_iso(),
         }}, upsert=True)
+
+    # Explicit, one-time owner reset; never reset the password on every restart.
+    if rotation:
+        selector = {"_id": ADMIN_KEY, "role": "admin", "password_rotations": {"$ne": rotation}}
+        if users.find_one(selector, {"_id": 1}):
+            users.update_one(selector, {
+                "$set": {"password_hash": hash_password(secret)},
+                "$inc": {"auth_version": 1},
+                "$addToSet": {"password_rotations": rotation},
+            })
 
 
 def _create_account(collection, document):
