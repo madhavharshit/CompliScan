@@ -146,7 +146,7 @@ const I18N = {
     "Based on the latest 200 scans.": "नवीनतम 200 स्कैन के आधार पर।",
     "Showing available history only.": "केवल उपलब्ध इतिहास दिखाया जा रहा है।",
     "Unable to load inspections": "जाँच लोड नहीं हो सकीं",
-    "Check your connection and reopen Home.": "कनेक्शन जाँचें और होम फिर से खोलें।",
+    "Check your connection and try again.": "कनेक्शन जाँचकर फिर कोशिश करें।",
     "Hello": "नमस्ते",
     "Let's keep the market fair today.": "आइए आज बाज़ार को निष्पक्ष रखें।",
     "Acquiring GPS...": "GPS प्राप्त हो रहा है...",
@@ -918,19 +918,12 @@ async function syncHistoryFromServer() {
   try {
     const fres = await authFetch("/api/officer/followups");
     const fdata = await fres.json();
-    state.followups = Array.isArray(fdata.followups) ? fdata.followups.map(mapScanDoc) : [];
+    if (fres.ok && Array.isArray(fdata.followups)) state.followups = fdata.followups.map(mapScanDoc);
   } catch (e) { /* keep previous */ }
   return synced;
 }
 
-const SESSION_KEY = "compliscan.session";
-
-function authHeaders(extra = {}) {
-  let token = "";
-  try { token = JSON.parse(localStorage.getItem(SESSION_KEY) || "null")?.token || ""; } catch (e) { /* ignore */ }
-  return { ...extra, ...(token ? { Authorization: "Bearer " + token } : {}) };
-}
-
+const authHeaders = InspectionSession.headers;
 let signingOut = false;
 
 async function authFetch(path, opts = {}) {
@@ -938,32 +931,30 @@ async function authFetch(path, opts = {}) {
     ...opts,
     headers: { ...(opts.headers || {}), ...authHeaders() },
   });
-  if (res.status === 401 || res.status === 403) {
+  if (res.status === 401) {
     if (signingOut) throw new Error("Signing out");
-    localStorage.removeItem(SESSION_KEY);
-    location.href = "/login";
+    InspectionSession.signIn();
     throw new Error("Signed out — please sign in again.");
   }
   return res;
 }
 
 async function boot() {
+  const me = await InspectionSession.open("officer");
+  if (!me) return;
   migrateStoredHistory();
   wireStaticEvents();
   renderPhotoStrip();
-
-  // Auth lives on the landing page (/). This app needs a valid officer session.
-  let me = null;
-  try {
-    const res = await authFetch("/api/auth/me");
-    me = await res.json();
-  } catch (e) { /* authFetch already redirected on 401 */ return; }
-  if (!me || me.role !== "officer") {
-    localStorage.removeItem(SESSION_KEY);
-    location.href = "/login";
-    return;
+  if (me.role === "admin") {
+    $("#admin-desk").hidden = false;
+    $("#admin-desk").onclick = () => location.assign("/supervise");
   }
-  state.officer = { id: me.id, name: me.name, dept: me.dept || "Legal Metrology Department" };
+  $("#retry-history").onclick = async event => {
+    const retry = event.currentTarget;
+    retry.disabled = true;
+    try { await renderHome(); } finally { retry.disabled = false; }
+  };
+  state.officer = { id: me.id, name: me.name, admin: me.role === "admin", dept: me.dept || "Legal Metrology Department" };
   await enterApp();
 }
 
@@ -974,7 +965,8 @@ async function enterApp() {
   await renderHome();
   try { history.replaceState({ screen: "home" }, "", location.href); } catch (e) { /* ignore */ }
   showScreen("home");
-  hideBootLoader();
+  $("#device").inert = false;
+  $("#boot-loader").remove();
   tryGeolocate();
   // Keep officer view live: resync when tab regains focus or visibility
   window.addEventListener("focus", async () => {
@@ -997,13 +989,6 @@ async function enterApp() {
   // ...and poll for newly assigned follow-ups while the app is open
   _fuSig = fuSig(state.followups);
   setInterval(pollOfficerFollowups, 20000);
-}
-
-function hideBootLoader() {
-  const el = $("#boot-loader");
-  if (!el) return;
-  el.classList.add("gone");
-  setTimeout(() => el.remove(), 350);
 }
 
 async function syncOfficerPrefs() {
@@ -1036,8 +1021,7 @@ async function logout() {
   if (signingOut) return;
   signingOut = true;
   try { await authFetch("/api/auth/logout", { method: "POST" }); } catch (e) { /* ignore */ }
-  localStorage.removeItem(SESSION_KEY);
-  location.replace("/login");
+  InspectionSession.signIn();
 }
 
 function tryGeolocate() {
@@ -1350,7 +1334,7 @@ async function renderHome() {
   if (!state.officer) return;
   const { name, id } = state.officer;
   $("#desk-name").textContent = name;
-  $("#desk-id").textContent = id;
+  $("#desk-id").textContent = state.officer.admin ? "Full access" : id;
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
   $$(".desk-avatar").forEach(el => { el.textContent = initials; });
   const today = new Date();
@@ -1363,8 +1347,10 @@ async function renderHome() {
   [historySynced, activityOverview] = await Promise.all([syncHistoryFromServer(), overview]);
   renderActivity();
   const failed = !state.history.length && (!historySynced || activityOverview?.total_scans > 0);
+  $("#retry-history").hidden = !failed;
+  $("#retry-history").textContent = LANG === "hi" ? "फिर कोशिश करें" : "Try again";
   $("#home-recent-empty strong").textContent = failed ? t("Unable to load inspections") : t("No inspections yet");
-  $("#home-recent-empty span").textContent = failed ? t("Check your connection and reopen Home.") : t("Your recent scans will appear here.");
+  $("#home-recent-empty span").textContent = failed ? t("Check your connection and try again.") : t("Your recent scans will appear here.");
 
   renderFollowupBanner();
   const recent = [...state.history].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
@@ -3235,7 +3221,7 @@ function renderReport() {
     output.textContent = value || "";
   }
   $("#rp-manufacturer").textContent = (fields.manufacturer && fields.manufacturer.value) || t("Not declared");
-  $("#rp-officer").textContent = state.officer ? `${state.officer.name} (${state.officer.id})` : "—";
+  $("#rp-officer").textContent = state.officer?.admin ? state.officer.name : state.officer ? `${state.officer.name} (${state.officer.id})` : "—";
   $("#rp-status").innerHTML = `<span class="status-chip ${c.overall_status}"><span class="status-dot"></span>${statusLabel(c.overall_status)}</span>`;
 
   $("#rp-pass").textContent = c.summary.passed;
@@ -3308,7 +3294,7 @@ async function downloadPdf() {
     ["Inspection ID", data.inspection_id],
     ["Date & time", fmtDate(entry ? entry.date : new Date().toISOString())],
     ["Location", state.location ? `${state.location.lat.toFixed(4)}, ${state.location.lng.toFixed(4)}` : "Not available"],
-    ["Officer", state.officer ? `${state.officer.name} (${state.officer.id})` : "—"],
+    ["Officer", state.officer?.admin ? state.officer.name : state.officer ? `${state.officer.name} (${state.officer.id})` : "—"],
     ["Product", (fields.product_name && fields.product_name.value) || "Not detected"],
     ...["brand", "flavour"].filter(key => identityValue(fields[key]))
       .map(key => [FIELD_LABELS[key], fields[key].value]),
@@ -3569,7 +3555,7 @@ function renderProfile() {
   const initials = state.officer.name.trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   $("#profile-avatar").textContent = initials || "O";
   $("#profile-name").textContent = state.officer.name;
-  $("#profile-role").textContent = `${t("Officer ID:")} ${state.officer.id}`;
+  $("#profile-role").textContent = state.officer.admin ? "Administrator" : `${t("Officer ID:")} ${state.officer.id}`;
   $("#profile-dept").textContent = state.officer.dept;
   $("#profile-sync-time").textContent = state.settings.lastSync
     ? `${t("Last synced")} ${fmtDate(state.settings.lastSync)}`

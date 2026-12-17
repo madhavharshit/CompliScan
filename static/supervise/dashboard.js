@@ -8,7 +8,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (m) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[m]));
 
-const SESSION_KEY = "compliscan.session";
+const authHeader = InspectionSession.headers;
 const PREFS_KEY = "compliscan.sup.prefs";
 
 /* staggered row reveals (0.35ms/index, capped) */
@@ -26,6 +26,7 @@ let LANG = (() => {
   try { return localStorage.getItem(PREFS_KEY) === '"hi"' ? "hi" : "en"; } catch (e) { return "en"; }
 })();
 const HI = {
+  "Accounts": "खाते", "Manage sign-in access for your team.": "टीम के खातों की पहुँच संभालें।",
   "Location capture is off for cloud inspections.": "क्लाउड जाँच में स्थान दर्ज करना बंद है।",
   "Brands": "ब्रांड", "Unspecified": "दर्ज नहीं", " pp": " प्रतिशत अंक",
   "Filter inspections by status, follow-up or priority.": "स्थिति, फ़ॉलो-अप या प्राथमिकता से जाँच फ़िल्टर करें।",
@@ -445,7 +446,7 @@ function langCharts() {
   } catch (e) {}
 }
 function applyNavLang() {
-  const NAV = { dashboard: "Dashboard", reports: "Reports", products: "Products", rules: "Rules", map: "Map View", team: "Team Management", settings: "Settings" };
+  const NAV = { dashboard: "Dashboard", reports: "Reports", products: "Products", rules: "Rules", map: "Map View", team: "Team Management", accounts: "Accounts", settings: "Settings" };
   $$("#side-nav button").forEach((b) => {
     const label = NAV[b.dataset.view];
     const tw = b && b.lastChild && b.lastChild.nodeType === 3 ? b.lastChild : null;
@@ -546,13 +547,6 @@ function I(name, size) {
 }
 
 
-function authHeader() {
-  try {
-    const token = JSON.parse(localStorage.getItem(SESSION_KEY) || "null")?.token || "";
-    return token ? { Authorization: "Bearer " + token } : {};
-  } catch (e) { return {}; }
-}
-
 async function api(path, opts = {}) {
   // silent revalidate: never kick the user out on a background refresh blip
   const re = !opts.__revalidate;
@@ -560,9 +554,8 @@ async function api(path, opts = {}) {
     ...opts,
     headers: { ...(opts.headers || {}), ...authHeader() },
   });
-  if ((res.status === 401 || res.status === 403) && re) {
-    localStorage.removeItem(SESSION_KEY);
-    location.href = "/login";
+  if (res.status === 401 && re) {
+    InspectionSession.signIn();
     throw new Error("Signed out — please sign in again.");
   }
   // 204 (silent revalidate hit nothing) -> caller falls back to cache
@@ -726,6 +719,7 @@ const TITLES = {
   products: ["Products"],
   rules: ["Rules", "PCR 2011 reference — what OCR verifies and what it cannot"],
   map: ["Map View", "Zones, heat overlays and follow-up density"],
+  accounts: ["Accounts", "Manage sign-in access for your team."],
   team: ["Team Management", "Manage officers and groups across all cities"],
   settings: ["Settings", "Account settings"],
 };
@@ -896,6 +890,7 @@ async function navigate(view, param, opts = {}) {
     else if (view === "rules") vRules(el);
     else if (view === "map") await vMap(el);
     else if (view === "team") await vTeam(el, seq);
+    else if (view === "accounts" && state.isAdmin) await vAccounts(el, seq);
     else if (view === "settings") await vSettings(el);
   } catch (e) {
     if (seq !== state.navSeq) return; // a newer navigation won — drop this stale render
@@ -3370,7 +3365,7 @@ function ensureTeamDrawer() {
       <label class="drawer-field"><span>Employee ID *</span><input id="to-id" placeholder="e.g. OFF1234" autocomplete="off"></label>
       ${CLOUD_APP ? `<label class="drawer-field"><span id="to-password-label">Password *</span>
         <input id="to-password" type="password" autocomplete="new-password" minlength="8" maxlength="256" placeholder="8 to 256 characters"></label>` : ""}
-      <div class="drawer-field"><span>Role *</span><div class="cdrop" id="to-role"></div></div>
+      <div class="drawer-field"><span>Job title (officer access only)</span><div class="cdrop" id="to-role"></div></div>
       <div class="drawer-sec">City &amp; Assignment</div>
       <div class="drawer-field"><span>City *</span><div class="cdrop" id="to-city-dd"></div>
         <input id="to-city" placeholder="Type new city name" autocomplete="off" style="display:none;margin-top:6px;"></div>
@@ -3564,6 +3559,144 @@ async function submitTeamDrawer() {
   } catch (e) { say(e.message); }
 }
 
+async function vAccounts(el, seq) {
+  const { accounts } = await api("/api/admin/accounts");
+  if (state.navSeq !== seq) return;
+  const tr = (en, hi) => LANG === "hi" ? hi : en;
+  const label = role => role === "officer" ? tr("Officer", "अधिकारी") : tr("Supervisor", "पर्यवेक्षक");
+  el.innerHTML = `
+    <section class="access-card">
+      <div class="access-tools">
+        <input type="search" id="account-search" aria-label="${tr("Find an account", "खाता खोजें")}"
+               placeholder="${tr("Search name or ID", "नाम या आईडी खोजें")}">
+        <a href="/inspect">${tr("Open inspection desk", "निरीक्षण डेस्क खोलें")} ↗</a>
+        <button class="btn btn-gradient" id="add-account">${I("plus", 18)}${tr("New account", "नया खाता")}</button>
+      </div>
+      <div id="account-list"></div>
+    </section>
+    <dialog class="access-dialog" aria-labelledby="access-title">
+      <form id="access-form" autocomplete="off">
+        <h2 id="access-title"></h2>
+        <p id="access-note"></p>
+        <fieldset>
+          <label>${tr("Sign-in role", "साइन इन की भूमिका")}
+            <select id="access-role">
+              <option value="officer">${label("officer")}</option>
+              <option value="supervisor">${label("supervisor")}</option>
+            </select>
+          </label>
+          <label>${tr("Full name", "पूरा नाम")}<input id="access-name" required maxlength="100"></label>
+          <label>${tr("Login ID", "लॉगिन आईडी")}
+            <input id="access-id" required pattern="[A-Za-z0-9_\\-]{2,48}" minlength="2" maxlength="48"
+                   autocapitalize="characters" spellcheck="false" aria-describedby="id-format">
+            <small id="id-format">${tr("2–48 letters, numbers, hyphens or underscores. Saved in uppercase.", "2–48 अंग्रेज़ी अक्षर, अंक, हाइफ़न या अंडरस्कोर। आईडी बड़े अक्षरों में सहेजी जाएगी।")}</small>
+          </label>
+        </fieldset>
+        <label id="access-secret">${tr("New password", "नया पासवर्ड")}
+          <input id="access-password" type="password" autocomplete="new-password" minlength="8" maxlength="256" required>
+          <small>${tr("Use at least 8 characters. Share it privately with the account holder.", "कम से कम 8 अक्षर लिखें। पासवर्ड केवल खाताधारक को दें।")}</small>
+        </label>
+        <div class="access-error" role="alert"></div>
+        <footer><button type="button" class="btn btn-outline">${tr("Cancel", "रद्द करें")}</button>
+          <button class="btn btn-gradient" type="submit"></button></footer>
+      </form>
+    </dialog>`;
+
+  const dialog = $(".access-dialog", el);
+  const form = $("#access-form", el);
+  const submit = $('button[type="submit"]', form);
+  const message = $(".access-error", form);
+  const pass = $("#access-password", form);
+  const cancel = $('button[type="button"]', form);
+  const reset = tr("Reset password", "पासवर्ड बदलें");
+  let target, mode;
+  function edit(action, account) {
+    mode = action;
+    target = account;
+    const adding = action === "create";
+    const statusChange = action === "status";
+    const suspend = account?.status === "Active";
+    const group = $("fieldset", form);
+    group.disabled = group.hidden = !adding;
+    pass.disabled = $("#access-secret", form).hidden = statusChange;
+    message.textContent = "";
+    const title = adding ? tr("Create account", "खाता बनाएँ") : !statusChange ? reset :
+      suspend ? tr("Suspend access", "पहुँच रोकें") : tr("Activate account", "खाता सक्रिय करें");
+    $("#access-title", form).textContent = title;
+    const note = adding ? tr("Assign an ID to one person.", "एक व्यक्ति को एक आईडी दें।") :
+      statusChange && !suspend ? tr("Sign-in will be enabled.", "साइन इन चालू हो जाएगा।") :
+      tr("Active sessions will end. Inspection records will stay intact.", "सक्रिय सत्र समाप्त होंगे। निरीक्षण रिकॉर्ड सुरक्षित रहेंगे।");
+    $("#access-note", form).textContent = (adding ? "" : account.name + " · " + account.id + " — ") + note;
+    submit.textContent = title;
+    dialog.showModal();
+    (adding ? $("#access-role", form) : statusChange ? cancel : pass).focus();
+  }
+  cancel.onclick = () => dialog.close();
+  dialog.onclose = () => form.reset();
+  dialog.oncancel = event => { if (submit.disabled) event.preventDefault(); };
+  $("#add-account", el).onclick = () => edit("create");
+
+  function paint() {
+    const q = $("#account-search", el).value.toLowerCase().trim();
+    const list = $("#account-list", el);
+    const visible = accounts.filter(a => (a.name + " " + a.id).toLowerCase().includes(q));
+    list.innerHTML = visible.map((a, index) => `
+      <div class="access-row" data-row="${index}">
+        <div class="access-user"><span aria-hidden="true">${esc(teamInitials(a.name))}</span>
+          <div><strong>${esc(a.name)}</strong><small>${esc(a.id)}</small></div>
+        </div>
+        <div class="access-role">${label(a.role)}</div>
+        <span class="access-state ${a.status === "Active" ? "enabled" : ""}">${esc(t(a.status))}</span>
+        <div class="access-actions">
+          <button data-action="reset" aria-label="${reset} · ${esc(a.id)}">${reset}</button>
+          <button data-action="status" aria-label="${esc(a.id)} · ${a.status === "Active" ? t("Suspend") : t("Activate")}">${a.status === "Active" ? t("Suspend") : t("Activate")}</button>
+        </div>
+      </div>`).join("") || `<p class="empty">${tr("No matching accounts", "कोई खाता नहीं मिला")}</p>`;
+    list.onclick = event => {
+      const button = event.target.closest("[data-action]");
+      if (button) edit(button.dataset.action, visible[Number(button.closest("[data-row]").dataset.row)]);
+    };
+  }
+  $("#account-search", el).oninput = paint;
+  paint();
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const creating = mode === "create";
+    const role = creating ? $("#access-role", form).value : target.role;
+    const id = creating ? $("#access-id", form).value.trim().toUpperCase() : target.id;
+    const base = role === "officer" ? "/api/dashboard/officers" : "/api/admin/supervisors";
+    const body = mode === "status" ? { status: target.status === "Active" ? "Suspended" : "Active" } : { password: pass.value };
+    if (creating) Object.assign(body, { id, name: $("#access-name", form).value.trim() });
+    submit.disabled = cancel.disabled = true;
+    message.textContent = "";
+    try {
+      const res = await fetch(creating ? base : base + "/" + encodeURIComponent(id), {
+        method: creating ? "POST" : "PATCH",
+        headers: { ...authHeader(), "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 401) return InspectionSession.signIn();
+      const data = await res.json();
+      if (!res.ok || data.status !== "ok") {
+        message.textContent = data.error || data.detail || t("Could not save changes.");
+        return;
+      }
+      pass.value = "";
+      dialog.close();
+      invalidate("/api/dashboard/officers");
+      toast(t("Saved."), "success");
+      if (seq === state.navSeq) navigate("accounts", null, { force: true });
+    } catch {
+      message.textContent = tr("Couldn’t confirm the change. Refresh accounts before retrying.", "बदलाव की पुष्टि नहीं हो सकी। पहले खाते फिर से लोड करें।");
+    } finally {
+      submit.disabled = cancel.disabled = false;
+    }
+  };
+}
+
+
 async function vSettings(el) {
   const seq = state.navSeq;
   const health = (await apiCached("/api/health")).data;
@@ -3608,8 +3741,7 @@ async function vSettings(el) {
       body: JSON.stringify({ current, new: next }),
     });
     if (res.ok) {
-      localStorage.removeItem(SESSION_KEY);
-      location.href = "/login";
+      InspectionSession.signIn();
     } else {
       const data = await res.json().catch(() => ({}));
       msg.textContent = data.detail || "Could not update password.";
@@ -3619,17 +3751,11 @@ async function vSettings(el) {
 
 /* ================= boot ================= */
 async function boot() {
-  // Auth lives on the landing page (/login). This dashboard needs a supervisor session.
-  let me = null;
-  try {
-    me = await api("/api/auth/me");
-  } catch { /* Show the sign-in link below. */ }
-  if (!me || me.role !== "supervisor") {
-    $("#gate-title").textContent = t("Supervisor sign-in required");
-    $("#gate-login").hidden = false;
-    return;
-  }
-  document.getElementById("sup-gate")?.classList.add("hidden");
+  const me = await InspectionSession.open("supervisor");
+  if (!me) return;
+  $("#sup-gate").remove();
+  state.isAdmin = me.role === "admin";
+  $("#account-nav").hidden = !state.isAdmin;
   state.sup = { id: me.id, name: me.name };
   const lang = (me.prefs || {}).lang;
   if ((lang === "en" || lang === "hi") && lang !== LANG) { LANG = lang; try { localStorage.setItem(PREFS_KEY, JSON.stringify(LANG)); } catch (e) {} }
@@ -3647,7 +3773,7 @@ async function boot() {
   });
   $("#sup-app").classList.remove("hidden");
   $("#sup-who").textContent = me.name;
-  $("#sup-code").textContent = me.id;
+  $("#sup-code").textContent = state.isAdmin ? "Full access" : me.id;
   const ava = $("#sup-avatar");
   if (ava) ava.textContent = teamInitials(me.name || "Supervisor");
   $$("#side-nav button").forEach((b) => b.addEventListener("click", () => {
@@ -3659,8 +3785,7 @@ async function boot() {
   }));
   $("#sup-logout").addEventListener("click", async () => {
     try { await api("/api/auth/logout", { method: "POST" }); } catch (e) { /* ignore */ }
-    localStorage.removeItem(SESSION_KEY);
-    location.href = "/login";
+    InspectionSession.signIn();
   });
   // No auto re-render: a lightweight 45s poll checks totals and shows a
   // "New scans — Refresh" pill instead of rebuilding the page behind the user.

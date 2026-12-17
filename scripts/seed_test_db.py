@@ -1,4 +1,4 @@
-"""Seed a realistic demo database for CompliScan product testing.
+"""Seed a local fixture database for CompliScan product testing.
 
 Generates N scans (default 220) over the last 30 days with:
 - fictional Indian FMCG brands/products across Second-Schedule categories
@@ -9,10 +9,11 @@ Generates N scans (default 220) over the last 30 days with:
 - synthetic label images uploaded once to Cloudinary and reused as evidence
 
 Existing (non-seed) docs are never touched. Every seeded doc carries
-``seeded: 1`` + ``seed_batch`` so it can be wiped:  python scripts/seed_demo_db.py --wipe
+``seeded: 1`` + ``seed_batch`` so it can be wiped:  python scripts/seed_test_db.py --wipe
 
+Set MONGODB_DB_NAME to a dedicated local compliscan_test_<name> database first.
 Usage:
-    .venv/bin/python scripts/seed_demo_db.py [--count 220] [--wipe] [--batch NAME]
+    .venv/bin/python scripts/seed_test_db.py [--count 220] [--wipe] [--batch NAME]
 """
 from __future__ import annotations
 
@@ -116,7 +117,7 @@ CHECKS = [
 ]
 
 REASONS = {
-    "PASS": "Declaration extracted with sufficient OCR confidence for this prototype.",
+    "PASS": "Declaration extracted with sufficient OCR confidence for review.",
     "REVIEW": "Declaration was detected, but OCR confidence is low; officer verification recommended.",
     "FAIL": "Required declaration missing or unreadable in the provided images.",
 }
@@ -230,18 +231,20 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--count", type=int, default=220)
     ap.add_argument("--wipe", action="store_true")
-    ap.add_argument("--all", action="store_true", help="with --wipe: remove ALL scans incl. manual test ones")
     ap.add_argument("--batch", default=BATCH_DEFAULT)
     ap.add_argument("--no-upload", action="store_true")
     args = ap.parse_args()
 
+    # Refuse remote destinations before any initialization, insert or deletion.
+    if (db.CLOUD_APP or db.MONGODB_URI not in {"mongodb://127.0.0.1:27017", "mongodb://localhost:27017"}
+            or not db.MONGODB_DB_NAME.startswith("compliscan_test_")):
+        ap.error("Use a dedicated local database named compliscan_test_<name> on port 27017.")
     db.init_db()
     col = db._scans()
 
     if args.wipe:
-        q = {} if args.all else {"seeded": 1}
-        res = col.delete_many(q)
-        print(f"wiped {res.deleted_count} scans ({'all' if args.all else 'seeded only'})")
+        res = col.delete_many({"seeded": 1})
+        print(f"Removed {res.deleted_count} fixture scans.")
         return
 
     rng = random.Random(42)
@@ -315,7 +318,7 @@ def main() -> None:
 
         old = day_off > 3
         doc = {
-            "_id": run_id, "run_id": run_id, "inspection_id": f"LM-DEMO-{run_id.upper()}",
+            "_id": run_id, "run_id": run_id, "inspection_id": f"LM-TEST-{run_id.upper()}",
             "officer_id": oid, "officer_name": oname, "date": dt.isoformat(),
             "product": product, "brand": brand, "city": city,
             "lat": round(lat + rng.uniform(-0.15, 0.15), 4) if use_gps else None,
@@ -325,7 +328,7 @@ def main() -> None:
             "report_generated": 1 if (old and rng.random() < 0.85) else 0,
             "submitted": 1 if (old and rng.random() < 0.8) else 0,
             "has_result": 1, "seeded": 1, "seed_batch": args.batch,
-            "result": {"inspection_id": f"LM-DEMO-{run_id.upper()}",
+            "result": {"inspection_id": f"LM-TEST-{run_id.upper()}",
                        "disclaimer": "AI-assisted assessment — officer verification required before enforcement action.",
                        "warnings": [], "compliance": {"overall_status": overall,
                                                      "summary": {"passed": passed, "failed": failed, "review": review},
@@ -354,7 +357,7 @@ def main() -> None:
         product = parent["product"]
         fu = db.default_followup()
         doc = dict(parent)
-        doc.update({"_id": run_id, "run_id": run_id, "inspection_id": f"LM-DEMO-{run_id.upper()}",
+        doc.update({"_id": run_id, "run_id": run_id, "inspection_id": f"LM-TEST-{run_id.upper()}",
                     "date": dt.isoformat(), "status": rng.choice(["COMPLIANT", "COMPLIANT", "REVIEW"]),
                     "parent_run_id": parent["run_id"], "follow_up": fu,
                     "report_generated": 0, "submitted": 0, "seeded": 1, "seed_batch": args.batch})

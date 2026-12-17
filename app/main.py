@@ -167,7 +167,7 @@ def session_from_header(authorization: str = Header("")) -> dict:
 
 def require_roles(*roles: str):
     def dep(sess: dict = Depends(session_from_header)) -> dict:
-        if sess["role"] not in roles:
+        if sess["role"] != "admin" and sess["role"] not in roles:
             raise HTTPException(status_code=403, detail="Not permitted for this role")
         return sess
     return dep
@@ -189,9 +189,10 @@ def api_login(payload: dict, request: Request, response: Response):
             if not row:
                 raise HTTPException(status_code=401, detail="Supervisor ID or password is incorrect")
             identity = row
+            role = identity.pop("role", "supervisor")
         else:
             raise HTTPException(status_code=400, detail="Unknown role")
-        token = db.create_session(identity["id"], role)
+        token = db.create_session(identity["id"], role, identity.pop("auth_version", 0))
         _evidence_cookie(response, request, token)
         return {"status": "ok", "token": token, "role": role, **identity}
     except HTTPException:
@@ -517,7 +518,7 @@ def _inspection(run_id: str, sess: dict, allow_assignee: bool = False) -> dict:
     if not row:
         raise HTTPException(404, "Inspection not found")
     assigned = (row.get("follow_up") or {}).get("assignee_officer_id")
-    if (sess["role"] != "supervisor" and row.get("officer_id") != sess["user_id"]
+    if (sess["role"] not in ("admin", "supervisor") and row.get("officer_id") != sess["user_id"]
             and not (allow_assignee and assigned == sess["user_id"])):
         raise HTTPException(403, "Inspection access denied")
     return row
@@ -716,7 +717,7 @@ def api_mark_submitted(run_id: str, sess: dict = Depends(require_roles("officer"
 # ============================================================
 def _check_followup_permission(row: dict, sess: dict, action: str) -> None:
     action = (action or "").lower()
-    if sess["role"] == "supervisor":
+    if sess["role"] in ("admin", "supervisor"):
         return
     # Officer rules: case work happens on their own / assigned reports only.
     fu = row.get("follow_up") or {}
@@ -811,11 +812,15 @@ def api_officer_overview(sess: dict = Depends(require_roles("officer"))):
 
 @app.get("/api/officer/prefs")
 def api_officer_prefs_get(sess: dict = Depends(require_roles("officer"))):
+    if sess["role"] == "admin":
+        return {"prefs": db.get_supervisor_prefs(sess["user_id"])}
     return {"prefs": db.get_officer_prefs(sess["user_id"])}
 
 
 @app.post("/api/officer/prefs")
 def api_officer_prefs_set(payload: dict, sess: dict = Depends(require_roles("officer"))):
+    if sess["role"] == "admin":
+        return {"prefs": db.set_supervisor_prefs(sess["user_id"], payload or {})}
     return {"prefs": db.set_officer_prefs(sess["user_id"], payload or {})}
 
 
@@ -901,6 +906,36 @@ def api_brands(limit: int = 10, _sup: dict = Depends(require_roles("supervisor")
 @app.get("/api/dashboard/locations")
 def api_locations(_sup: dict = Depends(require_roles("supervisor"))):
     return {"locations": db.get_locations()}
+
+
+@app.get("/api/admin/accounts")
+def api_accounts(_admin: dict = Depends(require_roles("admin"))):
+    return {"accounts": db.managed_accounts()}
+
+
+@app.post("/api/admin/supervisors")
+def api_supervisor_add(payload: dict, _admin: dict = Depends(require_roles("admin"))):
+    uid, name = payload.get("id"), payload.get("name")
+    if not isinstance(uid, str) or not re.fullmatch(r"[A-Z0-9_-]{2,48}", uid):
+        raise HTTPException(422, "Use 2–48 uppercase letters, numbers, hyphens or underscores for the ID.")
+    if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100 or set(payload) - {"id", "name", "password"}:
+        raise HTTPException(422, "Provide a name, ID and password.")
+    try:
+        db.add_supervisor(uid, name.strip(), payload.get("password"))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {"status": "ok", "id": uid}
+
+
+@app.patch("/api/admin/supervisors/{uid}")
+def api_supervisor_update(uid: str, payload: dict, _admin: dict = Depends(require_roles("admin"))):
+    try:
+        found = db.update_supervisor(uid, payload)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if not found:
+        raise HTTPException(404, "Supervisor not found")
+    return {"status": "ok"}
 
 
 @app.get("/api/dashboard/officers")

@@ -60,6 +60,63 @@ class PersistentCloud(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         return {"Authorization": "Bearer " + res.json()["token"]}
 
+    def test_private_admin_manages_access_without_exposing_login(self):
+        private_id, secret = "a." + secrets.token_hex(10), secrets.token_hex(20)
+        with patch.dict(os.environ, COMPLISCAN_ADMIN_ID=private_id, COMPLISCAN_ADMIN_PASSWORD=secret), \
+                TestClient(main.app, base_url="https://testserver") as client:
+            db.init_db()
+            db.init_db()
+            self.assertEqual(db._users().count_documents({"role": "admin"}), 1)
+            users = "/api/admin/accounts"
+            supervisors = "/api/admin/supervisors"
+            officers = "/api/dashboard/officers"
+            self.assertEqual(client.get(users).status_code, 401)
+            for role, uid, password in [("supervisor", "SUP001", self.supervisor), ("officer", "OFF001", self.officer)]:
+                auth = self.login(client, role, uid, password)
+                self.assertEqual(client.get(users, headers=auth).status_code, 403)
+                self.assertEqual(client.post(supervisors, headers=auth, json={}).status_code, 403)
+                self.assertEqual(client.patch(supervisors + "/SUP001", headers=auth, json={}).status_code, 403)
+            for role, uid in [("admin", private_id), ("officer", private_id), ("supervisor", db.ADMIN_KEY)]:
+                reply = client.post("/api/auth/login", json={"role": role, "id": uid, "secret": secret})
+                self.assertIn(reply.status_code, (400, 401))
+            admin = self.login(client, "supervisor", private_id, secret)
+            me = client.get("/api/auth/me", headers=admin)
+            self.assertEqual(me.json()["role"], "admin")
+            self.assertNotIn(private_id, me.text)
+            self.assertEqual(client.get("/api/officer/overview", headers=admin).status_code, 200)
+            self.assertEqual(client.get(officers, headers=admin).status_code, 200)
+            for route, role, uid in [(supervisors, "supervisor", "LEAD_24"), (officers, "officer", "T-203")]:
+                password = secrets.token_hex(18)
+                profile = {"id": uid, "name": "Test User", "password": password}
+                reply = client.post(route, json=profile, headers=admin)
+                self.assertEqual(reply.json().get("status"), "ok")
+                other = officers if route == supervisors else supervisors
+                duplicate = client.post(other, json=profile, headers=admin)
+                self.assertNotEqual(duplicate.json().get("status"), "ok")
+                login = self.login(client, role, uid, password)
+                stale = db.verify_supervisor(uid, password) if role == "supervisor" else db.verify_officer(uid, password)
+                new = secrets.token_hex(18)
+                path = route + "/" + uid
+                self.assertEqual(client.patch(path, headers=admin, json={"password": new}).status_code, 200)
+                self.assertEqual(client.get("/api/auth/me", headers=login).status_code, 401)
+                self.assertIsNone(db.get_session(db.create_session(uid, role, stale["auth_version"])))
+                self.assertEqual(client.post("/api/auth/login", json={"role": role, "id": uid, "secret": password}).status_code, 401)
+                changed = self.login(client, role, uid, new)
+                self.assertEqual(client.patch(path, headers=admin, json={"status": "Suspended"}).status_code, 200)
+                self.assertEqual(client.get("/api/auth/me", headers=changed).status_code, 401)
+                self.assertEqual(client.post("/api/auth/login", json={"role": role, "id": uid, "secret": new}).status_code, 401)
+                self.assertEqual(client.patch(path, headers=admin, json={"status": "Active"}).status_code, 200)
+                self.login(client, role, uid, new)
+            result = client.get(users, headers=admin)
+            self.assertEqual(len(result.json()["accounts"]), 4)
+            for field in ("password", "hash", private_id, db.ADMIN_KEY, secret):
+                self.assertNotIn(field, result.text)
+            self.assertEqual(client.patch(supervisors + "/" + db.ADMIN_KEY, json={"status": "Suspended"}, headers=admin).status_code, 404)
+            rejected = client.post(supervisors, json={"name": "Test", "id": "BAD", "role": "admin", "password": secret}, headers=admin)
+            self.assertEqual(rejected.status_code, 422)
+            self.assertEqual(client.post("/api/auth/logout", headers=admin).status_code, 200)
+            self.assertEqual(client.get(users, headers=admin).status_code, 401)
+
     def test_filtered_supervisor_totals_match_daily_counts(self):
         today = datetime.now(timezone.utc).date()
 

@@ -2,7 +2,7 @@
 
 For regular use, [sign in on Vercel](https://compliscan-app.vercel.app/login). The following instructions are for an isolated development environment.
 
-Use Python 3.10 or 3.11, a running local MongoDB instance and curl. From the repository root run the launcher in a terminal.
+Use Python 3.10 or 3.11, a running local MongoDB instance and curl. Before initializing a fresh local database, set `COMPLISCAN_SUPERVISOR_PASSWORD` privately to a unique 8–256 character passphrase. From the repository root run the launcher in a terminal.
 
 ```bash
 ./run.sh
@@ -10,7 +10,7 @@ Use Python 3.10 or 3.11, a running local MongoDB instance and curl. From the rep
 
 The launcher creates separate virtual environments for the application and OCR backend. It installs dependencies, runs RapidOCR with ONNX Runtime on port 8001, checks model availability and starts the inspection service on port 8000. Set FINETUNEOCR_URL in the shell to reuse an existing OCR server. If starting services separately, launch the OCR service from its own backend directory to avoid importing the wrong app package.
 
-Open [the development login page](http://127.0.0.1:8000/login). On a fresh local database the development server creates supervisor SUP001 using the local bootstrap setting in [db.py](../app/db.py). Change the password and register an officer from the supervisor team page. Sign in to the mobile interface with the officer's ID and registered name. Try each image in [sample_images](../sample_images) separately. Multiple images in one inspection should all show the same product.
+Open [the development login page](http://127.0.0.1:8000/login). On a fresh local database the development server creates supervisor SUP001 using that passphrase. Change the password and register an officer from the supervisor team page. Sign in to the mobile interface with the officer's ID and registered name. Try each image in [sample_images](../sample_images) separately. Multiple images in one inspection should all show the same product.
 
 | Setting | Purpose |
 | --- | --- |
@@ -20,7 +20,7 @@ Open [the development login page](http://127.0.0.1:8000/login). On a fresh local
 | CLOUDINARY_URL | Optional external image storage. Leave unset for local evidence. |
 | GEMINI_API_KEY | Optional assistance for ambiguous short labels. The screening engine independently evaluates the OCR boxes. |
 
-Keep this development setup on a trusted local network with synthetic data. Name-based officer sign-in and default credentials require replacement before deployment. Cloudinary uploads still use ordinary delivery URLs. Local evidence access controls cannot protect externally hosted URLs. Location lookup can contact an external geocoding service.
+Keep this development setup on a trusted local network with synthetic data. Use the [cloud configuration](cloud-app.md) for password-based officer sign-in. Cloudinary uploads still use ordinary delivery URLs. Local evidence access controls cannot protect externally hosted URLs. Location lookup can contact an external geocoding service.
 
 | Component | Cloud configuration | Development configuration |
 | --- | --- | --- |

@@ -15,7 +15,10 @@ async function check(browser, width, populated, lang) {
   page.setDefaultTimeout(4500);
   page.on("pageerror", error => errors.push(error.message));
   const find = selector => page.locator(selector);
-  const user = { role: "supervisor", id: "TEST", name: "Aditi Rao", prefs: { lang } };
+  const admin = [320, 390, 1280].includes(width);
+  const changes = [];
+  let interrupted = width === 360;
+  const user = { role: admin ? "admin" : "supervisor", id: "TEST", name: "Aditi Rao", prefs: { lang } };
   const scans = populated ? ["NON-COMPLIANT", "COMPLIANT", "REVIEW"].map((status, index) => ({
     run_id: String(index), product: ["Tea", "Rice", "Milk"][index], brand: "Test brand",
     status, officer_name: "Test Officer", city: "Delhi", date: new Date().toISOString(),
@@ -45,7 +48,25 @@ async function check(browser, width, populated, lang) {
       if (!attempts++) return route.fulfill({ status: 401, json: {} });
       return route.fulfill({ json: { ...user, token: require("node:crypto").randomUUID() } });
     }
-    if (p === "/api/auth/me") return route.fulfill({ json: user });
+    if (p === "/api/auth/me") {
+      if (interrupted) {
+        interrupted = false;
+        return route.abort();
+      }
+      return route.fulfill({ json: user });
+    }
+    if (p === "/api/admin/accounts") {
+      assert.ok(admin);
+      return route.fulfill({ json: { accounts: [
+        { id: "OFF_TEST", role: "officer", name: "Harsha Mehta", status: "Active" },
+        { id: "SUP_TEST", role: "supervisor", name: "Anita Singh", status: "Suspended" },
+      ] } });
+    }
+    if (route.request().method() !== "GET" && /^\/api\/(admin\/supervisors|dashboard\/officers)/.test(p)) {
+      const data = route.request().postDataJSON();
+      changes.push([route.request().method(), p, data.id, !!data.password, data.status]);
+      return route.fulfill({ json: { status: "ok" } });
+    }
     if (p.endsWith("/scans") && url.searchParams.has("followup")) lastReport = url.searchParams;
     if (p.endsWith("/scans/0")) return route.fulfill({ json: { ...scans[0], result: { compliance: { checks: [] } } } });
     if (p.endsWith("/kpis")) {
@@ -63,7 +84,7 @@ async function check(browser, width, populated, lang) {
   async function layout(name) {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.ok(overflow <= 1, name + " overflow at " + width + "px by " + overflow + "px");
-    if (process.env.PREVIEW_DIR && ["login", "dashboard"].includes(name)) {
+    if (process.env.PREVIEW_DIR && ["login", "dashboard", "accounts", "new-account"].includes(name)) {
       await page.screenshot({ path: path.join(process.env.PREVIEW_DIR, name + width + ".png") });
     }
   }
@@ -115,6 +136,10 @@ async function check(browser, width, populated, lang) {
   await find("#form-error").waitFor();
   assert.equal(await find("#li-secret").getAttribute("type"), "password");
   await find("#signin-btn").click();
+  if (width === 360) {
+    await find(".session-panel button").waitFor();
+    await find(".session-panel button").press("Enter");
+  }
   await find(".overview").waitFor();
   await layout("dashboard");
   await page.goto("https://ui.test/login");
@@ -162,6 +187,33 @@ async function check(browser, width, populated, lang) {
   await find("#team-cancel").click();
   assert.equal(await page.evaluate(() => document.activeElement.id), "team-add");
   assert.equal(await find("#team-drawer").evaluate(el => el.inert), true);
+  if (admin) {
+    await nav("accounts");
+    await layout("accounts");
+    await find("#account-search").fill("singh");
+    assert.equal(await find(".access-row").count(), 1);
+    await find("#account-search").fill("");
+    for (const role of ["officer", "supervisor"]) {
+      await find("#add-account").press("Enter");
+      await find("#access-role").selectOption(role);
+      await layout("new-account");
+      await find("#access-id").fill("id-23");
+      await find("#access-name").fill("New user");
+      await find("#access-password").fill(require("node:crypto").randomUUID());
+      await find("#access-form [type=submit]").click();
+      await find('#view[aria-busy="false"] .access-dialog:not([open])').waitFor({ state: "attached" });
+      assert.deepEqual(changes.pop(), ["POST", role === "officer" ? "/api/dashboard/officers" : "/api/admin/supervisors", "ID-23", true, undefined]);
+    }
+    await find("[data-action=reset]").last().click();
+    await find("#access-password").fill(require("node:crypto").randomUUID());
+    await find("#access-form [type=submit]").click();
+    await find('#view[aria-busy="false"] .access-dialog:not([open])').waitFor({ state: "attached" });
+    assert.deepEqual(changes.pop(), ["PATCH", "/api/admin/supervisors/SUP_TEST", undefined, true, undefined]);
+    await find("[data-action=status]").first().click();
+    await find("#access-form [type=submit]").click();
+    await find('#view[aria-busy="false"] .access-dialog:not([open])').waitFor({ state: "attached" });
+    assert.deepEqual(changes.pop(), ["PATCH", "/api/dashboard/officers/OFF_TEST", undefined, false, "Suspended"]);
+  } else assert.ok(await find("#account-nav").isHidden());
   for (const view of ["products", "rules", "map", "settings"]) await nav(view);
   if (width <= 940) await find("#menu-toggle").click();
   await find("#sup-logout").click();

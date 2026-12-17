@@ -3,7 +3,7 @@
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 const SESSION_KEY = "compliscan.session";
-const DEST = { officer: "/inspect", supervisor: "/supervise" };
+const DEST = { admin: "/supervise", officer: "/inspect", supervisor: "/supervise" };
 
 const LANGUAGE_KEY = "compliscan.login-language";
 const cloud = document.body.hasAttribute("data-cloud");
@@ -11,7 +11,7 @@ let role = "officer";
 let language = "en";
 try { if (localStorage.getItem(LANGUAGE_KEY) === "hi") language = "hi"; } catch { /* Storage is optional for language. */ }
 const t = (en, hi) => language === "hi" ? hi : en;
-const roleName = value => value === "supervisor" ? t("Supervisor", "पर्यवेक्षक") : t("Officer", "अधिकारी");
+const roleName = value => value === "admin" ? t("Administrator", "प्रशासक") : value === "supervisor" ? t("Supervisor", "पर्यवेक्षक") : t("Officer", "अधिकारी");
 
 function renderLanguage() {
   document.documentElement.lang = language;
@@ -194,11 +194,12 @@ function boot() {
         return;
       }
       const data = await res.json();
-      if (!data.token || data.role !== role) throw new Error("Unexpected response");
+      if (!data.token || (data.role !== role && !(role === "supervisor" && data.role === "admin"))) throw new Error("Unexpected response");
       localStorage.setItem(SESSION_KEY, JSON.stringify({
         token: data.token, role: data.role, id: data.id, name: data.name, dept: data.dept || null,
       }));
-      location.href = DEST[data.role] || "/login";
+      $("#landing-form").reset();
+      location.replace(DEST[data.role]);
     } catch (err) {
       showError(t("Could not sign in. Check your connection and try again.", "साइन इन नहीं हो सका। अपना कनेक्शन जाँचकर फिर कोशिश करें।"));
     } finally {

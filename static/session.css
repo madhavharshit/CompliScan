@@ -1,0 +1,54 @@
+.session-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at top, #e4efff, #f5f8fc 65%);
+  overflow: auto;
+  padding: 20px;
+}
+.session-panel {
+  box-sizing: border-box;
+  width: min(100%, 386px);
+  padding: 36px 24px 30px;
+  background: #fff;
+  border: 1px solid #dfe7f2;
+  border-radius: 24px;
+  box-shadow: 0 20px 60px #16336312;
+  text-align: center;
+}
+.session-panel img { display: block; margin: 0 auto 16px; border-radius: 15px; }
+.session-panel strong { color: #10274a; font-size: 23px; letter-spacing: -.035em; }
+.session-panel strong span { color: #1556d7; }
+.session-status { font-size: 15px; color: #445a76; line-height: 1.55; margin: 10px auto 0; }
+.session-screen:not(.interrupted) .session-panel::after {
+  content: "";
+  display: block;
+  width: 115px;
+  height: 4px;
+  margin: 24px auto 0;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #e1ecff 25%, #1556d7 50%, #e1ecff 75%) 100% 0 / 220% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .session-panel::after { animation: checking 1.6s ease-in-out infinite alternate; }
+  @keyframes checking { to { background-position: 0 0; } }
+}
+.session-panel button, .session-panel a {
+  display: block;
+  width: 100%;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1556d7;
+  min-height: 46px;
+  line-height: 46px;
+  border: 0;
+  border-radius: 12px;
+}
+.session-panel button { margin-top: 20px; color: white; background: #1556d7; cursor: pointer; }
+.session-panel a { margin-top: 6px; text-decoration: none; }
+.session-panel a:hover { text-decoration: underline; }
+.session-panel button:hover { background: #103fa2; }
+.session-panel [hidden] { display: none; }
+.session-panel :focus-visible { outline: 3px solid #1556d7; outline-offset: 3px; }

@@ -6,7 +6,7 @@ set -e
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "========================================"
-echo "  CompliScan - SIH 2026 Prototype"
+echo "  CompliScan - Label inspection"
 echo "========================================"
 echo ""
 

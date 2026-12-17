@@ -43,20 +43,6 @@ body {
 button, input, select { font-family: inherit; }
 
 /* ============ login ============ */
-.sup-login {
-  min-height: 100vh;
-  display: flex; align-items: center; justify-content: center;
-  padding: 24px;
-  background: linear-gradient(160deg, var(--navy-900), var(--navy-800) 60%, var(--blue-700));
-}
-.login-card {
-  width: 400px; max-width: 100%;
-  background: var(--card); border-radius: var(--radius-lg);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.3);
-  padding: 36px 32px; text-align: center;
-}
-.login-card h1 { margin: 0 0 4px; font-size: 22px; }
-.login-card p { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
 .btn {
   appearance: none; border: none; border-radius: var(--radius-sm);
   padding: 13px 18px; font-size: 15px; font-weight: 600; cursor: pointer;
@@ -137,10 +123,6 @@ button, input, select { font-family: inherit; }
 .page-head h1 { margin: 0; font-size: 30px; letter-spacing: -.04em; }
 .page-head p { margin: 7px 0 0; color: var(--muted); font-size: 14px; }
 #page-title:focus { outline: none; }
-#sup-gate { background: var(--surface); }
-#sup-gate .login-card { box-shadow: var(--shadow-card); }
-#gate-title { margin: 16px 0; }
-#gate-login { text-decoration: none; }
 [hidden] { display: none !important; }
 :where(button, a, input, select, textarea, [tabindex]):focus-visible {
   outline: 3px solid var(--blue-600);
@@ -1151,3 +1133,73 @@ body[data-cloud] .team-drawer .drawer-field > span { color: #344961; }
 }
 .team-drawer:not(.open) { visibility: hidden; }
 #refresh-dashboard[aria-busy="true"] { cursor: progress; }
+
+/* Account access */
+.access-card, .access-dialog {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+  color: var(--ink);
+}
+.access-tools, .access-actions, .access-user, .access-dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.access-tools { padding: 20px; flex-wrap: wrap; justify-content: space-between; }
+.access-tools input { width: min(100%, 310px); margin-right: auto; }
+.access-tools a, .access-actions button {
+  font-size: 14px;
+  color: #134fb9;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.access-actions button { cursor: pointer; border: 0; background: none; padding: 0 6px; }
+.access-actions button:hover, .access-tools a:hover { text-decoration: underline; }
+.access-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 98px auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 22px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.access-user > span {
+  flex: none; display: grid; place-items: center;
+  width: 42px; height: 42px; border-radius: 14px;
+  background: #eef3ff; color: #174994; font-weight: 700;
+}
+.access-user small { display: block; margin-top: 4px; color: #516580; font-size: 13px; }
+.access-state { justify-self: start; color: #895009; background: #fff4df; border-radius: 9px; padding: 6px 10px; font-weight: 600; font-size: 13px; }
+.access-state.enabled { background: #e5f8f0; color: #086446; }
+.access-dialog { width: min(440px, 94vw); padding: 24px; margin: auto; max-height: 90dvh; overflow: auto; }
+.access-dialog::backdrop { background: #09193970; }
+.access-dialog h2 { margin: 0; font-size: 23px; letter-spacing: -.025em; }
+.access-dialog p, .access-dialog small { font-size: 14px; color: #50617b; line-height: 1.5; overflow-wrap: anywhere; font-weight: 400; }
+.access-dialog fieldset { padding: 0; border: 0; margin: 0; min-width: 0; }
+.access-dialog label { display: grid; gap: 7px; margin: 15px 0 0; font-weight: 600; font-size: 14px; }
+.access-dialog input, .access-dialog select, .access-tools input {
+  border: 1px solid #bfcee0; border-radius: 11px; padding: 11px 13px; min-height: 46px;
+  font-size: 16px; color: #122342; background: white; min-width: 0;
+}
+#access-id { text-transform: uppercase; }
+.access-dialog footer .btn { width: auto; }
+.access-dialog footer { justify-content: flex-end; margin-top: 18px; flex-wrap: wrap; }
+.access-error { color: #a3243a; margin-top: 12px; font-size: 14px; }
+@media(max-width: 1080px) {
+  .access-row { grid-template-columns: 1fr auto; gap: 10px; }
+  .access-user { grid-column: 1 / -1; }
+  .access-actions { grid-column: 1 / -1; flex-wrap: wrap; gap: 4px 12px; }
+  .access-tools input { width: 100%; }
+}
+@media(max-width: 520px) {
+  .access-tools, .access-row, .access-dialog { padding: 16px; }
+  .access-tools > * { width: 100%; justify-content: center; }
+  .access-tools a { order: 2; }
+}

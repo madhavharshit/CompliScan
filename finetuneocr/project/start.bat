@@ -2,7 +2,7 @@
 REM CompliScan - Quick Start Script for Windows
 
 echo ========================================
-echo   CompliScan - SIH 2026 Prototype
+echo   CompliScan - Label inspection
 echo ========================================
 echo.
 

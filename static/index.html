@@ -9,17 +9,20 @@
 <link rel="stylesheet" href="/static/styles.css">
 <link rel="stylesheet" href="/static/catalogue.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<link rel="stylesheet" href="/static/session.css">
 </head>
 <body>
-<div id="device">
-
-  <div class="boot-loader" id="boot-loader">
-    <div class="boot-orb"><span class="boot-orb-ring"></span><span class="boot-orb-core"></span></div>
-    <img src="/static/img/logo-icon.png" class="brand-img boot-brand" alt="CompliScan">
-    <div class="boot-name">CompliScan</div>
-    <div class="boot-sub">Preparing your inspection desk&hellip;</div>
+<div id="boot-loader" class="session-screen">
+  <div class="session-panel">
+    <img src="/static/img/logo-180.png" width="58" height="58" alt="">
+    <strong>Compli<span>Scan</span></strong>
+    <p class="session-status" role="status">Checking your session…</p>
+    <button type="button" hidden></button>
+    <a href="/login" hidden></a>
   </div>
+</div>
 
+<div id="device" inert>
   <nav class="tabbar" id="tabbar">
     <div class="desk-brand"><img src="/static/img/logo-180.png" width="38" height="38" alt="">Compli<span>Scan</span></div>
     <button class="tab-item active" data-nav="home">
@@ -182,12 +185,17 @@
                 </svg>
                 <strong data-i18n>No inspections yet</strong>
                 <span data-i18n>Your recent scans will appear here.</span>
+                <button class="btn btn-outline" id="retry-history" hidden>Try again</button>
               </div>
             </section>
           </div>
 
           <section class="desk-card shortcuts">
             <h2 data-i18n>Quick access</h2>
+            <button id="admin-desk" hidden>
+              <span class="desk-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg></span>
+              <span>Administrator dashboard</span>
+            </button>
             <button id="qa-history">
               <span class="desk-icon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l3 2"/></svg></span>
               <span data-i18n>Inspection history</span>
@@ -764,6 +772,7 @@
   </div>
 </dialog>
 <script src="/static/camera.js"></script>
+<script src="/static/session.js"></script>
 <script src="/static/catalogue.js"></script>
 <script src="/static/recapture.js"></script>
 <script src="/static/coverage.js"></script>

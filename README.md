@@ -14,6 +14,8 @@ The application screens label evidence. Every enforcement decision requires huma
 2. Check the readings against **Evidence**. A targeted recapture adds photos to the same inspection. Review any conflicts before submitting.
 3. Choose **Supervisor** to review recent inspections and open flagged reports or follow-ups. Use **Team Management** to add or suspend officers while retaining inspection history.
 
+Administrators can assign unique IDs, set passwords and suspend or reactivate both roles in **Accounts**. Changing a job title in **Team Management** does not grant supervisor access.
+
 The supervisor dashboard compares the selected 7, 14, 30 or 60 UTC calendar days with the preceding period. The percentage-point change measures the difference in compliance rates. With no scans the rate is unavailable. Filters narrow the overview by city, category and brand. Counts cover all matching records, while recent details and charts use the latest 500 inspections. **All reports** opens the full reports view with filters cleared.
 
 On the officer dashboard, **Your activity** shows all-time counts by default. Choose **This month** for scans, flagged results and pending submissions in the current calendar month. The dashboard indicates when the latest 200 scans or a cached history limit the counts. **View all** opens inspection history.

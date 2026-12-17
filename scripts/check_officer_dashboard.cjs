@@ -25,14 +25,20 @@ async function check(browser, width, scenario, lang) {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.setDefaultTimeout(5000);
+  await page.addInitScript(() => localStorage.getItem("compliscan.session") || localStorage.setItem("compliscan.session", JSON.stringify({ token: crypto.randomUUID() })));
   const data = fixtures(scenario);
-  const offline = scenario === "offline";
+  let offline = scenario === "offline";
+  let interrupted = width === 390;
   await page.route("**/*", route => {
     const { host, pathname } = new URL(route.request().url());
     if (host !== "ui.test") return route.abort();
     if (pathname === "/inspect") return route.fulfill({ contentType: "text/html", body: html });
     if (pathname.startsWith("/static/")) return route.fulfill({ path: path.join(root, pathname.slice(8)) });
     if (pathname === "/api/auth/me") {
+      if (interrupted) {
+        interrupted = false;
+        return route.fulfill({ status: 503, json: {} });
+      }
       return route.fulfill({ json: { role: "officer", id: "TEST", name: "Test Officer With A Long Name" } });
     }
     if (offline && /overview|scans/.test(pathname)) return route.fulfill({ status: 503, json: {} });
@@ -41,6 +47,11 @@ async function check(browser, width, scenario, lang) {
 
   const find = selector => page.locator(selector);
   await page.goto("https://ui.test/inspect");
+  if (width === 390) {
+    await find(".session-panel button").waitFor();
+    assert.ok(await page.evaluate(() => !!localStorage.getItem("compliscan.session")));
+    await find(".session-panel button").press("Enter");
+  }
   await find("#home-scan-cta").waitFor();
   await find("#boot-loader").waitFor({ state: "hidden" });
   assert.equal(await find("html").getAttribute("lang"), lang);
@@ -60,6 +71,12 @@ async function check(browser, width, scenario, lang) {
   assert.deepEqual(await counts(), offline ? unavailable : Array(3).fill(String(monthly)));
   assert.equal(await find("#activity-note").isVisible(), offline || scenario === "capped");
 
+  assert.ok(await find("#admin-desk").isHidden());
+  if (offline) {
+    offline = false;
+    await find("#retry-history").click();
+    await find("#retry-history").waitFor({ state: "hidden" });
+  }
   await find("#qa-guide").focus();
   await page.keyboard.press("Enter");
   await find("#capture-guide[open]").waitFor();

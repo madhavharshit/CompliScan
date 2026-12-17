@@ -9,7 +9,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from app import db, ocr
-from scripts.vercel_app import RENDER_ORIGIN, build
+from scripts.vercel_app import LEGACY_HOSTS, PUBLIC_ORIGIN, RENDER_ORIGIN, build
 
 
 class CloudAppTests(unittest.TestCase):
@@ -45,6 +45,20 @@ class CloudAppTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ocr.decode_upload(buf.getvalue())
             fallback.assert_not_called()
+
+    def test_only_retired_hosts_redirect_and_keep_the_path(self):
+        with TemporaryDirectory() as folder:
+            out = Path(folder) / "site"
+            build(RENDER_ORIGIN, out)
+            redirects = json.loads((out / "vercel.json").read_text())["redirects"]
+            self.assertEqual(len(redirects), 2)
+            self.assertEqual(len(set(LEGACY_HOSTS)), 2)
+            for rule, host in zip(redirects, LEGACY_HOSTS):
+                self.assertNotEqual("https://" + host, PUBLIC_ORIGIN)
+                self.assertEqual(rule["has"], [{"type": "host", "value": host}])
+                self.assertEqual(rule["source"], "/:path*")
+                self.assertEqual(rule["destination"], "https://compliscan-app.vercel.app/:path*")
+                self.assertTrue(rule["permanent"])
 
     def test_production_proxy_routes_use_the_same_service(self):
         with TemporaryDirectory() as folder:

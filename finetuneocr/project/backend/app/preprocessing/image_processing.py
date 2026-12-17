@@ -159,7 +159,7 @@ def decode_upload(contents: bytes) -> np.ndarray:
 
 
 def assess_quality(image: np.ndarray, ocr_results: list) -> dict:
-    """Spec S14 prototype: blur + tiny-text readability signals.
+    """Estimate blur and small-print readability.
 
     Never claims legal font-size compliance from pixels; only flags
     low-evidence cases so the pipeline can ask for a clearer photo

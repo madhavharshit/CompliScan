@@ -11,6 +11,15 @@ Select the role on the login page. Each account needs an ID and a password. A fr
 - Use two different single-line passwords of 8 to 256 characters at setup. Choose long, unique passphrases. The two Render settings initialize fresh accounts. Editing them alone does not reset existing accounts. Keep the supervisor password in a password manager. There is no email recovery flow.
 - Suspending an officer retains the account ID and inspection records. The officer's name alone cannot grant access.
 
+### Private administration
+
+The installation supports one administrator. The service owner configures the private ID and initial password in Render. Use the supervisor sign-in form. The server verifies the credentials and determines access. The private ID stays out of the account directory and inspection attribution.
+
+- Open **Accounts → New account**, select **Officer** or **Supervisor**, then assign a name, unique ID and password. IDs are saved in uppercase. Give the account holder their role and credentials privately.
+- Search accounts by name or ID. Password resets and suspension invalidate prior sessions. Reactivation keeps the same ID and inspection history. Existing passwords cannot be viewed.
+- Choose **Open inspection desk** to work as an officer. The administrator can return through **Administrator dashboard** in Quick access.
+- Use **Settings** to change the administrator password. The initial Render password only provisions the account once. Store the current password privately.
+
 ## Storage and privacy
 
 The Docker image runs FastAPI and RapidOCR together. Render's local disk holds temporary work files. MongoDB Atlas holds the accounts, sessions, inspections, follow-ups, photo copies, annotations and compressed OCR snapshots. Every initial inspection and recapture uses a MongoDB transaction with majority write concern. An unsuccessful write never silently falls back to temporary history. If acknowledgement fails, reopen **History** before resubmitting.
@@ -30,6 +39,10 @@ The cloud configuration disables GPS capture, Cloudinary, Gemini and the optiona
    | `MONGODB_DB_NAME` | Database covered by the user's role |
    | `COMPLISCAN_SUPERVISOR_PASSWORD` | Initial supervisor secret, 8–256 characters |
    | `COMPLISCAN_OFFICER_PASSWORD` | Different initial officer secret, 8–256 characters |
+   | `COMPLISCAN_ADMIN_ID` | Private administrator login, 8–48 ASCII characters including a period and no whitespace |
+   | `COMPLISCAN_ADMIN_PASSWORD` | Independent initial administrator passphrase, 8–256 characters |
+
+   Set both administrator variables together to enable private administration. Leave both unset on installations without an administrator.
 
    For account recovery only, the service owner can set both passwords and a fresh UUID in `COMPLISCAN_PASSWORD_ROTATION_ID` in the same release. This resets only the two initial accounts and revokes their sessions in one transaction. Reusing a processed UUID has no effect, even after an in-app password change. Leave this setting unset for normal deployments.
 

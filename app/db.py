@@ -10,8 +10,9 @@ from pymongo.errors import DuplicateKeyError
 from .config import CLOUD_APP, MONGODB_URI, MONGODB_DB_NAME
 
 _session_lifetime = timedelta(days=7)
+# Internal attribution key only. The private login ID never appears in profiles or scans.
+ADMIN_KEY = "@administrator"
 DEFAULT_SUPERVISOR_ID = "SUP001"
-DEFAULT_SUPERVISOR_PASSWORD = "admin123"
 
 _data_version = {"v": 0}
 
@@ -95,7 +96,6 @@ def bootstrap_credentials():
 
 
 def init_db() -> None:
-    password = DEFAULT_SUPERVISOR_PASSWORD
     if CLOUD_APP:
         hello = _client().admin.command("hello")
         if not hello.get("setName") and hello.get("msg") != "isdbgrid":
@@ -111,6 +111,10 @@ def init_db() -> None:
     if _users().count_documents({"role": "supervisor"}) == 0:
         if CLOUD_APP:
             password, _ = bootstrap_credentials()
+        else:
+            password = os.getenv("COMPLISCAN_SUPERVISOR_PASSWORD")
+            if not valid_password(password):
+                raise RuntimeError("Set COMPLISCAN_SUPERVISOR_PASSWORD for the first local startup.")
         _users().update_one({"_id": DEFAULT_SUPERVISOR_ID}, {"$setOnInsert": {
             "name": "Supervisor",
             "role": "supervisor",
@@ -118,9 +122,83 @@ def init_db() -> None:
             "created_at": now_iso(),
         }}, upsert=True)
 
+    if CLOUD_APP:
+        _provision_admin()
+
     rotation = os.getenv("COMPLISCAN_PASSWORD_ROTATION_ID", "").strip()
     if CLOUD_APP and rotation:
         _rotate_initial_accounts(str(UUID(rotation)))
+
+
+def _provision_admin():
+    login = os.getenv("COMPLISCAN_ADMIN_ID", "")
+    secret = os.getenv("COMPLISCAN_ADMIN_PASSWORD", "")
+    if not login and not secret:
+        return  # Existing installations are unaffected until provisioned.
+    if (not login.isascii() or "." not in login or not 8 <= len(login) <= 48
+            or any(c.isspace() for c in login) or not valid_password(secret)
+            or secret in (os.getenv("COMPLISCAN_SUPERVISOR_PASSWORD"), os.getenv("COMPLISCAN_OFFICER_PASSWORD"))):
+        raise RuntimeError("Invalid private account configuration")
+    if not _users().find_one({"_id": ADMIN_KEY}, {"_id": 1}):
+        _users().update_one({"_id": ADMIN_KEY}, {"$setOnInsert": {
+            "role": "admin", "name": "Administrator", "password_hash": hash_password(secret),
+            "created_at": now_iso(),
+        }}, upsert=True)
+
+
+def _create_account(collection, document):
+    # Both collections share an ID namespace. Concurrent creates contend on the
+    # same key, including when two different roles are requested simultaneously.
+    uid = document["_id"]
+
+    def create(session):
+        for existing in (_users(), _officers()):
+            if existing.find_one({"_id": uid}, {"_id": 1}, session=session):
+                raise ValueError("This ID is already assigned.")
+        _get_db()["account_ids"].insert_one({"_id": uid}, session=session)
+        collection.insert_one(document, session=session)
+
+    try:
+        with _client().start_session() as session:
+            session.with_transaction(create)
+    except DuplicateKeyError as exc:
+        raise ValueError("This ID is already assigned.") from exc
+
+
+def add_supervisor(uid, name, password):
+    if not valid_password(password):
+        raise ValueError("Choose a password with 8 to 256 characters.")
+    _create_account(_users(), {"_id": uid, "name": name, "role": "supervisor",
+                                "password_hash": hash_password(password), "created_at": now_iso()})
+
+
+def managed_accounts():
+    accounts = []
+    for role, collection, query in (("supervisor", _users(), {"role": "supervisor"}),
+                                     ("officer", _officers(), {})):
+        for row in collection.find(query, {"name": 1, "status": 1}).sort("_id", 1):
+            accounts.append({"id": row["_id"], "name": row.get("name") or row["_id"],
+                             "role": role, "status": row.get("status", "Active")})
+    return accounts
+
+
+def update_supervisor(uid, changes):
+    sets = {}
+    if "password" in changes:
+        if not valid_password(changes["password"]):
+            raise ValueError("Choose a password with 8 to 256 characters.")
+        sets["password_hash"] = hash_password(changes["password"])
+    if "status" in changes:
+        if changes["status"] not in ("Active", "Suspended"):
+            raise ValueError("Choose Active or Suspended.")
+        sets["status"] = changes["status"]
+    if not sets or set(changes) - {"password", "status"}:
+        raise ValueError("Choose a password or account status.")
+    result = _users().update_one({"_id": uid, "role": "supervisor"},
+                                 {"$set": sets, "$inc": {"auth_version": 1}})
+    if result.matched_count:
+        _sessions().delete_many({"user_id": uid, "role": "supervisor"})
+    return bool(result.matched_count)
 
 
 def _rotate_initial_accounts(rotation):
@@ -712,23 +790,31 @@ def verify_officer(officer_id: str, name: str) -> dict | None:
             return None
     elif row["name"].strip().lower() != (name or "").strip().lower():
         return None
-    return {"id": row["_id"], "name": row["name"], "dept": row.get("dept", "Legal Metrology Department")}
+    return {"id": row["_id"], "name": row["name"], "dept": row.get("dept", "Legal Metrology Department"),
+            "auth_version": row.get("auth_version", 0)}
 
 def verify_supervisor(supervisor_id: str, password: str) -> dict | None:
-    row = _users().find_one({"_id": supervisor_id, "role": "supervisor"})
-    if not row or not check_password(password or "", row.get("password_hash")):
+    private_id = os.getenv("COMPLISCAN_ADMIN_ID", "") if CLOUD_APP else ""
+    if private_id and secrets.compare_digest(supervisor_id.encode(), private_id.encode()):
+        row = _users().find_one({"_id": ADMIN_KEY, "role": "admin"})
+    else:
+        row = _users().find_one({"_id": supervisor_id, "role": "supervisor"})
+    if not row or row.get("status", "Active") != "Active" or not check_password(password, row.get("password_hash")):
         return None
-    return {"id": row["_id"], "name": row["name"]}
+    return {"id": row["_id"], "name": row["name"], "role": row["role"],
+            "auth_version": row.get("auth_version", 0)}
+
 
 def _session_key(token):
     return hashlib.sha256(token.encode()).hexdigest() if CLOUD_APP else token
 
 
-def create_session(user_id: str, role: str) -> str:
+def create_session(user_id: str, role: str, auth_version: int = 0) -> str:
     token = secrets.token_hex(32)
     now = datetime.now(timezone.utc)
     _sessions().insert_one({
         "_id": _session_key(token),
+        "auth_version": auth_version,
         "user_id": user_id,
         "role": role,
         "created_at": now.isoformat(),
@@ -752,20 +838,21 @@ def get_session(token: str) -> dict | None:
     except Exception:
         return None
     identity = session_identity(row["user_id"], row["role"])
-    if not identity:
+    if not identity or identity.pop("auth_version", 0) != row.get("auth_version", 0):
         return None
     return {"user_id": row["user_id"], "role": row["role"], **identity}
 
 def session_identity(user_id: str, role: str) -> dict | None:
     if role == "officer":
         row = _officers().find_one({"_id": user_id})
-        if row and row.get("status", "Active") != "Active":
-            return None
+    elif role == "supervisor" or (role == "admin" and user_id == ADMIN_KEY and CLOUD_APP
+                                  and os.getenv("COMPLISCAN_ADMIN_ID")):
+        row = _users().find_one({"_id": user_id, "role": role})
     else:
-        row = _users().find_one({"_id": user_id, "role": "supervisor"})
-    if not row:
         return None
-    identity = {"id": row["_id"], "name": row["name"]}
+    if not row or row.get("status", "Active") != "Active":
+        return None
+    identity = {"id": row["_id"], "name": row["name"], "auth_version": row.get("auth_version", 0)}
     if role == "officer":
         identity["dept"] = row.get("dept", "Legal Metrology Department")
     identity["prefs"] = row.get("prefs") or {}
@@ -775,14 +862,15 @@ def delete_session(token: str) -> None:
     _sessions().delete_one({"_id": _session_key(token)})
 
 def change_supervisor_password(supervisor_id: str, current: str, new: str) -> bool:
-    row = _users().find_one({"_id": supervisor_id, "role": "supervisor"})
+    role = "admin" if supervisor_id == ADMIN_KEY else "supervisor"
+    row = _users().find_one({"_id": supervisor_id, "role": role})
     if not row or not check_password(current or "", row.get("password_hash", "")):
         return False
     changed = _users().update_one({"_id": supervisor_id, "password_hash": row["password_hash"]},
-                                  {"$set": {"password_hash": hash_password(new)}})
+                                  {"$set": {"password_hash": hash_password(new)}, "$inc": {"auth_version": 1}})
     if not changed.matched_count:
         return False
-    _sessions().delete_many({"user_id": supervisor_id, "role": "supervisor"})
+    _sessions().delete_many({"user_id": supervisor_id, "role": role})
     return True
 
 def flag_scan(run_id: str, column: str) -> dict:
@@ -1126,11 +1214,8 @@ def add_officer(officer_id: str, name: str, dept: str = "Legal Metrology Departm
             raise ValueError("Choose an officer password with 8 to 256 characters.")
         if oid == DEFAULT_SUPERVISOR_ID:
             raise ValueError("This ID is reserved.")
-        try:
-            _officers().insert_one({"_id": oid, **profile, "created_at": now_iso(),
-                                    "password_hash": hash_password(password)})
-        except DuplicateKeyError as exc:
-            raise ValueError("This officer ID already exists.") from exc
+        _create_account(_officers(), {"_id": oid, **profile, "created_at": now_iso(),
+                                      "password_hash": hash_password(password)})
     else:
         _officers().update_one({"_id": oid}, {"$set": profile, "$setOnInsert": {"created_at": now_iso()}},
                                upsert=True)
@@ -1178,8 +1263,12 @@ def update_officer(officer_id: str, patch: dict) -> bool:
         sets["password_hash"] = hash_password(password)
     if not sets:
         return _officers().find_one({"_id": oid}) is not None
-    res = _officers().update_one({"_id": oid}, {"$set": sets})
-    if CLOUD_APP and ("password_hash" in sets or sets.get("status", "Active") != "Active"):
+    revoke = CLOUD_APP and ("password_hash" in sets or sets.get("status", "Active") != "Active")
+    update = {"$set": sets}
+    if revoke:
+        update["$inc"] = {"auth_version": 1}
+    res = _officers().update_one({"_id": oid}, update)
+    if revoke:
         _sessions().delete_many({"role": "officer", "user_id": oid})
     return res.matched_count > 0
 

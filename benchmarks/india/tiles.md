@@ -41,7 +41,7 @@ The baseline uses full, preview, contextual region and corrected-copy OCR on an 
 
 ## Reproduce
 
-Use the application environment with the local OCR service described in the [project setup](../../README.md#run-the-local-demo). The run used RapidOCR 1.4.4, ONNX Runtime 1.32.0, OpenCV 4.11.0 in the OCR service and OpenCV 4.14.0 in the client. Run from the repository root. Omit `--fetch` when all source images are cached. A digest mismatch or failed OCR pass stops the evaluation.
+Use the application environment with the local OCR service described in the [project setup](../../docs/development.md). The run used RapidOCR 1.4.4, ONNX Runtime 1.32.0, OpenCV 4.11.0 in the OCR service and OpenCV 4.14.0 in the client. Run from the repository root. Omit `--fetch` when all source images are cached. A digest mismatch or failed OCR pass stops the evaluation.
 
 ```bash
 FINETUNEOCR_URL=http://127.0.0.1:8001 python -m scripts.evaluate_tiles --fetch

@@ -1,6 +1,6 @@
 # CompliScan - Packaged Commodity Compliance Scanner
 
-A prototype system for checking compliance of Packaged Commodities under Legal Metrology (Packaged Commodities) Rules, 2011.
+CompliScan extracts declarations from packaged goods for review by inspection officers. The [hosted application](https://compliscan-app.vercel.app/login) runs RapidOCR on the server. This directory contains the OCR backend and its development interface.
 
 ## Project Structure
 
@@ -176,4 +176,4 @@ Rules are defined in `rules/packaged_commodities_rules.json`:
 
 ## License
 
-MIT License - Built for SIH 2026
+MIT License

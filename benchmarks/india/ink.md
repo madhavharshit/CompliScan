@@ -9,7 +9,7 @@ On 15 additional products, exact readings increased from **1 of 12 to 3 of 12**.
 
 Phase 5.8 had no separate expiry output. The new expiry reading is a review aid and does not change the rule set. A date counts only in its printed role, after calendar normalization at the printed precision. The score includes proposed manufacturing values even when under review. All modes left the eight negative-control products blank and returned no dates for two additional missing expiry labels. There were no wrong non-empty values in this small sample.
 
-The locator covered **2 of 7 panels**. A hit requires a crop covering at least half of the hand-marked panel while taking up at most half of the photo. Thirteen additional OCR calls across the 15 photos took a median of 0.397 seconds per photo, including preparation and classification. The baseline calls took a separate median of 8.464 seconds. These timings use the full local evaluation pipeline. The free cloud demo uses a lighter OCR configuration.
+The locator covered **2 of 7 panels**. A hit requires a crop covering at least half of the hand-marked panel while taking up at most half of the photo. Thirteen additional OCR calls across the 15 photos took a median of 0.397 seconds per photo, including preparation and classification. The baseline calls took a separate median of 8.464 seconds. These timings use the full local evaluation pipeline. The hosted application uses a lighter OCR configuration.
 
 On product 8904004402636, photo 2, the reread recovered 19 May 2025 and 18 September 2025. The original exact match on 8901719105913 was retained. The faded example remained unreadable. Synthetic low-contrast tests measure stroke contrast only. This set does not establish a real-world gain for faded ink.
 

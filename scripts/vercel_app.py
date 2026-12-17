@@ -7,6 +7,9 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 RENDER_ORIGIN = "https://compliscan-api.onrender.com"
+PUBLIC_ORIGIN = "https://compliscan-app.vercel.app"
+# Match only retired production hosts. Preview deployments must stay independent.
+LEGACY_HOSTS = ("compliscan-sih.vercel.app", "compliscan-sih-demo.vercel.app")
 
 
 def build(origin, out):
@@ -32,7 +35,12 @@ def build(origin, out):
                dict(key="Permissions-Policy", value="geolocation=(), camera=(self)"),
                dict(key="X-Content-Type-Options", value="nosniff"),
                dict(key="X-Frame-Options", value="DENY")]
-    config = dict(rewrites=rewrites, headers=[dict(source="/(.*)", headers=headers)])
+    redirects = [
+        dict(source="/:path*", has=[dict(type="host", value=host)],
+             destination=PUBLIC_ORIGIN + "/:path*", permanent=True)
+        for host in LEGACY_HOSTS
+    ]
+    config = dict(redirects=redirects, rewrites=rewrites, headers=[dict(source="/(.*)", headers=headers)])
     (out / "vercel.json").write_text(json.dumps(config, indent=2))
 
 
