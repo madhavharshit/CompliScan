@@ -134,3 +134,65 @@ details[open] summary::after { transform: rotate(225deg); }
   .laser { animation: scan 1.9s ease-in-out; }
   @keyframes scan { 0% { transform: translateY(-52px); } 55% { transform: translateY(95px); } }
 }
+
+.login-heading { display: flex; align-items: center; justify-content: space-between; }
+#language {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 11px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #334865;
+  border: 1px solid #d8e1ee;
+}
+#language svg { width: 17px; height: 17px; }
+#language:hover { color: var(--blue); background: #f3f7ff; }
+#connection {
+  border-top: 1px solid #e5ebf4;
+  padding-top: 16px;
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  line-height: 1.55;
+  color: var(--slate);
+  font-size: 13px;
+}
+#service-state { display: flex; align-items: center; gap: 10px; }
+#service-state::before {
+  content: "";
+  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  color: #2368d7;
+  background: currentColor;
+  box-shadow: 0 0 0 4px #2368d717;
+}
+#connection[data-state=ready] #service-state::before { color: #008664; box-shadow: 0 0 0 4px #00866417; }
+#connection[data-state=unavailable] #service-state::before { color: #bb6204; box-shadow: 0 0 0 4px #bb620417; }
+#retry { color: var(--blue); font-weight: 650; min-height: 44px; text-decoration: underline; }
+#caps { margin: -10px 0 16px; font-size: 14px; color: #864606; }
+html[lang=hi] :is(h1,h2) { line-height: 1.45; letter-spacing: 0; }
+html[lang=hi] :is(.role-btn,.field label,summary) { font-size: 15px; }
+@media (prefers-reduced-motion: no-preference) {
+  #signin-btn:disabled::after {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid #ffffff66;
+    border-top-color: white;
+    animation: wait .75s linear infinite;
+  }
+  @keyframes wait { to { transform: rotate(360deg); } }
+}
+@media (max-width: 820px) {
+  #connection { margin-top: 6px; padding-top: 11px; }
+  .login-card { padding-top: 19px; }
+  .intro-copy h2 { max-width: 59%; }
+}

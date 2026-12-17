@@ -9,7 +9,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from app import db, ocr
-from scripts.vercel_app import build
+from scripts.vercel_app import RENDER_ORIGIN, build
 
 
 class CloudAppTests(unittest.TestCase):
@@ -46,6 +46,15 @@ class CloudAppTests(unittest.TestCase):
                 ocr.decode_upload(buf.getvalue())
             fallback.assert_not_called()
 
+    def test_production_proxy_routes_use_the_same_service(self):
+        with TemporaryDirectory() as folder:
+            out = Path(folder) / "site"
+            build(RENDER_ORIGIN, out)
+            routes = json.loads((out / "vercel.json").read_text())["rewrites"]
+            targets = {r["source"]: r["destination"] for r in routes}
+            for route in ("/api/:path*", "/files/:path*", "/ready"):
+                self.assertEqual(targets[route], "https://compliscan-api.onrender.com" + route)
+
     def test_frontend_only_and_proxy_destinations(self):
         with TemporaryDirectory() as folder:
             out = Path(folder) / "deploy"
@@ -61,6 +70,6 @@ class CloudAppTests(unittest.TestCase):
                     self.assertIn("<body data-cloud", (out / dest[1:]).read_text())
                 else:
                     self.assertEqual(dest, origin + route["source"])
-            self.assertEqual(len(routes), 6)
+            self.assertEqual(len(routes), 7)
             self.assertNotIn("data-sample", (out / "static/index.html").read_text())
             self.assertFalse((out / "static/sample_compliant.png").exists())

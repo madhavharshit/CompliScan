@@ -1,12 +1,14 @@
 # CompliScan
 
+**[Open CompliScan on Vercel → https://compliscan-sih.vercel.app/login](https://compliscan-sih.vercel.app/login)**
+
 CompliScan helps an inspection officer photograph a packaged product, extract label declarations, check them and send findings to a supervisor. The supervisor can inspect the photographs, review corrections and track follow-up work.
 
 The application screens label evidence. Every enforcement decision requires human review against the current official provisions, amendments, exemptions and effective dates. The rule catalogue in the dashboard is reference material. The executable checks are in [screening_rules.json](rules/screening_rules.json) and [compliance.py](app/compliance.py).
 
-## Cloud application
+## Getting started
 
-[CompliScan sign-in](https://compliscan-sih.vercel.app/login) · [Deployment and recovery guide](docs/cloud-app.md) · [Inspection checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml) · [Date benchmark](benchmarks/india/ink.md)
+[Inspection checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml) · [Date benchmark](benchmarks/india/ink.md)
 
 1. Choose **Officer** and enter the ID and password assigned by your supervisor. Select **Start inspection**. Open **Capture guide** for framing and lighting tips. Photograph one package at a time, including close-ups of dates, prices and small print.
 2. Check the readings against **Evidence**. A targeted recapture adds photos to the same inspection. Review any conflicts before submitting.
@@ -16,41 +18,22 @@ The supervisor dashboard compares the selected 7, 14, 30 or 60 UTC calendar days
 
 On the officer dashboard, **Your activity** shows all-time counts by default. Choose **This month** for scans, flagged results and pending submissions in the current calendar month. The dashboard indicates when the latest 200 scans or a cached history limit the counts. **View all** opens inspection history.
 
-| Component | Cloud configuration | Development configuration |
-| --- | --- | --- |
-| Web interface | Vercel with same-origin API and photo requests | FastAPI static files |
-| API and OCR | One Render worker with embedded RapidOCR | FastAPI and a separate OCR service |
-| Evidence | Private MongoDB Atlas records, photos and OCR snapshots | Local files, MongoDB and optional Cloudinary |
-| Capture | Two photos per upload, up to 2 MP each | Six photos per upload |
-| Experimental YOLO | Disabled | Optional local ONNX models |
+## Hosted application
 
-The cloud configuration requires Atlas. It refuses to start without durable storage. A free Render service can take time to wake up. Monitor the Atlas storage limit and arrange independent backups before relying on it for archival use. See the [cloud guide](docs/cloud-app.md) for setup, limits and verification.
-
-## Local development
-
-Use Python 3.10 or 3.11, a running local MongoDB instance and curl. From the repository root run the launcher in a terminal.
-
-```bash
-./run.sh
-```
-
-The launcher creates separate virtual environments for the application and OCR backend. It installs dependencies, runs RapidOCR with ONNX Runtime on port 8001, checks model availability and starts the inspection service on port 8000. Set FINETUNEOCR_URL in the shell to reuse an existing OCR server. If starting services separately, launch the OCR service from its own backend directory to avoid importing the wrong app package.
-
-Open [the login page](http://127.0.0.1:8000/login). On a fresh local database the development server creates supervisor SUP001 using the local bootstrap setting in [db.py](app/db.py). Change the password and register an officer from the supervisor team page. Sign in to the mobile interface with the officer's ID and registered name. Try each image in [sample_images](sample_images) separately. Multiple images in one inspection should all show the same product.
-
-| Setting | Purpose |
+| Component | Live configuration |
 | --- | --- |
-| MONGODB_URI | Defaults to mongodb://localhost:27017 |
-| MONGODB_DB_NAME | Defaults to compliscan |
-| FINETUNEOCR_URL | Defaults to http://127.0.0.1:8001 |
-| CLOUDINARY_URL | Optional external image storage. Leave unset for local evidence. |
-| GEMINI_API_KEY | Optional assistance for ambiguous short labels. The screening engine independently evaluates the OCR boxes. |
+| Web interface | [Vercel](https://compliscan-sih.vercel.app/login) handles sign-in, inspection and review through one address. |
+| API and OCR | [Render](https://compliscan-api.onrender.com/login) runs FastAPI and RapidOCR. |
+| Persistent storage | MongoDB Atlas stores accounts, inspection history, evidence photos and OCR snapshots across restarts. |
+| Capture | Upload up to two photos at a time. The service processes each at up to 2 MP. |
 
-Keep this development setup on a trusted local network with synthetic data. Name-based officer sign-in and default credentials require replacement before deployment. Cloudinary uploads still use ordinary delivery URLs. Local evidence access controls cannot protect externally hosted URLs. Location lookup can contact an external geocoding service.
+The first request after inactivity may take about a minute. The sign-in page checks service availability and offers a retry if the connection fails. Both addresses use the same accounts and records. Monitor Atlas storage and arrange separate backups for archival use.
+
+See the [deployment and recovery guide](docs/cloud-app.md) for hosting limits and the [developer guide](docs/development.md) for isolated testing.
 
 ## How the screening process works
 
-1. The officer sends up to six photos. The main FastAPI service performs quality checks and requests OCR for each readable image. Blocking work runs in FastAPI's worker pool.
+1. The officer uploads photos of a single package. The main FastAPI service performs quality checks and requests OCR for each readable image. Blocking work runs in FastAPI's worker pool.
 2. The extractor joins adjacent lines within a single photograph. It compares complete declarations across images and keeps evidence coordinates and source text. Conflicting MRP readings remain visible after an officer edits the field.
 3. PCR-SCREEN-2.0 checks basic declaration presence, positive price and quantity, date syntax and calendar validity, and plausible contact syntax. Importer wording triggers a country-of-origin check. This heuristic cannot establish import status. The image quality score cannot measure physical print height.
 4. Unreadable or missing evidence requests a retake. Suspect values go to review. Conflicting prices still generate a high-priority screening flag. A passing result only covers the implemented checks.
@@ -59,7 +42,7 @@ Keep this development setup on a trusted local network with synthetic data. Name
 
 ## Guided capture and barcodes
 
-Open **Live capture** on localhost or HTTPS. Choose the package view and take a photo. Review the view labels before analysis. The app suggests the next view based on outstanding declarations and checks for exact duplicates in the selection. Uploads and the device camera remain available when live preview is unsupported or permission is denied.
+Open **Live capture** after signing in on Vercel. Choose the package view and take a photo. Review the view labels before analysis. The app suggests the next view based on outstanding declarations and checks for exact duplicates in the selection. Uploads and the device camera remain available when live preview is unsupported or permission is denied.
 
 The browser samples the centre of a small preview every 350 ms. Brightness, clipped highlights, edge density and Laplacian energy drive the hints and the 0–100 preview score. White packaging can resemble glare and patterned backgrounds can look sharp. The score is uncalibrated. It never blocks the shutter. Only selected photos are sent for analysis. The backend still runs its own full-image quality checks.
 

@@ -6,6 +6,7 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
+RENDER_ORIGIN = "https://compliscan-api.onrender.com"
 
 
 def build(origin, out):
@@ -25,7 +26,7 @@ def build(origin, out):
         dest.write_bytes(data)
     views = {"/": "landing", "/login": "landing", "/inspect": "index", "/supervise": "supervise/index"}
     rewrites = [dict(source=url, destination=f"/static/{page}.html") for url, page in views.items()]
-    for route in ("/api/:path*", "/files/:path*"):
+    for route in ("/api/:path*", "/files/:path*", "/ready"):
         rewrites.append(dict(source=route, destination=origin + route))
     headers = [dict(key="Cache-Control", value="private, no-store"),
                dict(key="Permissions-Policy", value="geolocation=(), camera=(self)"),
@@ -37,7 +38,7 @@ def build(origin, out):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("origin")
+    parser.add_argument("origin", nargs="?", default=RENDER_ORIGIN)
     parser.add_argument("out", type=Path)
     args = parser.parse_args()
     build(args.origin, args.out)

@@ -1,6 +1,6 @@
 # Running CompliScan in the cloud
 
-[Sign in](https://compliscan-sih.vercel.app/login) · [Release checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml)
+[Sign in on Vercel](https://compliscan-sih.vercel.app/login) · [Direct Render sign-in](https://compliscan-api.onrender.com/login) · [Release checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml)
 
 ## Accounts
 
@@ -22,7 +22,7 @@ The cloud configuration disables GPS capture, Cloudinary, Gemini and the optiona
 ## Configure the services
 
 1. Create a dedicated free Atlas M0 cluster. Grant a database user only `readWrite` on the application database, scoped to that cluster. Add the [Render service's outbound IP ranges](https://render.com/docs/outbound-ip-addresses) to the project access list. These ranges are shared within the region. Never grant unrestricted internet access.
-2. Deploy the [Dockerfile](../Dockerfile) as a single free Render web service with health path `/ready`. Set the following in [Render's environment settings](https://render.com/docs/configure-environment-variables). Keep automatic deployments off until the release checks have passed.
+2. Deploy the [Dockerfile](../Dockerfile) as a single free Render web service with health path `/ready`. Set the following in [Render's environment settings](https://render.com/docs/configure-environment-variables). The hosted service tracks `master` with automatic deployment off. Manually deploy the tested commit after release checks pass.
 
    | Variable | Purpose |
    | --- | --- |
@@ -34,17 +34,19 @@ The cloud configuration disables GPS capture, Cloudinary, Gemini and the optiona
    For account recovery only, the service owner can set both passwords and a fresh UUID in `COMPLISCAN_PASSWORD_ROTATION_ID` in the same release. This resets only the two initial accounts and revokes their sessions in one transaction. Reusing a processed UUID has no effect, even after an in-app password change. Leave this setting unset for normal deployments.
 
 3. Confirm that `/ready` returns HTTP 200. It checks both the embedded OCR engine and database connectivity. For startup failures, check the Atlas network list, cluster status, database name, user role and Render environment keys.
-4. Generate a fresh frontend directory with the public HTTPS origin of that Render service. Deploy only the generated directory to Vercel as a static site, without server secrets.
+4. Generate a fresh frontend directory using the production origin. Deploy only the generated directory to Vercel as a static site, without server secrets.
 
    ```sh
-   python scripts/vercel_app.py "$RENDER_ORIGIN" dist/cloud
+   python scripts/vercel_app.py dist/cloud
    ```
 
-5. Check login, capture, reopening an inspection after a restart, supervisor access and logout against a separate test database. Release the frontend and backend together. Revert to a compatible version if verification fails. Never point a development instance at the cloud database.
+   The default origin is `https://compliscan-api.onrender.com`. To build for a different Render instance, pass its HTTPS origin before the output directory. Verify the generated rewrites for `/api`, `/files` and `/ready` point to the same service. The sign-in page checks readiness on load and on manual retry. It never resubmits credentials on retry.
+
+5. Check login, capture, reopening an inspection after a restart, supervisor access and logout against a separate test database. Release the frontend and backend together. If verification fails, restore the previous compatible Render deployment and Vercel build, then check readiness and access again. Never point a development instance at the cloud database.
 
 ## Free service limits
 
-[Render Free](https://render.com/docs/free) sleeps after inactivity. The first request may be slow. [Atlas Free](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/) has 0.5 GB of space and can pause after 30 days without connections. Photos can fill that allowance quickly. Monitor storage in Atlas. When space runs out, writes can fail. CompliScan does not automatically delete old cases.
+[Render Free](https://render.com/docs/free) sleeps after 15 minutes of inactivity. The first request may be slow. [Atlas Free](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/) has 0.5 GB of space and can pause after 30 days without connections. Photos can fill that allowance quickly. Monitor storage in Atlas. When space runs out, writes can fail. CompliScan does not automatically delete old cases.
 
 Atlas M0 does not include managed backups. Arrange encrypted, access-controlled exports of the whole database, including the evidence collection. Use a quiet period for a consistent export, restore to a separate database and verify that a saved inspection and both photo versions open. Database persistence alone does not guarantee recovery or continuous availability.
 

@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CompliScan — Sign in</title>
+<meta name="theme-color" content="#082963">
+<meta name="description" content="Sign in to CompliScan to inspect packaged products, review label declarations and track follow-ups.">
 <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32.png">
 <link rel="apple-touch-icon" href="/static/img/logo-180.png">
 <link rel="stylesheet" href="/static/landing.css">
@@ -78,15 +80,21 @@
   </section>
 
   <section class="login-card" aria-labelledby="login-title">
-    <h1 id="login-title">Sign in</h1>
+    <header class="login-heading">
+      <h1 id="login-title">Sign in</h1>
+      <button id="language" type="button" lang="hi">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+        <span>हिन्दी</span>
+      </button>
+    </header>
     <p>Choose your role to continue.</p>
     <div class="role-tabs" id="role-tabs" role="group" aria-label="Account type">
       <span class="role-slider" id="role-slider"></span>
       <button type="button" class="role-btn active" data-role="officer" aria-pressed="true">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>Officer
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg><span>Officer</span>
       </button>
       <button type="button" class="role-btn" data-role="supervisor" aria-pressed="false">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2Q8 5 4 5v7q0 6 8 10 8-4 8-10V5q-4 0-8-3Z"/><path d="m8.5 12 2.5 2.5 5-5"/></svg>Supervisor
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2Q8 5 4 5v7q0 6 8 10 8-4 8-10V5q-4 0-8-3Z"/><path d="m8.5 12 2.5 2.5 5-5"/></svg><span>Supervisor</span>
       </button>
     </div>
     <form id="landing-form">
@@ -107,14 +115,22 @@
           </button>
         </div>
       </div>
+      <p id="caps" role="status" hidden>Caps Lock is on</p>
       <div class="form-error hidden" id="form-error" role="alert"></div>
       <button type="submit" id="signin-btn">Sign in as Officer</button>
     </form>
-    <div id="resume" hidden></div>
+    <div id="resume" hidden>
+      <strong id="resume-name"></strong> · <span id="resume-role"></span>
+      <div><a id="resume-continue">Continue session</a> · <button type="button" id="resume-signout">Sign out</button></div>
+    </div>
     <details>
       <summary>Need help signing in?</summary>
       <p id="login-hint"></p>
     </details>
+    <footer id="connection" hidden>
+      <span id="service-state" role="status" aria-live="polite"></span>
+      <button type="button" id="retry" hidden>Try again</button>
+    </footer>
   </section>
 </main>
 <script src="/static/landing.js"></script>

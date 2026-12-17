@@ -24,10 +24,16 @@ async function check(browser, width, populated, lang) {
   let offline = false;
   let lastReport;
   let attempts = 0;
+  let probes = 0;
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
     const p = url.pathname;
     if (url.host !== "ui.test") return route.abort();
+    if (p === "/ready") {
+      probes++;
+      if (width === 390 && probes === 1) return route.fulfill({ status: 503, json: {} });
+      return route.fulfill({ json: { ready: true } });
+    }
     if (p === "/login" || p === "/supervise") {
       const file = p === "/login" ? "landing.html" : "supervise/index.html";
       const body = fs.readFileSync(path.join(root, file), "utf8").replace("<body>", "<body data-cloud>");
@@ -72,9 +78,19 @@ async function check(browser, width, populated, lang) {
     await layout(view);
   }
   await page.goto("https://ui.test/login");
+  if (width === 390) {
+    await find("#retry").press("Enter");
+    assert.equal(attempts, 0);
+  }
+  await find('#connection[data-state="ready"]').waitFor();
+  assert.equal(probes, width === 390 ? 2 : 1);
   await layout("login");
   assert.equal(await find("#li-secret").getAttribute("type"), "password");
-  await page.keyboard.press("Tab");
+  await find("#language").press("Enter");
+  await page.reload();
+  assert.equal(await find("html").getAttribute("lang"), "hi");
+  await layout("login-hi");
+  await find("[data-role=officer]").focus();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   assert.equal(await find('[data-role=supervisor]').getAttribute("aria-pressed"), "true");
@@ -86,6 +102,13 @@ async function check(browser, width, populated, lang) {
   await find("[data-role=supervisor]").click();
   await find("#li-id").fill(user.id);
   await find("#li-secret").fill(require("node:crypto").randomUUID());
+  await find("#li-secret").dispatchEvent("keydown", { modifierCapsLock: true });
+  assert.ok(await find("#caps").isVisible());
+  await find("#language").click();
+  assert.ok(await find("#caps").isHidden());
+  assert.equal(await find("#li-id").inputValue(), user.id);
+  assert.ok(await find("#li-secret").evaluate(el => el.value.length > 0 && el.type === "password"));
+  assert.equal(await find("#li-id-label").textContent(), "Supervisor ID");
   await find("#reveal").press("Enter");
   assert.equal(await find("#li-secret").getAttribute("type"), "text");
   await find("#signin-btn").click();
