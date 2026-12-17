@@ -197,7 +197,7 @@ function boot() {
   }));
   window.addEventListener("popstate", () => syncScreen());
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape" && !$("#info").open && !$(".login-card").hidden) goHome();
+    if (event.key === "Escape" && !$("dialog[open]") && !$(".login-card").hidden) goHome();
   });
   $("#language").addEventListener("click", () => {
     language = t("hi", "en");

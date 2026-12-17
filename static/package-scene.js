@@ -3,7 +3,7 @@
 const PackageScene = (() => {
   "use strict";
   const tau = 2 * Math.PI, ink = "#123249", stock = "#faf7f0";
-  const teal = "#29645f", ochre = "#af592e";
+  const teal = "#145159", ochre = "#9d5029";
   const clamp = x => Math.min(1, Math.max(0, x));
   const smooth = x => clamp(x)**2 * (3-2*clamp(x));
 
@@ -14,7 +14,7 @@ const PackageScene = (() => {
     const h = sheet.height = 1080;
     const c = sheet.getContext("2d");
     const color = [ink, ink, teal, ochre][kind];
-    const light = [stock, "#335977", "#c8e4dc", "#edc6a0"][kind];
+    const light = [stock, "#335977", "#f4f1e5", "#eebc90"][kind];
     const centre = w / 2;
     let seed = 347;
     const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -55,7 +55,7 @@ const PackageScene = (() => {
       barcode(centre,842,305,120);
     } else {
       // An engraved ribbon continues around the cylinders.
-      box(0,0,w,h,kind===2 ? "#a4d3c6" : kind===3 ? "#a54d28" : stock);
+      box(0,0,w,h,kind===2 ? "#15545b" : kind===3 ? "#b16840" : stock);
       if (!flat) {
         box(centre-315,0,630,h,light);
         for (const x of [380,w-380]) {
@@ -63,8 +63,8 @@ const PackageScene = (() => {
           barcode(x,855,328,129);
         }
       }
-      text(["ROLLED OATS","","BODY WASH","GROUND COFFEE"][kind],119,44,kind===2?teal:ink,700);
-      text(["W H O L E   G R A I N","","U N S C E N T E D","M E D I U M   R O A S T"][kind],173,21,ink);
+      text(["ROLLED OATS","","FreshGlow","GROUND COFFEE"][kind],119,kind===2 ? 92 : 50,kind===2 ? teal : ink,700);
+      text(["W H O L E   G R A I N","","S H A M P O O","M E D I U M   R O A S T"][kind],173,21,ink);
       c.save();
       c.beginPath(); c.rect(0,190,w,405); c.clip();
       for(let i=0;i<59;i++) {
@@ -84,8 +84,8 @@ const PackageScene = (() => {
       const x = centre - 263;
       box(x,646,526,374,stock);
       box(x+22,665,482,2,ink);
-      text(["NET QUANTITY","","MRP  •  INCL. OF ALL TAXES","PACKED ON"][kind],716,29,ink,700);
-      text(["250 g","","₹180.00","08 / 2026"][kind],812,82,ink,700);
+      text(["NET QUANTITY","","NET QUANTITY","PACKED ON"][kind],716,29,ink,700);
+      text(["250 g","","200 ml","08 / 2026"][kind],812,82,ink,700);
       box(x+22,840,482,2,ink);
       barcode(centre,872,385,89);
     }
@@ -99,6 +99,13 @@ const PackageScene = (() => {
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
     const textures = [0,1,2,3].map(print);
+    const source = document.querySelector(".photo img");
+    function printBack() {
+      const art = textures[2], context = art.getContext("2d");
+      for (const x of [-340, art.width-340]) context.drawImage(source,x,88,680,907);
+    }
+    if (source.naturalWidth) printBack();
+    else source.addEventListener("load",printBack,{once:true});
     const steel = ["#203243","#7b91a3","#3c536a","#21374c","#102234","#30435b","#162738"];
     const silver = ["#89979d","#fdfbf2","#a7b0b6","#dce4e7","#8595a2","#e5ebec","#677881"];
     const glaze = ["#152e425e","#172e4011","#ffffff35","#ffffff06","#142f3e18","#0b1f3246","#e2faff33"];
@@ -157,16 +164,20 @@ const PackageScene = (() => {
         ctx.closePath(); ctx.fillStyle=gradient(stops,Math.max(r1,r2)); ctx.fill();
       }
       if (bottle) {
-        const glass=["#395e63","#98bdb5","#d1ede0","#8fb6a8","#698c85","#416f6a","#72a492"];
+        const glass=["#0a303a","#246467","#508987","#22656a","#0c454c","#0e353e","#448182"];
         wall(-167,base+13,r,r,glass);
         wall(base+12,base+21,r,r-7,glass);
         ring(-167,r,gradient(glass,r));
-        wall(-202,-166,45,r,glass);
+        for(let i=0;i<20;i++) {
+          const shoulder = t => 45+54*Math.sin(t*Math.PI/2);
+          wall(-202+i*1.8,-200+i*1.8,shoulder(i/20),shoulder((i+1)/20),glass);
+        }
         wall(-250,-199,49,49,steel);
         for(let x=-47;x<=47;x+=3) {
           ctx.fillStyle="#16263799";
           ctx.fillRect(x,-247*c+Math.sqrt(49*49-x*x)*s,1.2,43*c);
         }
+        wall(-206,-201,49,49,silver);
         ring(-250,49,"#5a7282");
         ring(-250,46,"#243c50");
       } else {
@@ -180,7 +191,7 @@ const PackageScene = (() => {
         ring(top-28,r-14,"#284258");
       }
       const label=textures[bottle?2:3];
-      const steps=Math.min(440,Math.ceil(r*canvas.width/320)), dx=2*r/steps;
+      const steps=Math.min(300, Math.round(r*canvas.width/440)), dx=2*r/steps;
       const mid=label.width*(.5+yaw/tau);
       // Each vertical strip has its own arc length and depth.
       for(let i=0;i<steps;i++) {
@@ -193,34 +204,47 @@ const PackageScene = (() => {
       wall(top,base,r,r,glaze);
     }
 
+    function shadow(x,y,r,opacity) {
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.scale(r, r*.16);
+      const shade = ctx.createRadialGradient(0,0,0,0,0,1);
+      shade.addColorStop(0,"rgba(8,34,47,.42)");
+      shade.addColorStop(1,"transparent");
+      ctx.globalAlpha=opacity;
+      ctx.fillStyle=shade;
+      ctx.fillRect(-1,-1,2,2);
+      ctx.restore();
+    }
     return function draw(position,spin,hover) {
       ctx.setTransform(canvas.width/640,0,0,canvas.height/560,canvas.width/2,canvas.height/2);
       ctx.clearRect(-320,-280,640,560);
-      const opening=smooth(position);
-      function object(id,x,y,scale,roll,yaw,size) {
-        const offset=id-Math.max(1,position);
-        const fade=id===1 ? 1 : opening;
-        const exit=smooth(Math.abs(offset));
-        const alpha=1-fade*exit;
-        if (alpha<.002) return;
-        const turn=exit*Math.sign(offset);
-        const direction = position < 1 && id===2 ? -1 : 1;
+      const focus=smooth(position), check=smooth(position-1), file=smooth(position-2);
+      const spread=1-focus;
+      const lift=Math.sin(Math.PI*focus);
+      function place(x,y,scale,roll,opacity,paint) {
+        if (opacity<.002) return;
         ctx.save();
-        ctx.globalAlpha=alpha;
-        ctx.translate(x*(1-opening)+direction*turn*245*opening,
-                      y*(1-opening)-12*opening-34*Math.sin(position*Math.PI));
-        const zoom=(scale+(size-scale)*opening)*(1-.33*exit*opening);
-        ctx.scale(zoom,zoom);
-        ctx.rotate(roll*(1-opening)+.15*turn*opening-.04*opening);
-        const angle=yaw*(1-opening)+spin+turn*opening*1.65-(id===1 ? .15*opening : 0);
-        const pitch=.16+.13*Math.abs(Math.sin(position*Math.PI))+hover;
-        if(id===1) carton(angle,pitch);
-        else cylinder(angle,pitch,id===2);
+        ctx.translate(x,y);
+        ctx.scale(scale,scale);
+        ctx.rotate(roll);
+        ctx.globalAlpha=opacity;
+        paint();
         ctx.restore();
       }
-      object(2,-173,-16,.86,-.20,-.24,.94);
-      object(3,174,36,.83,.21,.26,1.24);
-      object(1,0,3,1.09,-.055,-.39,1.21);
+      const pitch=.155+hover;
+      const left=-155-105*focus, right=165+96*focus;
+      const centre=-152*focus-65*check;
+      shadow(left,176,151,spread);
+      shadow(right,189,135,spread);
+      shadow(centre,216-18*focus,146,1-check);
+      place(left,15-35*focus,.86-.18*focus,-.10-.14*focus,spread,
+        () => carton(.42+spin*.6-focus,pitch));
+      place(right,52+25*focus,.80-.16*focus,.12+.21*focus,spread,
+        () => cylinder(-.23+spin*.8+focus,pitch,false));
+      place(centre,14-25*lift-12*check,.91-.10*focus-.17*check,
+        -.04-.10*focus-.14*lift,(1-check)*(1-file),
+        () => cylinder(spin+Math.PI*focus,pitch+lift*.13,true));
     };
   }
   return { create };

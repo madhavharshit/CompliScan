@@ -128,6 +128,30 @@ class CloudAppTests(unittest.TestCase):
                         self.assertEqual(client.head(url).headers["content-length"], str(len(response.content)))
                         self.assertEqual(client.post(url).status_code, 405)
 
+    def test_public_replay_uses_only_synthetic_sources_and_matches_the_benchmark(self):
+        root = Path(__file__).resolve().parents[1]
+        samples = root / "sample_images"
+        static = root / "static"
+        for name, fixture in [("label", "missing_fields"), ("clear", "compliant"),
+                              ("conflict", "conflicting_mrp")]:
+            self.assertEqual((static / "img" / f"example-{name}.png").read_bytes(),
+                             (samples / f"sample_{fixture}.png").read_bytes())
+        script = (static / "inspection-example.js").read_text(encoding="utf-8")
+        replay = json.loads(script.split("const InspectionExample = ", 1)[1].strip().removesuffix(";"))
+        checks = replay["checks"]
+        self.assertEqual(replay["status"], "REVIEW")
+        self.assertEqual({k for k, c in checks.items() if c["status"] == "NOT_ASSESSABLE"},
+                         {"manufacturer", "address", "consumer_care"})
+        self.assertEqual(sum(c["status"] == "PASS" for c in checks.values()), 5)
+        benchmark = json.loads((samples / "benchmark.json").read_text(encoding="utf-8"))
+        expected = next(c["expected"] for c in benchmark if c["images"] == ["sample_missing_fields.png"])
+        with Image.open(static / "img" / "example-label.png") as image:
+            self.assertEqual(list(image.size), replay["size"])
+            for key in ("product_name", "net_quantity", "mrp", "date"):
+                self.assertEqual(checks[key]["value"], str(expected[key]))
+                x, y, right, bottom = checks[key]["box"]
+                self.assertTrue(0 <= x < right <= image.width and 0 <= y < bottom <= image.height)
+
     def test_frontend_only_and_proxy_destinations(self):
         with TemporaryDirectory() as folder:
             out = Path(folder) / "deploy"

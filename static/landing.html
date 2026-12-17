@@ -12,15 +12,19 @@
 <link rel="stylesheet" href="/static/brand.css">
 <link rel="stylesheet" href="/static/home.css">
 <link rel="stylesheet" href="/static/landing.css">
+<link rel="stylesheet" href="/static/field-guide.css">
 </head>
 <body>
+<div class="walkthrough">
 <div class="stage">
 <header class="masthead">
   <a class="wordmark" href="/" aria-label="CompliScan home">
     <img src="/static/img/scan-mark.svg" width="44" height="44" alt="">CompliScan
   </a>
   <nav aria-label="Main">
-    <button type="button" id="guide" aria-haspopup="dialog">How it works</button>
+    <button type="button" id="guide">How it works</button>
+    <button type="button" id="team-link" data-hi="टीम">For teams</button>
+    <button type="button" id="sample" aria-haspopup="dialog">Sample report</button>
     <button type="button" id="help" aria-haspopup="dialog">Help</button>
   </nav>
   <button id="language" type="button" lang="hi">
@@ -35,14 +39,20 @@
 <main>
   <section class="intro" aria-labelledby="headline">
     <div class="copy">
-      <p class="chapter" hidden></p>
-      <h1 id="headline"><span>Every label</span> <span>in focus.</span></h1>
-      <p class="description">Photograph a package, check the printed details and send the evidence for review with CompliScan.</p>
+      <p class="chapter"><i aria-hidden="true"></i><span>Package inspection</span></p>
+      <h1 id="headline"><span>Scan labels.</span> <span>Spot gaps.</span></h1>
+      <p class="description">Check printed declarations, flag missing details and turn your photos into an inspection report.</p>
     </div>
-    <button id="explore" type="button">
-      <span>Scroll to explore</span>
-      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16m7-7-7 7-7-7"/></svg>
-    </button>
+    <div class="actions">
+      <button id="explore" type="button">
+        <span>Start sample scan</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+      </button>
+      <button id="play" type="button">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path class="play-icon" d="M10 8.5l5 3.5-5 3.5z"/><path class="pause-icon" d="M10 9v6m4-6v6"/></svg>
+        <span>Play tour</span>
+      </button>
+    </div>
     <noscript>Enable JavaScript to sign in to CompliScan.</noscript>
   </section>
   <section class="login-card" aria-labelledby="login-title" hidden>
@@ -95,40 +105,176 @@
       <button type="button" id="retry" hidden>Try again</button>
     </footer>
   </section>
-  <div class="scene" role="group" aria-label="Example label scan">
+  <div class="scene" role="group" aria-label="Inspection example">
     <div class="studio">
-      <div class="shadow"></div>
+      <div class="orbit" aria-hidden="true"></div>
+      <div class="plinth" aria-hidden="true"></div>
+      <canvas class="product" width="1280" height="1120" aria-label="Sample packaged products" role="img"></canvas>
       <div class="viewfinder" aria-hidden="true"></div>
-      <canvas class="product" width="1280" height="1120" aria-label="Package inspection" role="img">
-        Oat carton, 250 g. Body wash, MRP ₹180. Coffee can, packed August 2026.
-      </canvas>
       <div class="scan-beam" aria-hidden="true"></div>
-      <div class="callout" aria-hidden="true" hidden>
-        <i></i><div><span>Net quantity</span><strong>250 g</strong></div>
+      <div class="photo">
+        <img src="/static/img/example-label.png" width="900" height="1200" alt="FreshGlow Shampoo">
+        <div class="highlights" aria-hidden="true"></div>
+      </div>
+      <div class="findings" inert>
+        <div class="finding-title"></div>
+        <div class="readings"></div>
+      </div>
+      <div class="gaps" inert>
+        <div class="finding-title"></div>
+        <ul></ul>
+        <p></p>
+      </div>
+      <div class="sheet" inert>
+        <div class="sheet-brand"><img src="/static/img/scan-mark.svg" width="28" height="28" alt="">CompliScan</div>
+        <h2></h2>
+        <div class="verdict"></div>
+        <div class="sheet-summary"></div>
+        <div class="sheet-fields"></div>
+        <button id="view-report" type="button" aria-haspopup="dialog"></button>
       </div>
     </div>
-    <div class="turn">
-      <button type="button" id="previous" aria-label="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
-      <span class="scan-status" role="status">Drag to rotate</span>
-      <button type="button" id="next" aria-label="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-    </div>
-    <div class="readings" role="group" aria-label="Inspect a declaration">
-      <button type="button" aria-pressed="true"><span>Overview</span></button>
-      <button type="button" aria-pressed="false"><span>Quantity</span></button>
-      <button type="button" aria-pressed="false"><span>MRP</span></button>
-      <button type="button" aria-pressed="false"><span>Packed on</span></button>
-    </div>
+    <div class="hint"><svg viewBox="0 0 30 22" aria-hidden="true"><path d="M23 6c-3-3-13-3-18 0M5 6l1-4M5 6l4 1m-4 9c4 3 15 3 20 0m0 0-4-1m4 1-1 4"/></svg><span>Drag to rotate</span></div>
   </div>
 </main>
-<div class="progress" aria-hidden="true"></div>
+<div class="rail">
+  <div class="steps" role="group" aria-label="Walkthrough">
+    <button type="button"><b>01</b><span>Overview</span></button>
+    <button type="button"><b>02</b><span>Scan</span></button>
+    <button type="button"><b>03</b><span>Checks</span></button>
+    <button type="button"><b>04</b><span>Report</span></button>
+    <div class="progress" aria-hidden="true"></div>
+  </div>
+  <div class="turn">
+    <button type="button" class="scroll-link"><span data-hi="और जानें">Explore more</span> ↓</button>
+    <button type="button" id="previous" aria-label="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+    <button type="button" id="next" aria-label="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+  </div>
+</div>
 </div>
 <div id="distance" aria-hidden="true"></div>
+</div>
+<div class="details" id="details">
+  <section id="examples" aria-labelledby="examples-title" tabindex="-1">
+    <div class="section-wrap compare">
+      <div class="cases">
+        <p class="chapter"><i aria-hidden="true"></i><span data-hi="नमूना लेबल">Sample labels</span></p>
+        <h2 id="examples-title" data-hi="एक जाँच, तीन अलग नतीजे।">One checklist. Three different outcomes.</h2>
+        <div class="cases-list">
+          <button type="button" data-case="conflict" aria-expanded="true" aria-controls="case-conflict" data-hi="एक पैकेट पर दो कीमतें">Two prices on one pack</button>
+          <p id="case-conflict" data-hi="दूध के इस पैकेट पर ₹99 और ₹109 दोनों हैं। CompliScan दोनों को हाइलाइट करता है ताकि अधिकारी पैकेट से मिलान कर सकें।">This milk label shows both ₹99 and ₹109. CompliScan flags the conflict and keeps both readings so the officer can check the pack.</p>
+          <button type="button" data-case="incomplete" aria-expanded="false" aria-controls="case-incomplete" data-hi="लेबल का हिस्सा फ़ोटो में नहीं है">Part of the label is out of view</button>
+          <p id="case-incomplete" hidden data-hi="शैम्पू की फ़ोटो में संपर्क विवरण नहीं दिखते। पहली फ़ोटो रखकर उसी निरीक्षण में दूसरी तरफ़ की साफ़ फ़ोटो जोड़ें।">This shampoo photo leaves the contact details out of view. Keep the original and add a close-up of the contact panel to the same inspection.</p>
+          <button type="button" data-case="clear" aria-expanded="false" aria-controls="case-clear" data-hi="सभी आठ जाँच सफल">All eight checks pass</button>
+          <p id="case-clear" hidden data-hi="फेस वॉश पर नाम, मात्रा, कीमत, तारीख, निर्माता, पता और उपभोक्ता सेवा विवरण पढ़े जा सकते हैं। फ़ोटो की गुणवत्ता भी पर्याप्त है। अंतिम समीक्षा अधिकारी करते हैं।">The face wash label has a name, quantity, price, date, manufacturer, address and consumer contact. The photo also passes the readability check. The officer makes the final review.</p>
+        </div>
+      </div>
+      <div class="evidence-board" data-view="conflict">
+        <div class="evidence-top">
+          <span data-hi="मूल फ़ोटो">Source image</span>
+          <button id="enlarge" type="button" aria-haspopup="dialog">
+            <span data-hi="बड़ा देखें">Enlarge</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
+          </button>
+        </div>
+        <div class="label-stack">
+          <div class="label-face">
+            <img id="case-image" src="/static/img/example-conflict.png" width="900" height="1200" loading="lazy" alt="Heritage Milk">
+            <div class="marks" aria-hidden="true"></div>
+          </div>
+        </div>
+        <p class="evidence-status" role="status"></p>
+      </div>
+    </div>
+  </section>
+  <section id="teams" aria-labelledby="teams-title" tabindex="-1">
+    <div class="section-wrap workspace">
+      <div class="role-copy">
+        <p class="chapter"><i aria-hidden="true"></i><span data-hi="निरीक्षण टीम">Inspection teams</span></p>
+        <h2 id="teams-title" data-hi="दुकान पर जाँच से रिपोर्ट की समीक्षा तक।">From the shop floor to the review desk.</h2>
+        <div class="switch-role" role="group" aria-labelledby="teams-title">
+          <button type="button" aria-pressed="true" data-hi="अधिकारी">Officer</button>
+          <button type="button" aria-pressed="false" data-hi="पर्यवेक्षक">Supervisor</button>
+        </div>
+        <ol class="role-steps">
+          <li data-hi="एक उत्पाद की फ़ोटो लें। कीमत और तारीख पास से लें ताकि छोटे अंक भी दिखें।">Photograph one product at a time. Move closer for a faint price or date stamp.</li>
+          <li data-hi="मूल फ़ोटो से मिलान करें। अधूरी जानकारी के लिए उसी निरीक्षण में नई फ़ोटो जोड़ें।">Compare the readings with the photos. Add another angle if a detail is unclear.</li>
+          <li data-hi="रिपोर्ट भेजें और इतिहास में दोबारा जाँच वाले मामले देखें।">Send the report to your supervisor and track any follow-up in your history.</li>
+        </ol>
+        <ol class="role-steps" hidden>
+          <li data-hi="दिन चुनकर टीम के निरीक्षण और चिह्नित रिपोर्ट देखें।">Select a day on the activity chart to see the team’s inspections and flagged reports.</li>
+          <li data-hi="रिपोर्ट खोलकर मूल फ़ोटो और अधिकारी के सुधार देखें।">Open a report to compare the officer’s corrections with the original evidence.</li>
+          <li data-hi="दोबारा जाँच के लिए खुले मामले और हर विज़िट की जानकारी देखें।">Track open follow-ups and review the evidence from each return visit.</li>
+        </ol>
+      </div>
+      <figure class="devices">
+        <div class="handset">
+          <img src="/static/img/field-screen.png" width="390" height="896" loading="lazy" alt="Officer dashboard with example inspections" data-hi-alt="अधिकारी के डैशबोर्ड का उदाहरण">
+          <img src="/static/img/review-screen.png" width="390" height="896" loading="lazy" alt="Supervisor activity chart with example data" data-hi-alt="पर्यवेक्षक के डैशबोर्ड का उदाहरण" hidden>
+        </div>
+        <figcaption data-hi="उदाहरण के लिए निरीक्षण डेटा">Example inspection data</figcaption>
+      </figure>
+    </div>
+  </section>
+  <section id="questions" aria-labelledby="questions-title">
+    <div class="section-wrap questions">
+      <h2 id="questions-title" data-hi="निरीक्षण से पहले">Before you inspect</h2>
+      <div>
+        <details open>
+          <summary data-hi="कौन सी फ़ोटो लेनी चाहिए?">Which photos should I take?</summary>
+          <p data-hi="पहले उत्पाद का नाम और पूरा लेबल लें। फिर कीमत, मात्रा, तारीख और संपर्क विवरण की साफ़ फ़ोटो लें। चमक से बचने के लिए पैकेट को थोड़ा घुमाएँ।">Start with the product name and the full label. Take close-ups of the price, quantity, date stamp and contact panel. Tilt shiny packaging slightly to keep glare off the print.</p>
+        </details>
+        <details>
+          <summary data-hi="अगर कोई जानकारी नहीं मिलती है तो क्या करें?">What if a declaration isn’t detected?</summary>
+          <p data-hi="जानकारी किसी और तरफ़ हो सकती है या फ़ोटो धुँधली हो सकती है। सुझाए गए हिस्से की दोबारा फ़ोटो लें। पहला साक्ष्य भी सुरक्षित रहता है।">Check the other sides of the pack. The text may be faint, cropped or hidden by a fold. Follow the recapture suggestion to add a clearer photo without losing the first one.</p>
+        </details>
+        <details>
+          <summary data-hi="क्या चिह्नित रिपोर्ट अंतिम निर्णय है?">Does a flag mean the product failed?</summary>
+          <p data-hi="नहीं। चिह्न अधिकारी का ध्यान उस विवरण की ओर दिलाता है। अधिकारी फ़ोटो और लागू नियमों की जाँच करके निर्णय लेते हैं।">No. A flag points the officer to a detail that needs checking. The officer reviews the photographs and the applicable rules before making a decision.</p>
+        </details>
+        <details>
+          <summary data-hi="रिपोर्ट कैसे साझा करूँ?">How do I share my findings?</summary>
+          <p data-hi="रीडिंग जाँचने के बाद रिपोर्ट बनाएँ। पीडीएफ़ डाउनलोड करें या ऐप में पर्यवेक्षक को भेजें।">After checking the readings, generate the inspection report. Download a PDF for your records or submit the report to your supervisor in CompliScan.</p>
+        </details>
+        <details>
+          <summary data-hi="साइन इन कैसे करूँ?">How do I get access?</summary>
+          <p data-hi="अपने पर्यवेक्षक या व्यवस्थापक से आईडी और पासवर्ड लें। साइन इन करते समय अपनी भूमिका चुनें।">Ask your supervisor or administrator for your assigned ID and password. Choose your role when you sign in. You can explore the sample labels without an account.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+  <footer class="end">
+    <div class="section-wrap">
+      <div class="sheet-brand"><img src="/static/img/scan-mark.svg" width="28" height="28" alt="">CompliScan</div>
+      <button type="button" id="top"><span data-hi="ऊपर जाएँ">Back to top</span> ↑</button>
+      <button type="button" id="begin"><span data-hi="निरीक्षण शुरू करें">Start an inspection</span> ↗</button>
+    </div>
+  </footer>
+</div>
+<dialog id="enlarged" aria-labelledby="label-title">
+  <form method="dialog"><button class="close" aria-label="Close" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></form>
+  <h2 id="label-title"></h2>
+  <img width="900" height="1200" alt="">
+</dialog>
+<dialog id="report" aria-labelledby="report-title">
+  <form method="dialog"><button class="close" aria-label="Close" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></form>
+  <div class="sheet-brand"><img src="/static/img/scan-mark.svg" width="28" height="28" alt="">CompliScan</div>
+  <h2 id="report-title"></h2>
+  <div class="verdict"></div>
+  <p class="summary"></p>
+  <dl></dl>
+  <p class="recommend"></p>
+  <div class="report-actions"><button type="button" id="source"></button><button type="button" id="print"></button></div>
+  <img id="original" src="/static/img/example-label.png" width="900" height="1200" alt="FreshGlow Shampoo" hidden>
+</dialog>
 <dialog id="info" aria-labelledby="info-title">
-  <form method="dialog"><button aria-label="Close" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></form>
+  <form method="dialog"><button class="close" aria-label="Close" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></form>
   <h2 id="info-title"></h2>
   <ol></ol>
 </dialog>
+<script src="/static/inspection-example.js"></script>
 <script src="/static/package-scene.js"></script>
+<script src="/static/field-guide.js"></script>
 <script src="/static/home.js"></script>
 <script src="/static/landing.js"></script>
 </body>

@@ -1,203 +1,341 @@
-// These examples are entirely local. No camera or account is needed.
+// Replay a public OCR result. No camera, session or user evidence is accessed.
 const labelExample = (() => {
   "use strict";
   const $ = selector => document.querySelector(selector);
-  const scene = $(".scene");
-  const canvas = $(".product");
-  const stage = $(".stage");
-  const distance = $("#distance");
-  const fields = [...document.querySelectorAll(".readings button")];
+  const all = selector => [...document.querySelectorAll(selector)];
+  const stage = $(".stage"), scene = $(".scene"), canvas = $(".product");
+  const photo = $(".photo"), findings = $(".findings"), gaps = $(".gaps"), sheet = $(".sheet");
+  const steps = all(".steps button"), last = steps.length-1;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const values = ["", "250 g", "₹180", "08 / 2026"];
-  const last = fields.length-1;
-  const clamp = x => Math.max(0, Math.min(last,x));
-  let draw;
-  try { draw = PackageScene.create(canvas); } catch { /* Text and login still work. */ }
+  const example = InspectionExample;
+  const fields = Object.entries(example.checks);
+  const missing = fields.filter(([,c]) => c.status==="NOT_ASSESSABLE");
+  const passed = fields.filter(([,c]) => c.status==="PASS");
+  const boxes = passed.filter(([,c]) => c.box);
+  const headings = ["product_name","net_quantity","mrp","date"];
+  const report = $("#report");
+  let t, chapters, draw;
+  let index=0, frame=0, lastTime=0, camera=0, velocity=0, goal=0;
+  let position=0, start=0, length=0, settle, playTimer, playing=false;
+  let drag, spin=0, tilt=0, targetSpin=0, targetTilt=0;
+
+  try { draw=PackageScene.create(canvas); } catch { /* The source and report remain usable. */ }
   if (!draw) scene.classList.add("flat");
 
-  // The page scrolls normally. Only the portion after the entire stage has
-  // entered the viewport drives the camera, including on short screens.
-  let t, chapters, drag, frame, lastTime;
-  let start = 0, length = 0, index = 0, position = 0;
-  let camera = 0, goal = 0, settle;
-  let spin = 0, pitch = 0, targetPitch = 0, spinTarget = 0;
-  function animate(now) {
-    frame = null;
-    const dt = Math.min(60, now-(lastTime || now-16));
-    lastTime = now;
-    const ease = reduced.matches || drag ? 1 : 1-Math.exp(-dt/120);
-    pitch += (targetPitch-pitch)*ease;
-    spin += (spinTarget-spin)*ease;
-    camera = reduced.matches ? index : camera+(goal-camera)*(1-Math.exp(-dt/76));
-    if (Math.abs(goal-camera)<.001) camera=goal;
-    const delta=camera-index;
-    scene.classList.toggle("moving", !reduced.matches && Math.abs(delta)>.12);
-    scene.style.setProperty("--sweep", (50+Math.max(-.47,Math.min(.47,delta))*80)+"%");
-    draw?.(camera,spin,pitch);
-    if (Math.abs(spin-spinTarget)+Math.abs(pitch-targetPitch)>.001 || camera!==goal) render();
-    else lastTime = null;
+  function node(tag, text) {
+    const el=document.createElement(tag);
+    el.textContent=text;
+    return el;
   }
-  function render() {
-    if (!frame) frame = requestAnimationFrame(animate);
+  const names = {
+    product_name:["Product","उत्पाद"], net_quantity:["Net quantity","शुद्ध मात्रा"],
+    mrp:["MRP","एमआरपी"], date:["Manufactured","निर्माण तिथि"],
+    manufacturer:["Manufacturer","निर्माता"], address:["Address","पता"],
+    consumer_care:["Consumer care","उपभोक्ता सेवा"], readability:["Photo quality","फ़ोटो की गुणवत्ता"]
+  };
+  const title = key => t(...names[key]);
+  function value(key) {
+    const check=example.checks[key];
+    if (check.status==="NOT_ASSESSABLE") return t("Not detected","नहीं मिला");
+    if (key==="readability") return check.value+"/100";
+    return (key==="mrp" ? "₹" : "")+check.value;
   }
-  function describe() {
-    const [label,first,second,body,next,product] = chapters[index];
-    scene.dataset.row = index;
-    $(".chapter").hidden = !index;
-    $(".chapter").textContent = "0"+index+"   /   0"+last+"     "+label;
-    $("#headline span").textContent = first;
-    $("#headline span + span").textContent = second;
-    $(".description").textContent = body;
-    $("#explore span").textContent = next;
-    $("#explore").classList.toggle("return",index===last);
-    $(".callout").hidden = !index;
-    $(".callout span").textContent = label;
-    $(".callout strong").textContent = values[index];
-    fields.forEach((button,i) => button.setAttribute("aria-pressed", String(i===index)));
-    canvas.setAttribute("aria-label", product + (index ? " · "+label+" "+values[index] : ""));
+
+  // Project the actual OCR rectangles over the same source image at every width.
+  function showEvidence(key) {
+    all(".readings button").forEach(b => b.setAttribute("aria-pressed",String(b.dataset.field===key)));
+    all(".highlights i").forEach(box => box.classList.toggle("selected",box.dataset.field===key));
   }
-  function syncScroll() {
-    if (!chapters || !length || document.body.classList.contains("signing-in")) return;
-    const at = clamp((scrollY-start)/length*last);
-    if (at===position) return;
-    position=at;
-    if (!drag) {
-      spinTarget=0;
-      targetPitch=0;
+  function buildEvidence() {
+    const [w,h]=example.size;
+    $(".readings").replaceChildren();
+    $(".highlights").replaceChildren();
+    for (const [key,{box}] of boxes) {
+      const [x,y,right,bottom]=box;
+      const mark=document.createElement("i");
+      mark.dataset.field=key;
+      Object.assign(mark.style,{
+        left:(x-8)/w*100+"%", top:(y-8)/h*100+"%",
+        width:(right-x+16)/w*100+"%",height:(bottom-y+16)/h*100+"%"
+      });
+      $(".highlights").append(mark);
+      const button=document.createElement("button");
+      button.type="button";
+      button.dataset.field=key;
+      button.append(node("span",title(key)),node("strong",value(key)));
+      button.onclick=() => { pause(); showEvidence(key); };
+      $(".readings").append(button);
     }
-    const step=Math.round(position);
-    if (step!==index) {
-      index=step;
-      describe();
-      if (!reduced.matches && $(".copy").animate) {
-        $(".copy").animate([{opacity:.28,transform:"translateY(10px)"},{opacity:1,transform:"none"}],
-          {duration:330,easing:"ease-out"});
+    showEvidence("mrp");
+    $(".finding-title").textContent=t("Label readings","लेबल के विवरण");
+    $(".gaps .finding-title").textContent=t("Not detected","नहीं मिला");
+    $(".gaps ul").replaceChildren(...missing.map(([key])=>node("li",title(key))));
+    $(".gaps p").textContent=t("Next shot · Contact panel","अगली फ़ोटो · संपर्क विवरण");
+  }
+  function buildReport() {
+    const summary=t(passed.length+" passed · "+missing.length+" need another photo",
+      passed.length+" जाँच सफल · "+missing.length+" के लिए नई फ़ोटो चाहिए");
+    $(".sheet h2").textContent=t("Inspection report","निरीक्षण रिपोर्ट");
+    $("#report-title").textContent=t("Sample inspection report","नमूना निरीक्षण रिपोर्ट");
+    all(".verdict").forEach(el=>el.textContent=t("Needs review","समीक्षा ज़रूरी"));
+    $(".sheet-summary").textContent=$("#report .summary").textContent=summary;
+    const list=$("#report dl");
+    list.replaceChildren();
+    $(".sheet-fields").replaceChildren();
+    for (const [key,check] of [...passed,...missing]) {
+      const reading=node("dd",value(key));
+      if (check.status!=="PASS") reading.className="warning";
+      list.append(node("dt",title(key)),reading);
+      if (headings.includes(key)) {
+        const row=document.createElement("div");
+        row.append(node("span",title(key)),node("strong",value(key)));
+        $(".sheet-fields").append(row);
       }
     }
-    $(".progress").style.transform="scaleX(" + position/last + ")";
-    // Settle the objects when the wheel or finger stops between two steps.
-    // Never snap the document or capture the user's vertical scroll.
+    $("#report .recommend").textContent=t(
+      "Photograph the manufacturer’s name, address and consumer-care details. An officer must check the evidence before making a decision.",
+      "निर्माता का नाम, पता और उपभोक्ता सेवा विवरण फिर से फ़ोटो में लें। निर्णय से पहले अधिकारी साक्ष्य जाँचें।");
+    $("#print").textContent=t("Print / Save PDF","प्रिंट / पीडीएफ़");
+    $("#view-report").textContent=t("View all checks","सारी जाँच देखें");
+    sourceVisible(false);
+  }
+  function sourceVisible(open) {
+    $("#original").hidden=!open;
+    $("#source").setAttribute("aria-expanded",String(open));
+    $("#source").textContent=open ? t("Hide label","लेबल छिपाएँ") : t("Show label","लेबल देखें");
+  }
+  function openReport() {
+    pause();
+    sourceVisible(false);
+    report.showModal();
+    report.scrollTop=0;
+  }
+  $("#sample").onclick=$("#view-report").onclick=openReport;
+  $("#source").onclick=()=>{
+    sourceVisible($("#original").hidden);
+    if (!$("#original").hidden) $("#original").scrollIntoView({block:"nearest"});
+  };
+  $("#print").onclick=()=>window.print();
+
+  function describe() {
+    const [caption,first,second,body,action,hint] = chapters[index];
+    scene.dataset.row=index;
+    $(".chapter span").textContent=caption;
+    $("#headline span").textContent=first;
+    $("#headline span + span").textContent=second;
+    $(".description").textContent=body;
+    $("#explore span").textContent=action;
+    $(".hint span").textContent=index===0 ? t("Drag to rotate · Scroll to explore","घुमाएँ या नीचे स्क्रॉल करें") : hint;
+    steps.forEach((button,i)=>button.setAttribute("aria-pressed",String(i===index)));
+    for (const [i,layer] of [findings,gaps,sheet].entries()) {
+      if (index!==i+1 && layer.contains(document.activeElement)) steps[index].focus({preventScroll:true});
+      layer.inert=index!==i+1 || signingIn();
+    }
+    canvas.setAttribute("aria-label", index===0 ? t("A carton, a shampoo bottle and a coffee can","डिब्बा, शैम्पू और कॉफ़ी का कैन") : value("product_name"));
+  }
+  const signingIn = () => document.body.classList.contains("signing-in");
+  const clamp = x => Math.max(0, Math.min(1,x));
+  const ease = x => clamp(x)**2*(3-2*clamp(x));
+
+  // Shared depth and rotation for the package, its label and the paper report.
+  // No layout measurements in this loop. Stop drawing as soon as it settles.
+  function present(at) {
+    const scan=ease(at), check=ease(at-1), file=ease(at-2);
+    const shown=Math.round(at);
+    if (shown!==index) { index=shown; describe(); }
+    const between=Math.sin(at*Math.PI)**4;
+    $(".copy").style.opacity=1-.80*between;
+    $(".progress").style.transform="scaleX("+((1+at)/steps.length)+")";
+    $(".studio").style.setProperty("--focus",scan);
+    $(".studio").style.setProperty("--check",check);
+    $(".studio").style.setProperty("--file",file);
+    photo.style.opacity=ease((at-.28)*2.1)*(1-.42*file);
+    photo.style.transform=`translate3d(${7-39*check+4*file}%,${2-4*scan}%,0) rotateY(${78*(1-scan)-15*check}deg) rotateZ(${-4-5*file}deg) scale(${.48+.52*scan-.12*file})`;
+    findings.style.opacity=ease((at-.54)*2.6)*(1-ease((at-1)*1.7));
+    findings.style.transform=`translate3d(${(1-scan)*75+check*20}%,0,0) rotateY(${(1-scan)*46}deg)`;
+    gaps.style.opacity=ease((at-1.4)*2.2)*(1-ease((at-2)*1.7));
+    gaps.style.transform=`translate3d(${(1-check)*55}%,${-file*18}%,0) rotateY(${-38*(1-check)}deg)`;
+    sheet.style.opacity=ease((at-2.18)*1.75);
+    sheet.style.transform=`translate3d(${(1-file)*38}%,${(1-file)*42}%,56px) rotateX(${54*(1-file)}deg) rotateY(${(1-file)*-35-7}deg) rotateZ(${(1-file)*15+3}deg)`;
+    scene.classList.toggle("moving",Math.abs(at-index)>.02);
+    if (at<2 && draw) draw(at,spin,tilt);
+  }
+  function animate(time) {
+    frame=0;
+    const dt=Math.min(.05,(time-(lastTime||time-16))/1000);
+    lastTime=time;
+    // Exact critically damped spring. A reversal keeps the current velocity.
+    const omega=18, delta=camera-goal, change=velocity+omega*delta;
+    const decay=Math.exp(-omega*dt);
+    camera=goal+(delta+change*dt)*decay;
+    velocity=(velocity-omega*change*dt)*decay;
+    if (reduced.matches || Math.abs(camera-goal)+Math.abs(velocity)<.002) {
+      camera=goal;
+      velocity=0;
+    }
+    const follow=reduced.matches || drag ? 1 : 1-Math.exp(-dt*12);
+    spin+=(targetSpin-spin)*follow;
+    tilt+=(targetTilt-tilt)*follow;
+    present(camera);
+    if (camera!==goal || Math.abs(spin-targetSpin)+Math.abs(tilt-targetTilt)>.001) render();
+    else lastTime=0;
+  }
+  function render() {
+    if (!frame) frame=requestAnimationFrame(animate);
+  }
+  function syncScroll() {
+    if (!chapters || !length || signingIn()) return;
+    const at=clamp((scrollY-start)/length)*last;
+    if (playing && scrollY>start+length+2) pause();
+    if (position===at) return;
+    position=at;
+    if (!drag) targetSpin=targetTilt=0;
     clearTimeout(settle);
-    goal=reduced.matches ? index : position;
-    settle=setTimeout(() => { goal=index; render(); }, 125);
+    goal=reduced.matches ? Math.round(at) : at;
+    settle=setTimeout(()=>{ goal=Math.round(position); render(); },160);
     render();
   }
   function measure() {
     start=Math.max(0,stage.offsetHeight-innerHeight);
-    length=distance.offsetHeight;
+    length=$("#distance").offsetHeight;
     stage.style.top=(-start)+"px";
     syncScroll();
   }
   function go(step) {
-    if (document.body.classList.contains("signing-in")) return;
-    const next = (step+fields.length)%fields.length;
-    spinTarget=targetPitch=0;
-    render();
+    if (signingIn()) return;
+    const next=(step+steps.length)%steps.length;
+    targetSpin=targetTilt=0;
     window.scrollTo({top:next ? start+length*next/last : 0,
       behavior:reduced.matches ? "instant" : "smooth"});
+    render();
+  }
+  function playLabel() {
+    $("#play").setAttribute("aria-pressed",String(playing));
+    $("#play span").textContent=playing ? t("Pause","रोकें") : t("Play tour","टूर देखें");
+  }
+  function pause() {
+    clearTimeout(playTimer);
+    playing=false;
+    if (t) playLabel();
+  }
+  function play() {
+    playing=true;
+    playLabel();
+    let step=index===last ? 0 : index+1;
+    const advance=()=>{
+      go(step);
+      if (step===last) return pause();
+      const delay=step===0 ? 2200 : 4800;
+      step++;
+      playTimer=setTimeout(advance,delay);
+    };
+    advance();
   }
   function reset() {
+    pause();
     clearTimeout(settle);
-    index=position=goal=camera=spin=spinTarget=pitch=targetPitch=0;
-    $(".progress").style.transform="scaleX(0)";
-    scene.classList.remove("moving");
+    index=position=goal=camera=velocity=spin=targetSpin=tilt=targetTilt=0;
     describe();
     measure();
     render();
   }
-  $("#explore").onclick = () => go(index+1);
-  fields.forEach((button,i) => button.onclick = () => go(i));
-  $("#previous").onclick = () => go(index-1);
-  $("#next").onclick = () => go(index+1);
-  scene.addEventListener("keydown", event => {
+  $("#play").onclick=()=>playing ? pause() : play();
+  $("#explore").onclick=()=>{ pause(); if (index===last) openReport(); else go(index+1); };
+  steps.forEach((button,i)=>button.onclick=()=>{ pause(); go(i); });
+  $("#previous").onclick=()=>{ pause(); go(index-1); };
+  $("#next").onclick=()=>{ pause(); go(index+1); };
+  $(".rail").onkeydown=event=>{
     if (!["ArrowLeft","ArrowRight"].includes(event.key)) return;
     event.preventDefault();
-    const next=(index+(event.key==="ArrowLeft"?last:1))%fields.length;
+    pause();
+    const next=(index+(event.key==="ArrowLeft"?last:1))%steps.length;
+    if (steps.includes(event.target)) steps[next].focus({preventScroll:true});
     go(next);
-    if (fields.includes(event.target)) fields[next].focus({preventScroll:true});
-  });
+  };
   window.addEventListener("scroll",syncScroll,{passive:true});
   window.addEventListener("resize",measure);
+  for (const event of ["wheel","touchstart"]) {
+    window.addEventListener(event,e=>{ if (playing && !e.target.closest("#play")) pause(); },{passive:true});
+  }
+  document.addEventListener("keydown",e=>{
+    if (["Home","End","ArrowUp","ArrowDown","PageUp","PageDown","Escape"].includes(e.key)) pause();
+  });
+  document.addEventListener("visibilitychange",()=>{ if (document.hidden) pause(); });
   if ("ResizeObserver" in window) new ResizeObserver(measure).observe(stage);
-  reduced.addEventListener("change",() => { goal=index; render(); });
+  reduced.addEventListener("change",()=>{ goal=Math.round(position); render(); });
 
-  canvas.addEventListener("pointerdown", event => {
-    if (!event.isPrimary || event.button!==0 || drag) return;
+  canvas.addEventListener("pointerdown",event=>{
+    if (!event.isPrimary || event.button!==0 || drag || index!==0) return;
+    pause();
     canvas.setPointerCapture(event.pointerId);
     drag={id:event.pointerId,x:event.clientX,y:event.clientY,spin};
     scene.classList.add("dragging");
   });
-  canvas.addEventListener("pointermove", event => {
+  canvas.addEventListener("pointermove",event=>{
+    if (index!==0) return;
     if (!drag && event.pointerType==="mouse" && !reduced.matches) {
-      targetPitch=.09*(.5-event.offsetY/canvas.clientHeight);
+      targetTilt=.09*(.5-event.offsetY/canvas.clientHeight);
+      targetSpin=.28*(.5-event.offsetX/canvas.clientWidth);
       render();
     }
     if (event.pointerId!==drag?.id) return;
-    spinTarget=drag.spin+(drag.x-event.clientX)/canvas.clientWidth*6;
-    targetPitch=Math.max(-.09, Math.min(.23,(event.clientY-drag.y)/canvas.clientHeight));
+    targetSpin=drag.spin+(drag.x-event.clientX)/canvas.clientWidth*6;
+    targetTilt=Math.max(-.09, Math.min(.23,(event.clientY-drag.y)/canvas.clientHeight));
     render();
   });
-  canvas.addEventListener("pointerleave", () => { targetPitch=0; render(); });
-  canvas.addEventListener("lostpointercapture", event => {
+  canvas.addEventListener("pointerleave",()=>{ if (!drag) targetSpin=targetTilt=0; render(); });
+  canvas.addEventListener("lostpointercapture",event=>{
     if (event.pointerId!==drag?.id) return;
     drag=null;
     scene.classList.remove("dragging");
-    spinTarget=targetPitch=0;
+    targetSpin=targetTilt=0;
     render();
   });
 
-  function explain(trigger, items) {
-    const dialog = $("#info");
-    $("#info-title").textContent = trigger.textContent;
-    $("#info ol").replaceChildren(...items.map(text => {
-      const li = document.createElement("li");
-      li.textContent = text;
-      return li;
-    }));
-    dialog.showModal();
+  function explain(button,texts) {
+    pause();
+    $("#info-title").textContent=button.textContent;
+    $("#info ol").replaceChildren(...texts.map(text=>node("li",text)));
+    $("#info").showModal();
   }
-  $("#guide").addEventListener("click", event => explain(event.currentTarget, [
-    t("Photograph one product at a time. Include the label and a close-up of the price and date stamp.",
-      "एक बार में एक ही उत्पाद की फ़ोटो लें। लेबल, कीमत और तारीख की साफ़ फ़ोटो शामिल करें।"),
-    t("Compare each reading with its photo. Retake unclear details without losing the original evidence.",
-      "हर विवरण को फ़ोटो से मिलाएँ। मूल फ़ोटो रखकर अस्पष्ट हिस्से की नई फ़ोटो लें।"),
-    t("Submit the inspection. A supervisor can review the evidence and track any follow-up.",
-      "निरीक्षण जमा करें। पर्यवेक्षक साक्ष्य की समीक्षा और आगे की कार्रवाई देख सकते हैं।"),
+  $("#guide").onclick=()=>{ pause(); FieldGuide.move("examples"); };
+  $("#team-link").onclick=()=>{ pause(); FieldGuide.move("teams"); };
+  $(".scroll-link").onclick=()=>{ pause(); FieldGuide.move("examples"); };
+  $("#help").onclick=()=>explain($("#help"),t([
+    "This tour replays a sample scan. It uses no camera and saves nothing to your history.",
+    "Sign in with your assigned ID. Ask your supervisor or administrator for access or a password reset."
+  ],[
+    "यह टूर एक नमूना स्कैन दिखाता है। यह कैमरे का उपयोग नहीं करता और इतिहास में कुछ नहीं जोड़ता।",
+    "दी गई आईडी से साइन इन करें। खाते या नए पासवर्ड के लिए पर्यवेक्षक या व्यवस्थापक से संपर्क करें।"
   ]));
-  $("#help").addEventListener("click", event => explain(event.currentTarget, [
-    t("Scroll or choose a step to see a label example. Drag a package to turn it. The examples use no camera.",
-      "स्क्रॉल करें या कोई चरण चुनें। पैकेट घुमाने के लिए खींचें। उदाहरणों में कैमरे का उपयोग नहीं होता।"),
-    t("Sign in with your assigned role and ID. Ask your supervisor or administrator for access or a password reset.",
-      "अपनी भूमिका और आईडी से साइन इन करें। खाते या नए पासवर्ड के लिए पर्यवेक्षक या व्यवस्थापक से संपर्क करें।"),
-  ]));
-
   function translate(translateText) {
     t=translateText;
+    FieldGuide.translate(t);
     $("nav").setAttribute("aria-label",t("Main","मुख्य"));
-    $("#guide").textContent=t("How it works","कैसे काम करता है");
+    $("#guide").textContent=t("How it works","प्रक्रिया");
+    $("#sample").textContent=t("Sample report","नमूना रिपोर्ट");
     $("#help").textContent=t("Help","मदद");
-    $("#info button").setAttribute("aria-label",t("Close","बंद करें"));
-    scene.setAttribute("aria-label",t("Interactive label examples","लेबल के उदाहरण"));
+    all(".close").forEach(el=>el.setAttribute("aria-label",t("Close","बंद करें")));
+    scene.setAttribute("aria-label",t("Sample inspection","नमूना निरीक्षण"));
     $("#previous").setAttribute("aria-label",t("Previous step","पिछला चरण"));
     $("#next").setAttribute("aria-label",t("Next step","अगला चरण"));
-    $(".readings").setAttribute("aria-label",t("Inspection steps","निरीक्षण के चरण"));
-    $(".scan-status").textContent=t("Drag to rotate","खींचकर घुमाएँ");
+    $(".steps").setAttribute("aria-label",t("Walkthrough","निरीक्षण के चरण"));
     chapters=t([
-      ["Overview","Every label","in focus.","Photograph a package, check the printed details and send the evidence for review with CompliScan.","Scroll to explore","A carton, a bottle and a can"],
-      ["Net quantity","Capture","the label.","Photograph one product at a time. Keep the quantity and its unit in the frame.","Check the price","Oat carton"],
-      ["MRP","Check","the price.","Match the reading to the price on the bottle. Add a close-up if a digit is hard to read.","Review the date","Body wash bottle"],
-      ["Packed on","Review","the date.","Check the packing date against the photo. Send both to your supervisor for review.","Back to top","Coffee can"]
+      ["Package inspection","Scan labels.","Spot gaps.","Check printed declarations, flag missing details and turn your photos into an inspection report.","Start sample scan","Drag to rotate"],
+      ["Text recognition","Read the","label.","CompliScan reads the photo and links each value to the printed text. Select a reading to see its source.","Check declarations","Select a reading"],
+      ["Declaration checks","Find what’s","missing.","The scan couldn’t confirm the manufacturer, address or consumer contact. Add a photo of the contact panel.","Generate report","Review needed"],
+      ["Inspection report","Share the","findings.","The report keeps the readings, the original photo and the open questions together for your supervisor.","Open report","Sample report"]
     ],[
-      ["परिचय","हर लेबल","साफ़ पढ़ें।","CompliScan से पैकेट की फ़ोटो लें, छपे विवरण जाँचें और साक्ष्य समीक्षा के लिए भेजें।","नीचे स्क्रॉल करें","डिब्बा, बोतल और कैन"],
-      ["शुद्ध मात्रा","लेबल की","फ़ोटो लें।","एक बार में एक ही पैकेट लें। पूरा लेबल फ़्रेम में रखें ताकि वज़न और इकाई साफ़ दिखें।","कीमत जाँचें","ओट्स का डिब्बा"],
-      ["एमआरपी","कीमत","जाँचें।","CompliScan की रीडिंग का बोतल पर छपी कीमत से मिलान करें। अंक धुँधले हों तो पास से फ़ोटो लें।","तारीख देखें","बॉडी वॉश की बोतल"],
-      ["पैकिंग","तारीख","देखें।","जमा करने से पहले पैकिंग की तारीख फ़ोटो से मिलाएँ। पर्यवेक्षक दोनों को साथ देख सकते हैं।","ऊपर जाएँ","कॉफ़ी का कैन"]
+      ["पैकेज निरीक्षण","लेबल पढ़ें।","कमी पहचानें।","छपे विवरण जाँचें, अधूरी जानकारी पहचानें और फ़ोटो से निरीक्षण रिपोर्ट बनाएँ।","नमूना स्कैन करें","खींचकर घुमाएँ"],
+      ["टेक्स्ट पहचान","लेबल","पढ़ें।","CompliScan फ़ोटो पढ़कर हर विवरण को छपे टेक्स्ट से जोड़ता है। जगह देखने के लिए रीडिंग चुनें।","विवरण जाँचें","रीडिंग चुनें"],
+      ["विवरण की जाँच","क्या छूट","गया?","फ़ोटो में तीन विवरण नहीं मिले। निर्णय से पहले अधिकारी पास से नई फ़ोटो ले सकते हैं।","रिपोर्ट बनाएँ","समीक्षा ज़रूरी"],
+      ["निरीक्षण रिपोर्ट","निष्कर्ष","साझा करें।","रिपोर्ट में रीडिंग, मूल फ़ोटो और बाकी सवाल एक साथ होते हैं ताकि पर्यवेक्षक जाँच सकें।","रिपोर्ट खोलें","नमूना रिपोर्ट"]
     ]);
-    fields.forEach((button,i) => {
-      const name=chapters[i][0];
-      button.querySelector("span").textContent=name;
-      button.setAttribute("aria-label",name+(i?" · "+values[i]:""));
-    });
+    const labels=t(["Overview","Scan label","Check details","Report"],["परिचय","स्कैन","जाँच","रिपोर्ट"]);
+    steps.forEach((button,i)=>button.querySelector("span").textContent=labels[i]);
+    buildEvidence();
+    buildReport();
+    playLabel();
     describe();
   }
   translate.reset=reset;

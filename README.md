@@ -10,7 +10,9 @@ The application screens label evidence. Every enforcement decision requires huma
 
 [Inspection checks](https://github.com/sawaransh/CompliScan/actions/workflows/screening.yml) · [Date benchmark](benchmarks/india/ink.md)
 
-Scroll through the homepage to see how an officer checks quantity, price and packing date on different products. Drag to turn the packaging or use the step controls. The examples run in the browser without opening the camera or creating an inspection.
+Choose **Start sample scan** to step through an inspection, or **Play tour** to watch it. Select a reading to see the printed evidence. The sample report shows which details need a clearer photo and includes the label when printed. The tour replays a scan of the [synthetic shampoo label](sample_images/sample_missing_fields.png) without opening the camera, creating a case or starting the API.
+
+Scroll past the report to compare a price conflict, an incomplete photo and a clear label. Switch between Officer and Supervisor to explore the two workflows with example data.
 
 Choose **Sign in** to select your role. Returning users can open the direct sign-in link.
 
@@ -175,6 +177,8 @@ python scripts/smoke_test.py
 python -m unittest discover -s tests -v
 (cd finetuneocr/project/backend && python -m unittest discover -s tests -v)
 node --test tests/*.test.cjs
+node --check static/inspection-example.js
+node --check static/field-guide.js
 node --check static/package-scene.js
 node --check static/home.js
 node --check static/camera.js
@@ -184,9 +188,11 @@ node --check static/app.js
 node --check static/supervise/dashboard.js
 ```
 
+To refresh the public OCR replay, run `python scripts/build_inspection_example.py` in the embedded RapidOCR environment. The script reads only the three synthetic label fixtures in `sample_images`. Review any changes to readings and source boxes before release.
+
 With Playwright and Chromium installed, run the browser checks using local fixtures. These scripts block external requests.
 
-- `node scripts/check_homepage.cjs` checks the public page at eight widths, including native scrolling, package rotation, motion preferences, keyboard navigation and the transition to sign-in.
+- `node scripts/check_homepage.cjs` checks the public page at eight widths, including scrolling, rotation, evidence highlights, report preview, sample comparisons, roles, motion preferences, keyboard navigation and sign-in.
 - `node scripts/check_officer_dashboard.cjs` verifies the officer dashboard at seven screen widths.
 - `node scripts/check_supervisor_dashboard.cjs` checks sign-in, filters, navigation, loading failures and team controls.
 
