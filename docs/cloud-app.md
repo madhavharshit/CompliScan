@@ -8,7 +8,7 @@ Select the role on the login page. Each account needs an ID and a password. A fr
 
 - Supervisors can change their password under **Settings**. This signs out their existing sessions.
 - Under **Team Management**, add an officer with a unique ID and password. To reset a password, edit the officer. An empty reset field keeps the existing password. Password changes and suspension revoke officer sessions.
-- Both passwords must be distinct at setup and contain 8 to 256 characters. Choose long, unique passphrases. The two Render settings initialize fresh accounts. Editing them alone does not reset existing accounts. Keep the supervisor password in a password manager. There is no email recovery flow.
+- Use two different single-line passwords of 8 to 256 characters at setup. Choose long, unique passphrases. The two Render settings initialize fresh accounts. Editing them alone does not reset existing accounts. Keep the supervisor password in a password manager. There is no email recovery flow.
 - Suspending an officer retains the account ID and inspection records. The officer's name alone cannot grant access.
 
 ## Storage and privacy

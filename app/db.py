@@ -81,7 +81,9 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 def valid_password(value):
-    return isinstance(value, str) and len(value.strip()) >= 8 and len(value) <= 256
+    # HTML password fields discard CR and LF before submitting a login.
+    return (isinstance(value, str) and len(value.strip()) >= 8 and len(value) <= 256
+            and "\n" not in value and "\r" not in value)
 
 
 def bootstrap_credentials():
