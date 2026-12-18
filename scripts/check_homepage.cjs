@@ -77,6 +77,22 @@ async function check(browser, width) {
     await layout();
   };
   assert.ok(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight*2));
+  if (motion && width !== 680) {
+    // Pausing between chapters must not make the package snap back to its start.
+    await page.evaluate(() => scrollTo(0, document.querySelector("#distance").offsetHeight * .11));
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector("canvas.product");
+      const progress = parseFloat(document.querySelector(".progress").style.transform.slice(7));
+      return canvas.width === 1280 && progress > .27 && progress < .36;
+    });
+    const paused = await find(".progress").evaluate(el => el.style.transform);
+    await page.waitForTimeout(250);
+    assert.equal(await find(".progress").evaluate(el => el.style.transform), paused);
+    await page.evaluate(() => scrollBy(0, -3));
+    await page.waitForFunction(old => document.querySelector(".progress").style.transform !== old, paused);
+    await page.evaluate(() => scrollTo(0, 0));
+    await step(0);
+  }
   await find("#explore").press("Enter");
   await step(1);
   assert.notDeepEqual(await sample(), front);
@@ -146,17 +162,29 @@ async function check(browser, width) {
     await scrollChapter("#examples", .5, '[data-view="incomplete"]');
     await scrollChapter("#examples", .95, '[data-view="clear"]');
     await scrollChapter("#examples", .15, '[data-view="conflict"]');
-    await page.waitForFunction(() => +getComputedStyle(document.querySelector(".label-face"), "::after").opacity > .5);
-    const box = await find(".lightbox").boundingBox();
-    for (const mark of await find(".marks i").all()) {
-      const reading = await mark.boundingBox();
-      assert.ok(reading.y >= box.y && reading.y + reading.height <= box.y + box.height);
-    }
   }
+  const readings = { conflict: ["₹99","₹109"], incomplete: ["₹249","07/2026"], clear: ["150 ml","₹299"] };
   for (const key of ["clear","incomplete","conflict"]) {
     await find("[data-case="+key+"]").click();
     assert.ok(await find("#case-"+key).isVisible());
+    const visible = find('.study[aria-hidden="false"]');
+    assert.equal(await visible.getAttribute("data-sample"), key);
+    assert.deepEqual(await visible.locator("dd").allTextContents(), readings[key]);
+    await visible.locator("img").evaluate(el => el.decode());
+    await find("#enlarge").click();
+    await find("#enlarged[open]").waitFor();
     await find("#case-image").evaluate(el=>el.decode());
+    assert.equal(await find("#label-title").textContent(), await find("#case-name").textContent());
+    assert.equal(await find(".marks i").count(), key === "clear" ? 3 : 2);
+    assert.ok(await find("#case-image").evaluate(image => {
+      const box = image.getBoundingClientRect();
+      return [...document.querySelectorAll(".marks i")].every(mark => {
+        const reading = mark.getBoundingClientRect();
+        return reading.width > 0 && reading.left >= box.left && reading.right <= box.right &&
+          reading.top >= box.top && reading.bottom <= box.bottom;
+      });
+    }));
+    await page.keyboard.press("Escape");
     await layout();
   }
   await find("[data-case=conflict]").press("ArrowLeft");
@@ -209,7 +237,7 @@ async function check(browser, width) {
   if (guided) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.waitForFunction(() => !document.querySelector(".pinned"));
-    assert.equal(await find(".paper").evaluate(el => getComputedStyle(el).transform), "none");
+    assert.ok(await find(".study, .pack-art").evaluateAll(els => els.every(el => getComputedStyle(el).transitionDuration === "0s")));
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await find("#teams.pinned").waitFor();
   }

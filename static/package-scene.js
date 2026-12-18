@@ -148,7 +148,7 @@ const PackageScene = (() => {
       ctx.fillText("LOT   0248",0,21);
       ctx.restore();
     }
-    function cylinder(yaw,pitch,bottle) {
+    function cylinder(yaw,pitch,bottle,moving) {
       const s=Math.sin(pitch), c=Math.cos(pitch);
       const r=bottle ? 99 : 136, top=bottle ? -110 : -150, base=bottle ? 195 : 150;
       function ring(y,radius,tone) {
@@ -191,7 +191,10 @@ const PackageScene = (() => {
         ring(top-28,r-14,"#284258");
       }
       const label=textures[bottle?2:3];
-      const steps=Math.min(300, Math.round(r*canvas.width/440)), dx=2*r/steps;
+      // At speed a strip covers about two CSS pixels. Restore fine print
+      // at full resolution on the last frame, including single-frame changes.
+      const steps=moving ? r : Math.min(300, Math.round(r*canvas.width/440));
+      const dx=2*r/steps;
       const mid=label.width*(.5+yaw/tau);
       // Each vertical strip has its own arc length and depth.
       for(let i=0;i<steps;i++) {
@@ -216,7 +219,13 @@ const PackageScene = (() => {
       ctx.fillRect(-1,-1,2,2);
       ctx.restore();
     }
-    return function draw(position,spin,hover) {
+    const stillWidth=canvas.width, stillHeight=canvas.height;
+    return function draw(position,spin,hover,moving) {
+      const width=moving ? 720 : stillWidth;
+      if (canvas.width!==width) {
+        canvas.width=width;
+        canvas.height=width*stillHeight/stillWidth;
+      }
       ctx.setTransform(canvas.width/640,0,0,canvas.height/560,canvas.width/2,canvas.height/2);
       ctx.clearRect(-320,-280,640,560);
       const focus=smooth(position), check=smooth(position-1), file=smooth(position-2);
@@ -241,10 +250,10 @@ const PackageScene = (() => {
       place(left,15-35*focus,.86-.18*focus,-.10-.14*focus,spread,
         () => carton(.42+spin*.6-focus,pitch));
       place(right,52+25*focus,.80-.16*focus,.12+.21*focus,spread,
-        () => cylinder(-.23+spin*.8+focus,pitch,false));
+        () => cylinder(-.23+spin*.8+focus,pitch,false,moving));
       place(centre,14-25*lift-12*check,.91-.10*focus-.17*check,
         -.04-.10*focus-.14*lift,(1-check)*(1-file),
-        () => cylinder(spin+Math.PI*focus,pitch+lift*.13,true));
+        () => cylinder(spin+Math.PI*focus,pitch+lift*.13,true,moving));
     };
   }
   return { create };

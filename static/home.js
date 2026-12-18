@@ -4,6 +4,7 @@ const labelExample = (() => {
   const $ = selector => document.querySelector(selector);
   const all = selector => [...document.querySelectorAll(selector)];
   const stage = $(".stage"), scene = $(".scene"), canvas = $(".product");
+  const studio = $(".studio"), copy = $(".copy"), progress = $(".progress");
   const photo = $(".photo"), findings = $(".findings"), gaps = $(".gaps"), sheet = $(".sheet");
   const steps = all(".steps button"), last = steps.length-1;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -16,7 +17,7 @@ const labelExample = (() => {
   const report = $("#report");
   let t, chapters, draw;
   let index=0, frame=0, lastTime=0, camera=0, velocity=0, goal=0;
-  let position=0, start=0, length=0, settle, playTimer, playing=false;
+  let position=0, start=0, length=0, playTimer, playing=false;
   let drag, spin=0, tilt=0, targetSpin=0, targetTilt=0;
 
   try { draw=PackageScene.create(canvas); } catch { /* The source and report remain usable. */ }
@@ -139,33 +140,32 @@ const labelExample = (() => {
 
   // Shared depth and rotation for the package, its label and the paper report.
   // No layout measurements in this loop. Stop drawing as soon as it settles.
-  function present(at) {
+  function present(at,moving) {
     const scan=ease(at), check=ease(at-1), file=ease(at-2);
     const shown=Math.round(at);
     if (shown!==index) { index=shown; describe(); }
     const between=Math.sin(at*Math.PI)**4;
-    $(".copy").style.opacity=1-.80*between;
-    $(".progress").style.transform="scaleX("+((1+at)/steps.length)+")";
-    $(".studio").style.setProperty("--focus",scan);
-    $(".studio").style.setProperty("--check",check);
-    $(".studio").style.setProperty("--file",file);
+    copy.style.opacity=1-.25*between;
+    progress.style.transform="scaleX("+((1+at)/steps.length)+")";
+    studio.style.setProperty("--focus",scan);
+    studio.style.setProperty("--check",check);
     photo.style.opacity=ease((at-.28)*2.1)*(1-.42*file);
     photo.style.transform=`translate3d(${7-39*check+4*file}%,${2-4*scan}%,0) rotateY(${78*(1-scan)-15*check}deg) rotateZ(${-4-5*file}deg) scale(${.48+.52*scan-.12*file})`;
-    findings.style.opacity=ease((at-.54)*2.6)*(1-ease((at-1)*1.7));
+    findings.style.opacity=ease((at-.31)*4)*(1-ease((at-1.43)*4));
     findings.style.transform=`translate3d(${(1-scan)*75+check*20}%,0,0) rotateY(${(1-scan)*46}deg)`;
-    gaps.style.opacity=ease((at-1.4)*2.2)*(1-ease((at-2)*1.7));
+    gaps.style.opacity=ease((at-1.3)*4)*(1-ease((at-2.42)*4));
     gaps.style.transform=`translate3d(${(1-check)*55}%,${-file*18}%,0) rotateY(${-38*(1-check)}deg)`;
-    sheet.style.opacity=ease((at-2.18)*1.75);
+    sheet.style.opacity=ease((at-2.27)*3.8);
     sheet.style.transform=`translate3d(${(1-file)*38}%,${(1-file)*42}%,56px) rotateX(${54*(1-file)}deg) rotateY(${(1-file)*-35-7}deg) rotateZ(${(1-file)*15+3}deg)`;
-    scene.classList.toggle("moving",Math.abs(at-index)>.02);
-    if (at<2 && draw) draw(at,spin,tilt);
+    scene.classList.toggle("moving",moving);
+    if (at<2 && draw) draw(at,spin,tilt,moving || Boolean(drag));
   }
   function animate(time) {
     frame=0;
     const dt=Math.min(.05,(time-(lastTime||time-16))/1000);
     lastTime=time;
     // Exact critically damped spring. A reversal keeps the current velocity.
-    const omega=18, delta=camera-goal, change=velocity+omega*delta;
+    const omega=24, delta=camera-goal, change=velocity+omega*delta;
     const decay=Math.exp(-omega*dt);
     camera=goal+(delta+change*dt)*decay;
     velocity=(velocity-omega*change*dt)*decay;
@@ -176,8 +176,9 @@ const labelExample = (() => {
     const follow=reduced.matches || drag ? 1 : 1-Math.exp(-dt*12);
     spin+=(targetSpin-spin)*follow;
     tilt+=(targetTilt-tilt)*follow;
-    present(camera);
-    if (camera!==goal || Math.abs(spin-targetSpin)+Math.abs(tilt-targetTilt)>.001) render();
+    const moving=camera!==goal || Math.abs(spin-targetSpin)+Math.abs(tilt-targetTilt)>.001;
+    present(camera,moving);
+    if (moving) render();
     else lastTime=0;
   }
   function render() {
@@ -190,10 +191,14 @@ const labelExample = (() => {
     if (position===at) return;
     position=at;
     if (!drag) targetSpin=targetTilt=0;
-    clearTimeout(settle);
-    goal=reduced.matches ? Math.round(at) : at;
-    settle=setTimeout(()=>{ goal=Math.round(position); render(); },160);
-    render();
+    // Small resting zones keep each step readable. The same scroll position
+    // always maps to the same view, even after pausing or changing direction.
+    const step=Math.floor(at);
+    const next=reduced.matches ? Math.round(at) : step+ease((at-step-.12)/.76);
+    if (next!==goal || spin!==targetSpin || tilt!==targetTilt) {
+      goal=next;
+      render();
+    }
   }
   function measure() {
     start=Math.max(0,stage.offsetHeight-innerHeight);
@@ -233,7 +238,6 @@ const labelExample = (() => {
   }
   function reset() {
     pause();
-    clearTimeout(settle);
     index=position=goal=camera=velocity=spin=targetSpin=tilt=targetTilt=0;
     describe();
     measure();
@@ -262,7 +266,7 @@ const labelExample = (() => {
   });
   document.addEventListener("visibilitychange",()=>{ if (document.hidden) pause(); });
   if ("ResizeObserver" in window) new ResizeObserver(measure).observe(stage);
-  reduced.addEventListener("change",()=>{ goal=Math.round(position); render(); });
+  reduced.addEventListener("change",()=>{ position=-1; syncScroll(); render(); });
 
   canvas.addEventListener("pointerdown",event=>{
     if (!event.isPrimary || event.button!==0 || drag || index!==0) return;

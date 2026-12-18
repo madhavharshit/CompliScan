@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1440 720" width="1440" height="720">
+  <title>Sample packaging illustrations</title>
+  <!-- Each illustration occupies a 480 by 720 frame. Original label photos are separate. -->
+  <defs>
+    <linearGradient id="paper" x2=".96" y2=".12">
+      <stop stop-color="#edece5"/><stop offset=".035" stop-color="#fffefa"/>
+      <stop offset=".55" stop-color="#f9f7f0"/><stop offset="1" stop-color="#e6e5de"/>
+    </linearGradient>
+    <linearGradient id="shade" x2="0" y2="1">
+      <stop stop-color="#101c23" stop-opacity=".1"/><stop offset=".07" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".84" stop-color="#0f1a23" stop-opacity="0"/><stop offset="1" stop-color="#0f1a23" stop-opacity=".18"/>
+    </linearGradient>
+    <linearGradient id="fold" x2=".9" y2=".1">
+      <stop stop-color="#868880"/><stop offset=".18" stop-color="#cdcdc5"/>
+      <stop offset=".8" stop-color="#b3b3ab"/><stop offset="1" stop-color="#92958e"/>
+    </linearGradient>
+    <linearGradient id="neck">
+      <stop stop-color="#102639"/><stop offset=".17" stop-color="#22466b"/>
+      <stop offset=".3" stop-color="#355b7c"/><stop offset=".54" stop-color="#193859"/>
+      <stop offset=".93" stop-color="#0c1f33"/><stop offset="1" stop-color="#2c4564"/>
+    </linearGradient>
+    <pattern id="rib" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 0v4" stroke="#fff" stroke-opacity=".3"/><path d="M2 0v4" stroke="#071722" stroke-opacity=".55"/>
+    </pattern>
+    <pattern id="seal" width="5" height="4" patternUnits="userSpaceOnUse">
+      <path d="M0 0v4" stroke="#857866" stroke-opacity=".25"/>
+      <path d="M1 0v4" stroke="#fff" stroke-opacity=".52"/>
+    </pattern>
+    <pattern id="ink" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(33)">
+      <path d="M1 0v9M5 0v9" stroke="#fff9ea" stroke-width=".9"/>
+    </pattern>
+    <linearGradient id="glass">
+      <stop stop-color="#082b27"/><stop offset=".045" stop-color="#16443f"/>
+      <stop offset=".17" stop-color="#357066"/><stop offset=".27" stop-color="#4c8073"/>
+      <stop offset=".43" stop-color="#2b6158"/><stop offset=".76" stop-color="#103835"/>
+      <stop offset=".96" stop-color="#051d20"/><stop offset="1" stop-color="#31514d"/>
+    </linearGradient>
+    <linearGradient id="wrap">
+      <stop stop-color="#06151a" stop-opacity=".52"/><stop offset=".075" stop-color="#0c261c" stop-opacity=".13"/>
+      <stop offset=".2" stop-color="#fff" stop-opacity=".06"/><stop offset=".48" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".82" stop-color="#001920" stop-opacity=".12"/><stop offset=".97" stop-color="#091e1c" stop-opacity=".43"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".07"/>
+    </linearGradient>
+    <linearGradient id="ceramic">
+      <stop stop-color="#101d20"/><stop offset=".18" stop-color="#344142"/><stop offset=".3" stop-color="#515858"/>
+      <stop offset=".58" stop-color="#252d2a"/><stop offset=".9" stop-color="#0c191a"/><stop offset="1" stop-color="#343e3b"/>
+    </linearGradient>
+    <linearGradient id="clay">
+      <stop stop-color="#813b27"/><stop offset=".19" stop-color="#d9805a"/><stop offset=".42" stop-color="#ce714c"/>
+      <stop offset=".95" stop-color="#8e3928"/><stop offset="1" stop-color="#a9563c"/>
+    </linearGradient>
+    <linearGradient id="tube">
+      <stop stop-color="#cfbdae"/><stop offset=".07" stop-color="#f8eade"/><stop offset=".29" stop-color="#fff8f0"/>
+      <stop offset=".65" stop-color="#f4e5d8"/><stop offset=".95" stop-color="#d6c0af"/><stop offset="1" stop-color="#c1ab99"/>
+    </linearGradient>
+    <radialGradient id="sheen" cx=".3" cy=".08" r=".62">
+      <stop stop-color="#fff" stop-opacity=".32"/><stop offset=".57" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <path id="hill" d="M0 423Q30 399 63 404T122 383L181 354 202 361 249 324 284 340V467H0Z"/>
+    <path id="leaf" d="M0 0Q9 -77 53 -91Q56 -27 0 0" fill="#31685a"/>
+    <path id="bottle" d="M170 125H310V155C310 183 379 183 379 250V637Q378 682 351 684Q240 699 129 684Q102 682 101 637V250C101 183 170 183 170 155Z"/>
+    <path id="body" d="M70 64H410Q378 385 354 555Q351 569 342 573H138Q129 569 126 555Q102 385 70 64Z"/>
+  </defs>
+
+  <g font-family="Arial, sans-serif" text-anchor="middle">
+    <!-- Gable carton, with a recessed side gusset and folded paper seam. -->
+    <g transform="translate(0 3)">
+      <path d="M58 195 343 203 426 172 145 166Z" fill="#cacac0"/>
+      <path d="M343 202 426 171V642L342 680Z" fill="url(#fold)"/>
+      <path d="M58 196 103 68 383 72 343 204Z" fill="url(#paper)"/>
+      <path d="M103 68V36L383 40V72Z" fill="#f8f8f3"/>
+      <path d="M103 66 383 70M62 192 343 200" stroke="#a8a89e" stroke-width="3" opacity=".55"/>
+      <path d="M103 38 383 42V67L103 63Z" fill="url(#seal)" opacity=".66"/>
+      <path d="M343 204 383 72 426 171Z" fill="#a4a69e"/>
+      <path d="M343 204 384 129 426 171Z" fill="#7b7d78"/>
+      <path d="M343 204 384 128 383 72Z" fill="#62655e"/>
+      <path d="M343 204 383 72V40" stroke="#dcdad2" stroke-width="4" fill="none"/>
+      <path d="M426 171 383 72" stroke="#ebe9e2" stroke-width="3"/>
+      <g transform="translate(58 195) skewY(1.7)">
+        <rect width="285" height="475" rx="4" fill="url(#paper)"/>
+        <path d="M4 1H282M3 469H281" stroke="#cacbc4" stroke-width="2"/>
+        <g fill="#163b59">
+          <path d="M98 68Q131 58 152 69Q185 78 202 61Q179 72 159 60Q130 43 98 68Z"/>
+          <text x="142" y="131" font-family="Georgia, serif" font-size="59" letter-spacing="-3">Heritage</text>
+          <text x="146" y="169" font-size="20" letter-spacing="8" font-weight="600">MILK</text>
+        </g>
+        <circle cx="188" cy="270" r="40" fill="#c6904a"/>
+        <path d="M0 304 47 263 92 291 118 270 195 329 262 276 285 293V470H0Z" fill="#b3c7c7"/>
+        <path d="M0 316 47 264 33 303 89 323 118 271 123 311 181 359 285 299V468H0Z" fill="url(#ink)"/>
+        <path d="M0 322Q79 302 171 362L285 308V470H0Z" fill="#437186"/>
+        <use xlink:href="#hill" fill="#1c4b65"/><use xlink:href="#hill" fill="url(#ink)" opacity=".55"/>
+        <path d="M0 380Q80 332 285 438V475H0Z" fill="#143c59"/>
+        <text x="142" y="442" font-size="19" letter-spacing="2" fill="#fff">500 ml</text>
+        <path d="M0 0V472M284 4V472" stroke="#fff" opacity=".48" stroke-width="2"/>
+        <rect width="285" height="475" rx="4" fill="url(#shade)"/>
+      </g>
+      <path d="M343 513 426 476V642L343 680Z" fill="#142f44"/>
+      <g transform="translate(355 232) skewY(-20)" fill="#454f4e">
+        <path d="M0 0H59V6H0ZM0 15H43V18H0ZM0 28H56V30H0ZM0 35H52V37H0ZM0 42H56V44H0Z"/>
+        <path d="M0 75H57M0 86H47M0 97H55M0 108H46M0 119H54M0 130H54M0 141H48" stroke="#7d817b" stroke-width="2"/>
+        <rect y="171" width="57" height="56" rx="2" fill="#eeeae1"/>
+        <rect x="4" y="177" width="49" height="43" fill="url(#rib)"/>
+      </g>
+      <g transform="translate(207 125) rotate(3)">
+        <ellipse cy="11" rx="60" ry="43" fill="#b8b9b1"/>
+        <ellipse cy="6" rx="58" ry="41" fill="#fefef9"/>
+        <path d="M-51 -10H51V10A51 33 0 0 1 -51 10Z" fill="url(#neck)"/>
+        <path d="M-51 -10H51V10A51 33 0 0 1 -51 10Z" fill="url(#rib)"/>
+        <ellipse cy="-10" rx="51" ry="34" fill="#193853" stroke="#647486" stroke-width="1.6"/>
+        <ellipse cy="-10" rx="45" ry="29" stroke="#112942" fill="none"/>
+      </g>
+    </g>
+
+    <!-- Shampoo bottle. -->
+    <g transform="translate(480)">
+      <use xlink:href="#bottle" fill="url(#glass)"/>
+      <use xlink:href="#bottle" fill="url(#sheen)"/>
+      <rect x="159" y="38" width="162" height="104" rx="10" fill="url(#ceramic)"/>
+      <rect x="159" y="48" width="162" height="81" fill="url(#rib)"/>
+      <ellipse cx="240" cy="39" rx="79" ry="7" fill="#313e3b" stroke="#73837e"/>
+      <path d="M160 130Q240 137 320 130" stroke="#102725" stroke-width="4"/>
+      <path d="M101 278Q240 289 379 278V592Q239 619 101 592Z" fill="#f3efdc"/>
+      <g fill="#163f35">
+        <text x="240" y="369" font-family="Georgia,serif" font-size="53" letter-spacing="-2.5">FreshGlow</text>
+        <text x="243" y="401" font-size="15" letter-spacing="5">SHAMPOO</text>
+        <text x="240" y="574" font-size="19" letter-spacing="2">200 ml</text>
+        <path d="M180 478H300M186 485H294" stroke="#ab8651" stroke-width="2"/>
+        <use xlink:href="#leaf" transform="translate(240 535) rotate(-32)"/>
+        <use xlink:href="#leaf" transform="translate(233 535) rotate(19) scale(.79)"/>
+        <use xlink:href="#leaf" transform="translate(241 535) scale(-.8 .8) rotate(21)"/>
+      </g>
+      <use xlink:href="#bottle" fill="url(#wrap)"/>
+      <path d="M128 250Q129 224 151 207M128 264V535" stroke="#fff" opacity=".13" stroke-width="6" stroke-linecap="round" fill="none"/>
+      <path d="M123 674Q233 693 357 674" stroke="#082222" opacity=".6" stroke-width="7" fill="none"/>
+    </g>
+
+    <!-- Face wash tube. -->
+    <g transform="translate(960)">
+      <rect x="132" y="547" width="216" height="135" fill="url(#clay)" rx="22"/>
+      <path d="M132 620Q240 633 348 620" fill="none" stroke="#653728" stroke-width="3"/>
+      <path d="M213 626Q240 654 267 626" fill="#843d2c" opacity=".72"/>
+      <use xlink:href="#body" fill="url(#tube)"/>
+      <use xlink:href="#body" fill="url(#shade)"/>
+      <rect x="70" y="35" width="340" height="35" rx="3" fill="#f5e8d8"/>
+      <rect x="70" y="38" width="340" height="30" fill="url(#seal)"/>
+      <path d="M70 68H410" stroke="#d2bcaa" stroke-width="3"/>
+      <g fill="#71321d">
+        <text x="240" y="210" font-family="Georgia, serif" font-size="67" letter-spacing="-3">PureSip</text>
+        <text x="243" y="252" font-size="16" letter-spacing="6">FACE WASH</text>
+        <circle cx="240" cy="382" r="75" fill="#ca714d"/>
+        <path d="M164 402Q213 390 238 377T316 359V394Q277 394 233 414T166 427Z" fill="#f6dbbf"/>
+        <text x="240" y="523" font-size="19" letter-spacing="2">150 ml</text>
+      </g>
+    </g>
+  </g>
+</svg>

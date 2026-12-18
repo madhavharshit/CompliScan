@@ -10,7 +10,7 @@ const FieldGuide = (() => {
     conflict:{
       image:"conflict", title:"Heritage Milk",
       boxes:[[138,420,282,450],[513,421,649,445]],
-      result:["Two MRP readings · ₹99 and ₹109","दो कीमतें · ₹99 और ₹109"]
+      result:["Price conflict · verify the pack","अलग-अलग कीमतें · पैकेट की जाँच करें"]
     },
     incomplete:{
       image:"label", title:"FreshGlow Shampoo",
@@ -25,6 +25,7 @@ const FieldGuide = (() => {
   };
   const board=$(".evidence-board");
   const buttons=all("[data-case]");
+  const studies=all("[data-sample]");
   const roles=all(".switch-role button");
   const instructions=all(".role-steps"), screens=all(".handset img");
   let t;
@@ -34,6 +35,8 @@ const FieldGuide = (() => {
     image.src="/static/img/example-"+sample.image+".png";
     image.alt=sample.title;
     board.dataset.view=key;
+    $("#enlarged").dataset.source=key;
+    studies.forEach(study=>study.setAttribute("aria-hidden",String(study.dataset.sample!==key)));
     $("#case-name").textContent=sample.title;
     const number=buttons.findIndex(button=>button.dataset.case===key)+1;
     $(".folio").textContent=[number,buttons.length].map(n=>String(n).padStart(2,"0")).join(" / ");
@@ -55,8 +58,6 @@ const FieldGuide = (() => {
   $("#enlarge").onclick=()=>{
     const image=$("#case-image");
     $("#label-title").textContent=image.alt;
-    $("#enlarged img").src=image.src;
-    $("#enlarged img").alt=image.alt;
     $("#enlarged").showModal();
     $("#enlarged").scrollTop=0;
   };
@@ -79,16 +80,9 @@ const FieldGuide = (() => {
     function choose(index,manual=false) {
       if (manual) { scene.manual=true; schedule(); }
       if (scene.index===index) return;
-      const direction=Math.sign(index-scene.index);
       if (controls===buttons) $(".evidence-status").setAttribute("aria-live",manual ? "polite" : "off");
       scene.index=index;
       select(index);
-      if (controls!==buttons) return;
-      const image=$(".label-face");
-      if (reduced.matches || !image.animate) return;
-      image.animate([
-        {offset:0,transform:`perspective(850px) translateX(${direction*8}%) rotateY(${direction*16}deg)`,opacity:.44},
-      ],{duration:430,easing:"cubic-bezier(.22,.75,.25,1)"});
     }
     controls.forEach((button,i)=>{
       button.onclick=()=>choose(i,true);
@@ -158,18 +152,13 @@ const FieldGuide = (() => {
     const progress=distance ? clamp((-top-offset)/distance) : 0;
     const leave=ease((-top-offset-distance)/innerHeight);
     enter(section,entry);
-    const travel=scene===team ? .68 : .28;
-    section.style.setProperty("--drift",entry-leave+(distance ? travel*(1-progress*2) : 0));
+    if (scene===team) section.style.setProperty("--drift",entry-leave+(distance ? .68*(1-progress*2) : 0));
     if (distance && !scene.manual && !$("#enlarged").open) {
-      scene.choose(Math.round(progress*(controls.length-1)));
+      // Ignore small reversals near a boundary from a coasting trackpad.
+      const nearest=progress*(controls.length-1);
+      if (Math.abs(nearest-scene.index)>.55) scene.choose(Math.round(nearest));
     }
-    if (scene===labels) {
-      section.style.setProperty("--progress",progress);
-      const scan=distance ? progress*2 : 1-entry;
-      const sweep=distance ? Math.abs(scan-Math.round(scan))*2 : scan;
-      section.style.setProperty("--sweep",sweep-.5);
-      section.style.setProperty("--beam",scene.manual ? 0 : ease(Math.min(sweep,1-sweep)*5));
-    }
+    if (scene===labels) section.style.setProperty("--progress",progress);
   }
 
   // Native scroll provides the positions. Use a short time-based follow for fast

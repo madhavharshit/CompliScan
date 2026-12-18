@@ -12,7 +12,7 @@ The application screens label evidence. Every enforcement decision requires huma
 
 Choose **Start sample scan** to step through an inspection, or **Play tour** to watch it. Select a reading to see the printed evidence. The sample report shows which details need a clearer photo and includes the label when printed. The tour replays a scan of the [synthetic shampoo label](sample_images/sample_missing_fields.png) without opening the camera, creating a case or starting the API.
 
-Scroll past the report to compare two prices on one pack, an incomplete photo and a clear label. Choose **Enlarge** to see the full source. Switch between **Officer** and **Supervisor** to see how a report moves from the field to review.
+Scroll past the report to compare two prices on one pack, an incomplete photo and a clear label. The product illustrations summarize the readings. Choose **View label** to check the highlighted details on the original sample. Switch between **Officer** and **Supervisor** to see how a report moves from the field to review.
 
 Swipe across either preview, select a label or role, or use the left and right arrow keys on its controls. Your choice stays in place until you leave that section. Short screens and reduced-motion mode keep the controls available without holding the section in place.
 

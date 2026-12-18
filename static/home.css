@@ -121,7 +121,6 @@ h1 {
   container-type:inline-size;
   --focus:0;
   --check:0;
-  --file:0;
 }
 .plinth {
   position:absolute; inset:72% 1% 3%;

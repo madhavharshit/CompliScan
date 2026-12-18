@@ -11,7 +11,7 @@ PUBLIC_ORIGIN = "https://compliscan-app.vercel.app"
 # Match only retired production hosts. Preview deployments must stay independent.
 LEGACY_HOSTS = ("compliscan-sih.vercel.app", "compliscan-sih-demo.vercel.app")
 STATIC_EXTENSIONS = {".html", ".js", ".css", ".png", ".ico", ".webp", ".woff2"}
-EXTRA_ASSETS = {"static/fonts/geist-OFL.txt", "static/img/scan-mark.svg"}
+EXTRA_ASSETS = {"static/fonts/geist-OFL.txt", "static/img/scan-mark.svg", "static/img/sample-packs.svg"}
 
 
 def build(origin, out):

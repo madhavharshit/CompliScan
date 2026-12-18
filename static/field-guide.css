@@ -49,10 +49,9 @@
 /* Keep the tallest translation in flow so a new reading never moves the scroll stops. */
 .case-notes p[hidden],.role-steps[hidden] { display:block !important; visibility:hidden; }
 .case-notes p,.questions p { color:var(--muted); line-height:1.65; font-size:clamp(16px,1.2vw,18px); }
-/* The viewport is a crop of the source. Enlarge always opens the full image. */
+/* The product study is illustrative. View label opens the original evidence. */
 .evidence-board {
   --mark:#994322;
-  --target:32%;
   position:relative;
   border-block:1px solid #b4bdba;
 }
@@ -62,28 +61,50 @@
 #enlarge { font-size:14px; min-height:44px; gap:7px; color:var(--scan); }
 #enlarge:hover { text-decoration:underline; text-underline-offset:4px; }
 .lightbox {
-  position:relative; overflow:hidden; isolation:isolate;
-  aspect-ratio:1.25; background:#f1eee5; border-radius:4px;
+  position:relative; overflow:hidden; isolation:isolate; container-type:inline-size;
+  aspect-ratio:1.25; background:#edece6; border-radius:8px;
 }
-.lightbox::after {
-  content:""; position:absolute; inset:14px; pointer-events:none;
-  --hairline:linear-gradient(#234642,#234642);
-  background:var(--hairline) left top,var(--hairline) right top,var(--hairline) left bottom,var(--hairline) right bottom,
-             var(--hairline) left top,var(--hairline) right top,var(--hairline) left bottom,var(--hairline) right bottom;
-  background-size:17px 1.5px,17px 1.5px,17px 1.5px,17px 1.5px,1.5px 17px,1.5px 17px,1.5px 17px,1.5px 17px;
-  background-repeat:no-repeat;
+.study {
+  position:absolute; inset:0; display:flex; align-items:center; justify-content:flex-end;
+  background:radial-gradient(ellipse at 19% 18%,#fffefa 0%,transparent 76%),
+    linear-gradient(155deg,#e1e8e7 10%,#d6ddda 70%,#eef0ea);
 }
-.label-stack { width:112%; position:absolute; top:50%; left:-6%; transform:translateY(calc(-1 * var(--target))); }
-.paper,.label-face { position:relative; }
-.label-face img { width:100%; height:auto; display:block; }
-.marks i { position:absolute; outline:2px solid var(--mark); background:#d38e3833; border-radius:3px; }
+.study[data-sample=incomplete] { background:linear-gradient(130deg,#f8f7ee,#d9e3d9 74%,#e7ede3); }
+.study[data-sample=clear] { background:linear-gradient(125deg,#fcf9f2,#e9dbca 76%,#f8eee4); }
+.study[aria-hidden=true] { opacity:0; pointer-events:none; }
+.study::before,.study::after {
+  content:""; position:absolute; bottom:7%; left:10%; width:57%; height:9%;
+  background:radial-gradient(ellipse closest-side,#12232144,transparent);
+  transform:skewX(-50deg); transform-origin:bottom;
+}
+.study::after {
+  bottom:6%; left:11%; width:37%; height:5%; transform:none;
+  background:radial-gradient(ellipse closest-side,#10221fc2,transparent);
+}
+.pack-art {
+  position:absolute; height:89%; aspect-ratio:2 / 3; left:6%; bottom:5%;
+  overflow:hidden; z-index:1;
+}
+.pack-art img { display:block; width:300%; height:100%; max-width:none; }
+[data-sample=incomplete] img { transform:translateX(-33.333333%); }
+[data-sample=clear] img { transform:translateX(-66.666667%); }
+.study dl { width:34%; margin-right:7%; }
+.study dt { color:#3a504e; font-weight:520; font-size:clamp(13px,3cqw,18px); }
+.study dd {
+  margin-top:1.2cqw; font-weight:510; font-size:clamp(21px,7.2cqw,46px);
+  font-variant-numeric:tabular-nums; letter-spacing:-.038em; line-height:1.1;
+}
+.study dd + dt { border-top:1px solid #1936373d; padding-top:4cqw; margin-top:4cqw; }
+[data-sample=conflict] dd:last-child { color:#8a3e20; }
 .evidence-status { font-size:clamp(15px,1.2vw,19px); font-weight:540; min-height:66px; }
 .evidence-status::before { content:""; flex:none; width:9px; height:9px; border-radius:50%; background:var(--mark); }
-[data-view=clear] { --mark:#186355; }
-[data-view=clear] i { background:#42796222; }
-[data-view=incomplete] { --mark:#925814; }
+[data-view=clear],#enlarged[data-source=clear] { --mark:#186355; }
+[data-view=incomplete],#enlarged[data-source=incomplete] { --mark:#925814; }
 #enlarged { width:min(94%,620px); }
-#enlarged img { display:block; width:100%; height:auto; margin-top:24px; }
+#enlarged .label-face { position:relative; margin-top:24px; }
+#case-image { display:block; width:100%; height:auto; }
+.marks i { position:absolute; outline:2px solid var(--mark,#994322); background:#d38e3833; border-radius:3px; }
+#enlarged[data-source=clear] .marks i { background:#42796222; }
 
 /* A working view of the two roles, using the same synthetic cases as the browser tests. */
 #teams { background:#132d35; color:white; overflow:clip; }
@@ -159,15 +180,16 @@
   .handset img { transition:transform .72s var(--ease),opacity .54s var(--ease); }
   .switch-role::before { transition:transform .46s var(--ease); }
   .switch-role button { transition:color .24s; }
-  .cases-list button::after,.cases-list button::before,.questions summary::after {
+  .questions summary::after {
     transition:transform .45s var(--ease),background-size .36s var(--ease);
   }
-  .case-notes p:not([hidden]),.role-steps:not([hidden]) li { animation:reveal .4s var(--ease) backwards; }
+  .role-steps:not([hidden]) li { animation:reveal .4s var(--ease) backwards; }
   .role-steps li:nth-child(2) { animation-delay:55ms; }
   .role-steps li:nth-child(3) { animation-delay:110ms; }
-  .marks i { animation:draw-mark .55s var(--ease) .16s backwards; transform-origin:left; }
-  @keyframes draw-mark { from { transform:scaleX(.05); opacity:0; } }
-
+  /* Fade the two fixed size exposures together. Reversals reuse the same layers. */
+  .study { transition:opacity .32s cubic-bezier(.22,.65,.24,1); }
+  .pack-art { transition:transform .5s cubic-bezier(.22,.72,.23,1); }
+  .study[aria-hidden=true] .pack-art { transform:translateY(2.5%) scale(.955); }
   /* Only the interval between readings is sticky. Leave small windows in normal flow. */
   .sequence.pinned > .section-wrap { position:sticky; top:var(--pin-top); }
   .sequence.pinned::after { content:""; display:block; height:116svh; }
@@ -180,17 +202,8 @@
     content:""; position:absolute; bottom:0; left:0; height:3px; width:100%;
     background:var(--scan); transform:scaleX(var(--progress,0)); transform-origin:left;
   }
-  .cases,.role-copy,.instructions,#questions-title {
+  .role-copy,.instructions,#questions-title {
     transform:translateY(calc(32px * var(--entry,0)));
-  }
-  .paper {
-    transform:translateY(calc(1.5% * var(--drift,0))) scale(calc(1.02 + .06 * var(--entry,0)));
-  }
-  .label-face::after {
-    content:""; position:absolute; left:-4%; right:-4%; top:0; height:100%; pointer-events:none;
-    transform:translateY(calc(var(--target) - 50% + 50% * var(--sweep,0)));
-    background:linear-gradient(transparent 38%,#26878426 49.8%,#207977 49.8% 50.2%,transparent 50.2%);
-    opacity:var(--beam,0);
   }
   .phone {
     transform:translateY(calc(1.5% * var(--drift,0))) scale(calc(1 - var(--entry,0) * .06));
