@@ -1,8 +1,9 @@
-// Local Chromium regression checks for the public entry point and dashboard sign-in.
+// Local Chromium and WebKit regression checks for the public entry point and dashboard sign-in.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { chromium } = require("playwright");
+const { chromium, webkit } = require("playwright");
+const engine = process.argv.includes("--webkit") ? webkit : chromium;
 
 const root = path.resolve(__dirname, "..", "static");
 const origin = "https://homepage.test";
@@ -14,6 +15,7 @@ async function check(browser, width) {
   const page = await browser.newPage({
     viewport: { width, height: width===320 ? 568 : width===680 ? 390 : width < 700 ? 844 : 920 },
     hasTouch: width < 700,
+    isMobile: engine === webkit && width < 700,
     reducedMotion: motion ? "no-preference" : "reduce",
   });
   page.setDefaultTimeout(4500);
@@ -64,6 +66,7 @@ async function check(browser, width) {
   });
   const front = await sample();
   if (!motion) assert.equal(await find(".intro").evaluate(el => getComputedStyle(el).animationName), "none");
+  const stepBarHeight = await find(".steps").evaluate(el => el.offsetHeight);
   const step = async index => {
     await page.waitForFunction(i => {
       const scene = document.querySelector(".scene");
@@ -71,6 +74,9 @@ async function check(browser, width) {
       return scene.dataset.row === String(i) && !scene.classList.contains("moving") &&
         Math.abs(scrollY - (i ? Math.max(0,document.querySelector(".stage").offsetHeight-innerHeight) + distance*i/3 : 0)) < 3;
     }, index);
+    if (await find("html").getAttribute("lang") === "en") {
+      assert.equal(await find(".steps").evaluate(el => el.offsetHeight), stepBarHeight);
+    }
     assert.equal(await find(".steps [aria-pressed=true]").count(), 1);
     assert.equal(await find(".steps button").nth(index).getAttribute("aria-pressed"),"true");
     assert.ok(await find(".primary").evaluate(el => el.getBoundingClientRect().bottom >= 38));
@@ -82,7 +88,7 @@ async function check(browser, width) {
     await page.evaluate(() => scrollTo(0, document.querySelector("#distance").offsetHeight * .11));
     await page.waitForFunction(() => {
       const canvas = document.querySelector("canvas.product");
-      const progress = parseFloat(document.querySelector(".progress").style.transform.slice(7));
+      const progress = new DOMMatrix(getComputedStyle(document.querySelector(".progress")).transform).a;
       return canvas.width === 1280 && progress > .27 && progress < .36;
     });
     const paused = await find(".progress").evaluate(el => el.style.transform);
@@ -90,6 +96,19 @@ async function check(browser, width) {
     assert.equal(await find(".progress").evaluate(el => el.style.transform), paused);
     await page.evaluate(() => scrollBy(0, -3));
     await page.waitForFunction(old => document.querySelector(".progress").style.transform !== old, paused);
+    // Stop on both sides of a transition. A half-scrolled frame must
+    // neither hide the active panel nor superimpose two sets of readings.
+    for (const at of [1.45, 1.55, 2.55, 2.45]) {
+      await page.evaluate(at => scrollTo(0, document.querySelector("#distance").offsetHeight * at / 3), at);
+      await page.waitForFunction(at => {
+        const progress = new DOMMatrix(getComputedStyle(document.querySelector(".progress")).transform).a;
+        return !document.querySelector(".scene.moving") && Math.abs(progress * 4 - 1 - at) < .04;
+      }, at);
+      const expectedPanel = ["findings", "gaps", "sheet"][Math.round(at) - 1];
+      assert.deepEqual(await find(".findings, .gaps, .sheet").evaluateAll(panels =>
+        panels.filter(p => getComputedStyle(p).visibility === "visible").map(p => p.className)
+      ), [expectedPanel]);
+    }
     await page.evaluate(() => scrollTo(0, 0));
     await step(0);
   }
@@ -118,7 +137,7 @@ async function check(browser, width) {
   await find("#source").click();
   assert.ok(await find("#original").isVisible());
   await page.keyboard.press("Escape");
-  assert.equal(await page.evaluate(() => document.activeElement.id),"explore");
+  await find("#explore:focus").waitFor();
   await find(".steps button").first().click();
   await step(0);
   if (width === 390 || width === 1440) {
@@ -127,10 +146,17 @@ async function check(browser, width) {
     await page.mouse.down();
     await page.mouse.move(box.x+box.width*.28,box.y+box.height*.5,{steps:8});
     await page.waitForSelector(".scene.dragging");
-    assert.notDeepEqual(await sample(),front);
+    // A pointer event can arrive before WebKit paints the next canvas frame.
+    await page.waitForFunction(front => {
+      const canvas = document.querySelector("canvas.product");
+      const pixels = canvas.getContext("2d").getImageData(canvas.width / 2, canvas.height / 2, 8, 8).data;
+      return pixels.some((channel, i) => channel !== front[i]);
+    }, front);
     await page.mouse.up();
     await page.waitForSelector(".scene:not(.dragging)");
-    await page.mouse.wheel(0,Math.round(await find("#distance").evaluate(el => el.offsetHeight/3)));
+    // Mobile WebKit has no wheel input. Exercise the step control by touch.
+    if (engine === webkit && width === 390) await find(".steps button").nth(1).tap();
+    else await page.mouse.wheel(0,Math.round(await find("#distance").evaluate(el => el.offsetHeight/3)));
     await step(1);
     await find(".steps button").first().click();
     await step(0);
@@ -138,7 +164,7 @@ async function check(browser, width) {
   await find("#help").press("Enter");
   await find("#info[open]").waitFor();
   await page.keyboard.press("Escape");
-  assert.equal(await page.evaluate(() => document.activeElement.id), "help");
+  await find("#help:focus").waitFor();
   await find("#play").click();
   await step(1);
   await find("#play").click();
@@ -192,20 +218,26 @@ async function check(browser, width) {
   assert.equal(await find("[data-case=clear]:focus[aria-pressed=true]").count(), 1);
   if (guided) {
     await scrollChapter("#examples", .5, '[data-view="clear"]');
-    await page.waitForFunction(() => +document.querySelector("#examples").style.getPropertyValue("--progress") > .48);
+    await page.waitForFunction(() => new DOMMatrix(getComputedStyle(document.querySelector(".case-progress")).transform).a > .48);
     assert.equal(await find(".evidence-board").getAttribute("data-view"), "clear");
   }
   await find("#enlarge").click();
   await find("#enlarged[open]").waitFor();
   await page.keyboard.press("Escape");
-  assert.equal(await find("#enlarge:focus").count(), 1);
+  await find("#enlarge:focus").waitFor();
   if (guided) {
     await scrollChapter("#teams", .82, ".switch-role.review");
     await scrollChapter("#teams", .1, ".switch-role:not(.review)");
     const toggle = await find(".switch-role").boundingBox();
     const steps = await find(".instructions").boundingBox();
     assert.ok(toggle.y >= 0 && steps.y + steps.height <= page.viewportSize().height);
-    if (width === 390) {
+    if (width === 390 && engine === webkit) {
+      await find(".switch-role button").last().tap();
+      await find(".switch-role.review").waitFor();
+      await scrollChapter("#examples", .05, '[data-view="conflict"]');
+      await find("[data-case=incomplete]").tap();
+      await find('[data-view="incomplete"]').waitFor();
+    } else if (width === 390) {
       const session = await page.context().newCDPSession(page);
       const swipe = async selector => {
         const area = await find(selector).boundingBox();
@@ -294,7 +326,7 @@ async function check(browser, width) {
 }
 
 async function main() {
-  const browser = await chromium.launch();
+  const browser = await engine.launch();
   try {
     for (const width of [320, 360, 390, 680, 768, 1024, 1280, 1440]) await check(browser, width);
   } finally {

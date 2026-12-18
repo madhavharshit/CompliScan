@@ -191,9 +191,9 @@ const PackageScene = (() => {
         ring(top-28,r-14,"#284258");
       }
       const label=textures[bottle?2:3];
-      // At speed a strip covers about two CSS pixels. Restore fine print
-      // at full resolution on the last frame, including single-frame changes.
-      const steps=moving ? r : Math.min(300, Math.round(r*canvas.width/440));
+      // Keep texture reads proportional to the displayed cylinder. The final
+      // stationary frame restores fine print at the original resolution.
+      const steps=moving ? Math.ceil(r*.56) : Math.min(300, Math.round(r*canvas.width/440));
       const dx=2*r/steps;
       const mid=label.width*(.5+yaw/tau);
       // Each vertical strip has its own arc length and depth.

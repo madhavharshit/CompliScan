@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CompliScan — Product label inspections</title>
-<meta name="theme-color" content="#f1f6f8">
-<meta name="description" content="Photograph a packaged product, check the price, quantity and dates on the label, and send your findings for review with CompliScan.">
+<meta name="theme-color" content="#f7f7f3">
+<meta name="description" content="Use CompliScan to check prices, quantities and dates on packaged goods. Review unclear details and share a report with the original photos.">
 <link rel="icon" href="/static/img/scan-mark.svg">
 <link rel="apple-touch-icon" href="/static/img/logo-180.png">
 <link rel="preload" href="/static/fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -41,7 +41,7 @@
     <div class="copy">
       <p class="chapter"><i aria-hidden="true"></i><span>Package inspection</span></p>
       <h1 id="headline"><span>Read the label.</span> <span>Keep the proof.</span></h1>
-      <p class="description">Check the price, quantity and dates on a pack. Keep the original photo with every finding in your inspection report.</p>
+      <p class="description">Photograph a pack to check its price, quantity and dates. Each reading links back to your photo.</p>
     </div>
     <div class="actions">
       <button id="explore" type="button">
@@ -145,7 +145,7 @@
     <div class="progress" aria-hidden="true"></div>
   </div>
   <div class="turn">
-    <button type="button" class="scroll-link"><span data-hi="और जानें">Explore more</span> ↓</button>
+    <button type="button" class="scroll-link"><span data-hi="नमूना लेबल">See examples</span> ↓</button>
     <button type="button" id="previous" aria-label="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
     <button type="button" id="next" aria-label="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
   </div>
@@ -158,25 +158,26 @@
     <div class="section-wrap compare">
       <div class="cases">
         <p class="chapter"><i aria-hidden="true"></i><span data-hi="नमूना लेबल">Sample labels</span></p>
-        <h2 id="examples-title" data-hi="लेबल पर क्या दिखता है?">What does the label show?</h2>
+        <h2 id="examples-title" data-hi="किन बातों पर ध्यान दें?">What needs a closer look?</h2>
         <div class="cases-list" role="group" aria-labelledby="examples-title">
           <button type="button" data-case="conflict" aria-pressed="true" aria-controls="case-conflict">
             <span data-hi="एक पैकेट पर दो कीमतें">Two prices on one pack</span><span data-hi="दो कीमतें">Two prices</span>
           </button>
           <button type="button" data-case="incomplete" aria-pressed="false" aria-controls="case-incomplete">
-            <span data-hi="लेबल का हिस्सा फ़ोटो में नहीं है">Part of the label is out of view</span><span data-hi="अधूरा">Incomplete</span>
+            <span data-hi="संपर्क विवरण दिखाई नहीं देते">Contact details out of view</span><span data-hi="अधूरा">Incomplete</span>
           </button>
           <button type="button" data-case="clear" aria-pressed="false" aria-controls="case-clear">
             <span data-hi="सभी आठ जाँच सफल">All eight checks pass</span><span data-hi="पूरा">Complete</span>
           </button>
         </div>
         <div class="case-notes">
-          <p id="case-conflict" data-hi="दूध के इस पैकेट पर ₹99 और ₹109 दोनों हैं। CompliScan दोनों कीमतें रखता है ताकि अधिकारी पैकेट से मिलान कर सकें।">This milk label shows both ₹99 and ₹109. CompliScan keeps both prices so the officer can check them against the pack.</p>
-          <p id="case-incomplete" hidden data-hi="शैम्पू की फ़ोटो में संपर्क विवरण नहीं दिखते। पहली फ़ोटो रखकर उसी निरीक्षण में दूसरी तरफ़ की साफ़ फ़ोटो जोड़ें।">The shampoo photo cuts off the contact details. Keep the first photo and add a close-up of the other side to the same inspection.</p>
-          <p id="case-clear" hidden data-hi="फेस वॉश पर सातों विवरण साफ़ दिखते हैं। फ़ोटो की गुणवत्ता भी पर्याप्त है। अधिकारी अब रिपोर्ट की समीक्षा कर सकते हैं।">All seven declarations on the face wash are visible. The photo also passes the readability check. The report is ready for the officer’s review.</p>
+          <p id="case-conflict" data-hi="दूध के पैकेट पर ₹99 और ₹109 दोनों छपे हैं। रिपोर्ट में दोनों कीमतें रहती हैं ताकि अधिकारी पैकेट से मिलान कर सकें।">The milk pack shows ₹99 and ₹109. Both prices stay in the report so the officer can compare them with the pack.</p>
+          <p id="case-incomplete" hidden data-hi="कीमत और तारीख साफ़ हैं, लेकिन संपर्क विवरण फ़ोटो में नहीं हैं। इसी निरीक्षण में उनकी क्लोज़-अप फ़ोटो जोड़ें।">The price and date are clear, but the contact details are out of frame. Add a close-up to the same inspection.</p>
+          <p id="case-clear" hidden data-hi="सातों विवरण दिखते हैं और फ़ोटो साफ़ है। अब अधिकारी रिपोर्ट की समीक्षा कर सकते हैं।">All seven declarations are visible and the photo is clear. The officer can now review the report.</p>
         </div>
       </div>
       <div class="evidence-board" data-view="conflict">
+          <span class="case-progress" aria-hidden="true"></span>
         <div class="evidence-top">
           <div class="source"><span class="folio" aria-hidden="true"></span><span id="case-name"></span></div>
           <button id="enlarge" type="button" aria-haspopup="dialog">
@@ -215,7 +216,7 @@
     <div class="section-wrap workspace">
       <div class="role-copy">
         <p class="chapter"><i aria-hidden="true"></i><span data-hi="निरीक्षण टीम">Inspection teams</span></p>
-        <h2 id="teams-title" data-hi="रिपोर्ट की जाँच कौन करता है?">Who reviews the findings?</h2>
+        <h2 id="teams-title" data-hi="फ़ोटो से समीक्षा तक">From first scan to final review</h2>
         <div class="switch-role" role="group" aria-labelledby="teams-title">
           <button type="button" aria-pressed="true" data-hi="अधिकारी">Officer</button>
           <button type="button" aria-pressed="false" data-hi="पर्यवेक्षक">Supervisor</button>
@@ -223,14 +224,14 @@
       </div>
       <div class="instructions">
         <ol class="role-steps">
-          <li data-hi="एक उत्पाद की फ़ोटो लें। कीमत और तारीख पास से लें ताकि छोटे अंक भी दिखें।">Photograph the pack. Take a close-up of the price and date stamp.</li>
-          <li data-hi="मूल फ़ोटो से मिलान करें। अधूरी जानकारी के लिए उसी निरीक्षण में नई फ़ोटो जोड़ें।">Check each reading against the photo. Add another angle if needed.</li>
-          <li data-hi="रिपोर्ट भेजें और इतिहास में दोबारा जाँच वाले मामले देखें।">Send the report to your supervisor and track follow-ups in your history.</li>
+          <li data-hi="एक उत्पाद की फ़ोटो लें। कीमत और तारीख पास से लें ताकि छोटे अंक भी दिखें।">Photograph the pack, then move closer for the price and date stamp.</li>
+          <li data-hi="मूल फ़ोटो से मिलान करें। अधूरी जानकारी के लिए उसी निरीक्षण में नई फ़ोटो जोड़ें।">Match the readings to the photo. Retake any detail you can’t read.</li>
+          <li data-hi="रिपोर्ट भेजें और इतिहास में दोबारा जाँच वाले मामले देखें।">Send the report to your supervisor and track any return visits.</li>
         </ol>
         <ol class="role-steps" hidden>
-          <li data-hi="दिन चुनकर टीम के निरीक्षण और चिह्नित रिपोर्ट देखें।">Pick a day on the chart to see inspections and flagged reports.</li>
-          <li data-hi="रिपोर्ट खोलकर मूल फ़ोटो और अधिकारी के सुधार देखें।">Open a report to compare the officer’s corrections with the original evidence.</li>
-          <li data-hi="दोबारा जाँच के लिए खुले मामले और हर विज़िट की जानकारी देखें।">Track open follow-ups and review the evidence from each return visit.</li>
+          <li data-hi="दिन चुनकर टीम के निरीक्षण और चिह्नित रिपोर्ट देखें।">Select a day on the chart to see which inspections need review.</li>
+          <li data-hi="रिपोर्ट खोलकर मूल फ़ोटो और अधिकारी के सुधार देखें।">Compare the officer’s corrections with the original photos.</li>
+          <li data-hi="दोबारा जाँच के लिए खुले मामले और हर विज़िट की जानकारी देखें।">Review the evidence from each return visit.</li>
         </ol>
       </div>
       <figure class="devices">
@@ -250,23 +251,23 @@
       <div>
         <details open>
           <summary data-hi="कौन सी फ़ोटो लेनी चाहिए?">Which photos should I take?</summary>
-          <p data-hi="पहले उत्पाद का नाम और पूरा लेबल लें। फिर कीमत, मात्रा, तारीख और संपर्क विवरण की साफ़ फ़ोटो लें। चमक से बचने के लिए पैकेट को थोड़ा घुमाएँ।">Start with the product name and the full label. Take close-ups of the price, quantity, date stamp and contact panel. Tilt shiny packaging slightly to keep glare off the print.</p>
+          <p data-hi="पहले उत्पाद का नाम और पूरा लेबल लें। फिर कीमत, मात्रा, तारीख और संपर्क विवरण की साफ़ फ़ोटो लें। चमक से बचने के लिए पैकेट को थोड़ा घुमाएँ।">Start with the product name and the full label. Move closer for the price, quantity, date and contact details. If the pack is glossy, tilt it to avoid glare.</p>
         </details>
         <details>
-          <summary data-hi="अगर कोई जानकारी नहीं मिलती है तो क्या करें?">What if a declaration isn’t detected?</summary>
-          <p data-hi="जानकारी किसी और तरफ़ हो सकती है या फ़ोटो धुँधली हो सकती है। सुझाए गए हिस्से की दोबारा फ़ोटो लें। पहला साक्ष्य भी सुरक्षित रहता है।">Check the other sides of the pack. The text may be faint, cropped or hidden by a fold. Follow the recapture suggestion to add a clearer photo without losing the first one.</p>
+          <summary data-hi="अगर कोई जानकारी नहीं मिलती है तो क्या करें?">What if a detail is missing from the scan?</summary>
+          <p data-hi="जानकारी किसी और तरफ़ हो सकती है या फ़ोटो धुँधली हो सकती है। सुझाए गए हिस्से की दोबारा फ़ोटो लें। पहला साक्ष्य भी सुरक्षित रहता है।">Check the other sides and folds of the pack. CompliScan suggests where to take a closer photo and keeps the original with it.</p>
         </details>
         <details>
           <summary data-hi="क्या चिह्नित रिपोर्ट अंतिम निर्णय है?">Does a flag mean the product failed?</summary>
-          <p data-hi="नहीं। चिह्न अधिकारी का ध्यान उस विवरण की ओर दिलाता है। अधिकारी फ़ोटो और लागू नियमों की जाँच करके निर्णय लेते हैं।">No. A flag points the officer to a detail that needs checking. The officer reviews the photographs and the applicable rules before making a decision.</p>
+          <p data-hi="नहीं। चिह्न अधिकारी का ध्यान उस विवरण की ओर दिलाता है। अधिकारी फ़ोटो और लागू नियमों की जाँच करके निर्णय लेते हैं।">No. A flag asks the officer to check a detail against the photos and the applicable rules before deciding.</p>
         </details>
         <details>
           <summary data-hi="रिपोर्ट कैसे साझा करूँ?">How do I share my findings?</summary>
-          <p data-hi="रीडिंग जाँचने के बाद रिपोर्ट बनाएँ। पीडीएफ़ डाउनलोड करें या ऐप में पर्यवेक्षक को भेजें।">After checking the readings, generate the inspection report. Download a PDF for your records or submit the report to your supervisor in CompliScan.</p>
+          <p data-hi="रीडिंग जाँचने के बाद रिपोर्ट बनाएँ। पीडीएफ़ डाउनलोड करें या ऐप में पर्यवेक्षक को भेजें।">Review the readings and generate a report. Download a PDF or send the report to your supervisor in CompliScan.</p>
         </details>
         <details>
           <summary data-hi="साइन इन कैसे करूँ?">How do I get access?</summary>
-          <p data-hi="अपने पर्यवेक्षक या व्यवस्थापक से आईडी और पासवर्ड लें। साइन इन करते समय अपनी भूमिका चुनें।">Ask your supervisor or administrator for your assigned ID and password. Choose your role when you sign in. You can explore the sample labels without an account.</p>
+          <p data-hi="अपने पर्यवेक्षक या व्यवस्थापक से आईडी और पासवर्ड लें। साइन इन करते समय अपनी भूमिका चुनें।">Ask your supervisor or administrator for your ID and password. Select your role when you sign in. You can explore the sample labels without an account.</p>
         </details>
       </div>
     </div>
@@ -274,7 +275,7 @@
   <section class="closing" aria-labelledby="closing-title">
     <img src="/static/img/barcode-ribbon.webp" width="1360" height="851" alt="" loading="lazy">
     <div class="section-wrap">
-      <h2 id="closing-title" data-hi="अगला निरीक्षण शुरू करें।">Ready for your next inspection?</h2>
+      <h2 id="closing-title" data-hi="अगले पैकेट की जाँच करें।">Inspect your next product</h2>
       <button type="button" id="begin">
         <span data-hi="निरीक्षण शुरू करें">Start an inspection</span>
         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></svg>

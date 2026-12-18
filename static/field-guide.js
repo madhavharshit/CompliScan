@@ -58,6 +58,7 @@ const FieldGuide = (() => {
   $("#enlarge").onclick=()=>{
     const image=$("#case-image");
     $("#label-title").textContent=image.alt;
+    $("#enlarge").focus({preventScroll:true});
     $("#enlarged").showModal();
     $("#enlarged").scrollTop=0;
   };
@@ -78,7 +79,7 @@ const FieldGuide = (() => {
     const scene={section,wrap,manual:false,index:0,controls,choose};
     let pointer;
     function choose(index,manual=false) {
-      if (manual) { scene.manual=true; schedule(); }
+      if (manual) scene.manual=true;
       if (scene.index===index) return;
       if (controls===buttons) $(".evidence-status").setAttribute("aria-live",manual ? "polite" : "off");
       scene.index=index;
@@ -115,90 +116,74 @@ const FieldGuide = (() => {
   const labels=chapter("examples",buttons,$(".lightbox"),i=>showCase(buttons[i].dataset.case));
   const team=chapter("teams",roles,$(".phone"),showRole);
   const chapters=[labels,team];
-  const faq=$("#questions"),closing=$(".closing");
-  const clamp=n=>Math.min(1,Math.max(0,n));
-  function ease(n) {
-    const x=clamp(n);
-    return x*x*(3-2*x);
-  }
+  const viewer=$("#enlarged");
+  const walkthrough=$(".walkthrough");
+  const meter=$(".case-progress");
 
-  // Anchor the controls and their reading together. Never hold a tall preview
-  // in place when it would hide the instructions or the selected result.
+  // Measure only when content or viewport geometry changes. Read all sizes
+  // before changing sticky styles, then cache the resulting document positions.
   function measure() {
+    if (document.body.classList.contains("signing-in")) return;
     for (const scene of chapters) {
-      const {section,wrap}=scene;
+      const {wrap}=scene;
+      const style=getComputedStyle(wrap);
       const height=wrap.offsetHeight;
-      const viewport=parseFloat(getComputedStyle(wrap).minHeight);
+      const viewport=parseFloat(style.minHeight);
       const selector=scene.controls[0].parentElement;
       const limit=selector.parentElement.offsetTop+selector.offsetTop-18;
       const excess=Math.max(0,height-viewport);
-      const padding=parseFloat(getComputedStyle(wrap).paddingBottom);
-      const pinned=viewport>0 && height>0 && excess<=limit+padding-12 && !reduced.matches;
-      scene.offset=pinned && excess>padding-12 ? Math.max(0,limit) : 0;
-      section.style.setProperty("--pin-top",-scene.offset+"px");
-      section.classList.toggle("pinned",pinned);
-      scene.distance=pinned ? section.offsetHeight-height : 0;
+      const padding=parseFloat(style.paddingBottom);
+      // Never pin a preview that would hide the controls or the instructions.
+      scene.pinned=viewport>0 && height>0 && excess<=limit+padding-12 && !reduced.matches;
+      scene.offset=scene.pinned && excess>padding-12 ? Math.max(0,limit) : 0;
+      scene.height=height;
+    }
+    for (const scene of chapters) {
+      scene.section.style.setProperty("--pin-top",-scene.offset+"px");
+      scene.section.classList.toggle("pinned",scene.pinned);
+    }
+    const y=scrollY;
+    for (const scene of chapters) {
+      const rect=scene.section.getBoundingClientRect();
+      scene.top=rect.top+y;
+      scene.bottom=rect.bottom+y;
+      scene.distance=scene.pinned ? Math.max(0,rect.height-scene.height) : 0;
     }
     schedule();
   }
 
-  function enter(section,amount) {
-    section.style.setProperty("--entry",amount);
-    section.style.setProperty("--corner",amount*Math.min(innerWidth*.055,44)+"px");
-  }
-  function paint(scene,top) {
-    const {section,offset,distance,controls}=scene;
-    const entry=ease(top/innerHeight);
-    const progress=distance ? clamp((-top-offset)/distance) : 0;
-    const leave=ease((-top-offset-distance)/innerHeight);
-    enter(section,entry);
-    if (scene===team) section.style.setProperty("--drift",entry-leave+(distance ? .68*(1-progress*2) : 0));
-    if (distance && !scene.manual && !$("#enlarged").open) {
-      // Ignore small reversals near a boundary from a coasting trackpad.
-      const nearest=progress*(controls.length-1);
-      if (Math.abs(nearest-scene.index)>.55) scene.choose(Math.round(nearest));
-    }
-    if (scene===labels) section.style.setProperty("--progress",progress);
-  }
-
-  // Native scroll provides the positions. Use a short time-based follow for fast
-  // touch flicks and stop requesting frames as soon as the scene is stationary.
-  let frame=0,previous=0;
+  // Let native scrolling move the sections. No second easing loop or
+  // per-frame layout queries while the page is coasting.
+  let frame=0;
   function schedule() {
     if (!frame && !reduced.matches && !document.body.classList.contains("signing-in")) {
       frame=requestAnimationFrame(update);
     }
   }
-  function update(now) {
+  function update() {
     frame=0;
     if (reduced.matches || document.body.classList.contains("signing-in")) return;
-    const follow=1-Math.exp(-Math.min(50,now-previous)*24/1000);
-    previous=now;
-    const rects=chapters.map(scene=>scene.section.getBoundingClientRect());
-    const faqTop=faq.getBoundingClientRect().top;
-    const closingTop=closing.getBoundingClientRect().top;
-    chapters.forEach((scene,i)=>{
-      const {top,bottom}=rects[i];
-      if (top>=innerHeight || bottom<=0) {
+    const y=scrollY, bottom=y+innerHeight;
+    for (const scene of chapters) {
+      if (scene.top>=bottom || scene.bottom<=y) {
         scene.manual=false;
-        scene.top=null;
-        return;
+        continue;
       }
-      if (scene.top==null || Math.abs(scene.top-top)<.4) scene.top=top;
-      else {
-        scene.top+=(top-scene.top)*follow;
-        schedule();
-      }
-      paint(scene,scene.top);
-    });
-    if (faqTop<innerHeight) enter(faq,ease((faqTop/innerHeight-.35)/.65));
-    if (closingTop<innerHeight) enter(closing,ease((closingTop/innerHeight-.45)/.55));
+      if (!scene.distance) continue;
+      const progress=Math.min(1,Math.max(0,(y-scene.top-scene.offset)/scene.distance));
+      if (scene===labels) meter.style.transform="scaleX("+progress+")";
+      if (scene.manual || viewer.open) continue;
+      // A small dead band prevents a trackpad reversal from toggling a reading twice.
+      const nearest=progress*(scene.controls.length-1);
+      if (Math.abs(nearest-scene.index)>.55) scene.choose(Math.round(nearest));
+    }
   }
   window.addEventListener("scroll",schedule,{passive:true});
   window.addEventListener("resize",measure);
   reduced.addEventListener("change",measure);
   if ("ResizeObserver" in window) {
     const observer=new ResizeObserver(measure);
+    observer.observe(walkthrough);
     chapters.forEach(scene=>observer.observe(scene.wrap));
   }
 

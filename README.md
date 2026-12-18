@@ -194,7 +194,7 @@ To refresh the public OCR replay, run `python scripts/build_inspection_example.p
 
 With Playwright and Chromium installed, run the browser checks using local fixtures. These scripts block external requests.
 
-- `node scripts/check_homepage.cjs` checks the public page at eight widths, including scrolling, rotation, evidence highlights, report preview, sample comparisons, roles, motion preferences, keyboard navigation and sign-in.
+- `node scripts/check_homepage.cjs` checks the public page at eight widths, including scrolling, rotation, evidence highlights, report preview, sample comparisons, roles, motion preferences, keyboard navigation and sign-in. Run `node scripts/check_homepage.cjs --webkit` with the Playwright WebKit browser installed to exercise the same eight widths in WebKit, including mobile viewports.
 - `node scripts/check_officer_dashboard.cjs` verifies the officer dashboard at seven screen widths.
 - `node scripts/check_supervisor_dashboard.cjs` checks sign-in, filters, navigation, loading failures and team controls.
 

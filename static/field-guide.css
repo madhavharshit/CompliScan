@@ -4,10 +4,7 @@
 .signing-in .details,.signing-in :is(#guide,#team-link) { display:none; }
 .details { background:#f7f7f3; color:var(--ink); }
 #examples { background:white; }
-#questions { background:#132d35; }
-#questions .questions { position:relative; }
-#questions::before { content:""; position:absolute; inset:0; background:white; }
-#questions,.end { position:relative; }
+#questions { background:white; }
 .sequence,.sequence > .section-wrap,.cases,.role-copy { position:relative; }
 .section-wrap {
   width:min(86%,1260px);
@@ -179,47 +176,21 @@
 }
 #begin:hover { background:var(--scan); }
 @media (prefers-reduced-motion:no-preference) {
-  .handset img { transition:transform .72s var(--ease),opacity .54s var(--ease); }
-  .switch-role::before { transition:transform .46s var(--ease); }
+  .handset img { transition:transform .44s var(--ease),opacity .32s var(--ease); }
+  .switch-role::before { transition:transform .32s var(--ease); }
   .switch-role button { transition:color .24s; }
   .questions summary::after {
     transition:transform .45s var(--ease),background-size .36s var(--ease);
   }
-  .role-steps:not([hidden]) li { animation:reveal .4s var(--ease) backwards; }
-  .role-steps li:nth-child(2) { animation-delay:55ms; }
-  .role-steps li:nth-child(3) { animation-delay:110ms; }
-  /* Fade the two fixed size exposures together. Reversals reuse the same layers. */
-  .study { transition:opacity .32s cubic-bezier(.22,.65,.24,1); }
-  .pack-art { transition:transform .5s cubic-bezier(.22,.72,.23,1); }
-  .study[aria-hidden=true] .pack-art { transform:translateY(2.5%) scale(.955); }
-  /* Only the interval between readings is sticky. Leave small windows in normal flow. */
+  .study { transition:opacity .24s ease-out; }
+  /* Keep the controls in reach only while the readings change. */
   .sequence.pinned > .section-wrap { position:sticky; top:var(--pin-top); }
-  .sequence.pinned::after { content:""; display:block; height:116svh; }
-  #teams.pinned::after { height:74svh; }
-  #examples,#teams,#questions::before {
-    border-radius:var(--corner,0px) var(--corner,0px) 0 0;
+  .sequence.pinned::after { content:""; display:block; height:min(84svh,760px); }
+  #teams.pinned::after { height:min(50svh,460px); }
+  .sequence.pinned .case-progress {
+    position:absolute; bottom:0; left:0; height:3px; width:100%;
+    background:var(--scan); transform:scaleX(0); transform-origin:left;
   }
-  #examples,#teams { background-clip:padding-box; }
-  .sequence.pinned .evidence-board::after {
-    content:""; position:absolute; bottom:0; left:0; height:3px; width:100%;
-    background:var(--scan); transform:scaleX(var(--progress,0)); transform-origin:left;
-  }
-  .role-copy,.instructions,#questions-title {
-    transform:translateY(calc(32px * var(--entry,0)));
-  }
-  .phone {
-    transform:translateY(calc(1.5% * var(--drift,0))) scale(calc(1 - var(--entry,0) * .06));
-  }
-  .handset img:not([aria-hidden=true]) { translate:0 calc(1% * var(--drift,0)); }
-  .handset img[aria-hidden=true] { translate:0 calc(-7% * var(--drift,0)); }
-  .closing img { transform:translateY(calc(-7% * var(--entry,0))); }
-  .closing .section-wrap { transform:translateY(calc(36px * var(--entry,0))); }
-  .questions details { transform:translateY(calc(var(--entry,0) * var(--lift,22px))); }
-  .questions details:nth-child(2) { --lift:34px; }
-  .questions details:nth-child(3) { --lift:46px; }
-  .questions details:nth-child(4) { --lift:58px; }
-  .questions details:nth-child(5) { --lift:70px; }
-
   .end button,#begin { transition:transform .3s var(--ease),background-color .3s; }
   .end button:hover,#begin:hover { transform:translateY(-2px); }
 }
@@ -239,6 +210,7 @@
   .details h2 { font-size:clamp(34px,8.9vw,53px); }
   .details .chapter { margin-bottom:16px; }
   .section-wrap.compare,.workspace { gap:22px; padding:clamp(32px,6svh,65px) 0; justify-content:center; }
+  .workspace { gap:16px; padding-block:clamp(24px,3.5svh,48px); }
   .role-copy,.instructions { align-self:stretch; }
   .cases-list { display:flex; margin:22px 0 16px; }
   .cases-list button { border:0; min-height:46px; padding:0 3px; justify-content:center; font-size:clamp(14px,3.9vw,17px); flex:1; }
@@ -258,7 +230,7 @@
   .devices { margin-top:4px; }
   .devices figcaption { margin-top:29px; }
   .instructions { order:1; }
-  .handset { width:min(46%,clamp(148px,21svh,240px)); }
+  .handset { width:min(46%,clamp(144px,19svh,240px)); }
   .switch-role { margin:22px 0 0; }
   .switch-role button { padding:0 18px; font-size:15px; }
   .role-steps li { gap:13px; padding:8px 0; font-size:15px; line-height:1.45; }

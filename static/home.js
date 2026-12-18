@@ -3,8 +3,8 @@ const labelExample = (() => {
   "use strict";
   const $ = selector => document.querySelector(selector);
   const all = selector => [...document.querySelectorAll(selector)];
-  const stage = $(".stage"), scene = $(".scene"), canvas = $(".product");
-  const studio = $(".studio"), copy = $(".copy"), progress = $(".progress");
+  const stage = $(".stage"), distance = $("#distance"), scene = $(".scene"), canvas = $(".product");
+  const plinth = $(".plinth"), viewfinder = $(".viewfinder"), progress = $(".progress");
   const photo = $(".photo"), findings = $(".findings"), gaps = $(".gaps"), sheet = $(".sheet");
   const steps = all(".steps button"), last = steps.length-1;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -105,8 +105,11 @@ const labelExample = (() => {
     $("#source").setAttribute("aria-expanded",String(open));
     $("#source").textContent=open ? t("Hide label","लेबल छिपाएँ") : t("Show label","लेबल देखें");
   }
-  function openReport() {
+  function openReport(event) {
     pause();
+    // Safari doesn't always focus a tapped button. Set a return target
+    // before opening the dialog so Escape returns to the same control.
+    event.currentTarget.focus({preventScroll:true});
     sourceVisible(false);
     report.showModal();
     report.scrollTop=0;
@@ -144,19 +147,11 @@ const labelExample = (() => {
     const scan=ease(at), check=ease(at-1), file=ease(at-2);
     const shown=Math.round(at);
     if (shown!==index) { index=shown; describe(); }
-    const between=Math.sin(at*Math.PI)**4;
-    copy.style.opacity=1-.25*between;
     progress.style.transform="scaleX("+((1+at)/steps.length)+")";
-    studio.style.setProperty("--focus",scan);
-    studio.style.setProperty("--check",check);
+    viewfinder.style.opacity=.53*(1-scan);
+    canvas.style.opacity=plinth.style.opacity=1-check;
     photo.style.opacity=ease((at-.28)*2.1)*(1-.42*file);
     photo.style.transform=`translate3d(${7-39*check+4*file}%,${2-4*scan}%,0) rotateY(${78*(1-scan)-15*check}deg) rotateZ(${-4-5*file}deg) scale(${.48+.52*scan-.12*file})`;
-    findings.style.opacity=ease((at-.31)*4)*(1-ease((at-1.43)*4));
-    findings.style.transform=`translate3d(${(1-scan)*75+check*20}%,0,0) rotateY(${(1-scan)*46}deg)`;
-    gaps.style.opacity=ease((at-1.3)*4)*(1-ease((at-2.42)*4));
-    gaps.style.transform=`translate3d(${(1-check)*55}%,${-file*18}%,0) rotateY(${-38*(1-check)}deg)`;
-    sheet.style.opacity=ease((at-2.27)*3.8);
-    sheet.style.transform=`translate3d(${(1-file)*38}%,${(1-file)*42}%,56px) rotateX(${54*(1-file)}deg) rotateY(${(1-file)*-35-7}deg) rotateZ(${(1-file)*15+3}deg)`;
     scene.classList.toggle("moving",moving);
     if (at<2 && draw) draw(at,spin,tilt,moving || Boolean(drag));
   }
@@ -165,11 +160,11 @@ const labelExample = (() => {
     const dt=Math.min(.05,(time-(lastTime||time-16))/1000);
     lastTime=time;
     // Exact critically damped spring. A reversal keeps the current velocity.
-    const omega=24, delta=camera-goal, change=velocity+omega*delta;
+    const omega=32, delta=camera-goal, change=velocity+omega*delta;
     const decay=Math.exp(-omega*dt);
     camera=goal+(delta+change*dt)*decay;
     velocity=(velocity-omega*change*dt)*decay;
-    if (reduced.matches || Math.abs(camera-goal)+Math.abs(velocity)<.002) {
+    if (reduced.matches || Math.abs(camera-goal)<.0005 && Math.abs(velocity)<.02) {
       camera=goal;
       velocity=0;
     }
@@ -194,15 +189,17 @@ const labelExample = (() => {
     // Small resting zones keep each step readable. The same scroll position
     // always maps to the same view, even after pausing or changing direction.
     const step=Math.floor(at);
-    const next=reduced.matches ? Math.round(at) : step+ease((at-step-.12)/.76);
+    const next=reduced.matches ? Math.round(at) : step+clamp((at-step-.08)/.84);
     if (next!==goal || spin!==targetSpin || tilt!==targetTilt) {
       goal=next;
       render();
     }
   }
   function measure() {
-    start=Math.max(0,stage.offsetHeight-innerHeight);
-    length=$("#distance").offsetHeight;
+    // Use the same stable viewport as CSS while mobile browser bars collapse.
+    const viewport=parseFloat(getComputedStyle(stage).minHeight) || innerHeight;
+    start=Math.max(0,stage.offsetHeight-Math.round(viewport));
+    length=distance.offsetHeight;
     stage.style.top=(-start)+"px";
     syncScroll();
   }
@@ -244,7 +241,11 @@ const labelExample = (() => {
     render();
   }
   $("#play").onclick=()=>playing ? pause() : play();
-  $("#explore").onclick=()=>{ pause(); if (index===last) openReport(); else go(index+1); };
+  $("#explore").onclick=event=>{
+    if (index===last) return openReport(event);
+    pause();
+    go(index+1);
+  };
   steps.forEach((button,i)=>button.onclick=()=>{ pause(); go(i); });
   $("#previous").onclick=()=>{ pause(); go(index-1); };
   $("#next").onclick=()=>{ pause(); go(index+1); };
@@ -276,7 +277,7 @@ const labelExample = (() => {
     scene.classList.add("dragging");
   });
   canvas.addEventListener("pointermove",event=>{
-    if (index!==0) return;
+    if (index!==0 || (!drag && position>0)) return;
     if (!drag && event.pointerType==="mouse" && !reduced.matches) {
       targetTilt=.09*(.5-event.offsetY/canvas.clientHeight);
       targetSpin=.28*(.5-event.offsetX/canvas.clientWidth);
@@ -287,7 +288,11 @@ const labelExample = (() => {
     targetTilt=Math.max(-.09, Math.min(.23,(event.clientY-drag.y)/canvas.clientHeight));
     render();
   });
-  canvas.addEventListener("pointerleave",()=>{ if (!drag) targetSpin=targetTilt=0; render(); });
+  canvas.addEventListener("pointerleave",()=>{
+    if (drag || (!targetSpin && !targetTilt)) return;
+    targetSpin=targetTilt=0;
+    render();
+  });
   canvas.addEventListener("lostpointercapture",event=>{
     if (event.pointerId!==drag?.id) return;
     drag=null;
@@ -300,6 +305,7 @@ const labelExample = (() => {
     pause();
     $("#info-title").textContent=button.textContent;
     $("#info ol").replaceChildren(...texts.map(text=>node("li",text)));
+    button.focus({preventScroll:true});
     $("#info").showModal();
   }
   $("#guide").onclick=()=>{ pause(); FieldGuide.move("examples"); };
@@ -325,17 +331,17 @@ const labelExample = (() => {
     $("#next").setAttribute("aria-label",t("Next step","अगला चरण"));
     $(".steps").setAttribute("aria-label",t("Walkthrough","निरीक्षण के चरण"));
     chapters=t([
-      ["Package inspection","Read the label.","Keep the proof.","Check the price, quantity and dates on a pack. Keep the original photo with every finding in your inspection report.","Start sample scan","Drag to rotate"],
-      ["Text recognition","Check each","reading.","CompliScan reads the photo and links each value to the printed text. Select a reading to see its source.","Check declarations","Select a reading"],
-      ["Declaration checks","Find what’s","missing.","The scan couldn’t confirm the manufacturer, address or consumer contact. Add a photo of the contact panel.","Generate report","Review needed"],
-      ["Inspection report","Share the","findings.","The report keeps the readings, the original photo and the open questions together for your supervisor.","Open report","Sample report"]
+      ["Package inspection","Read the label.","Keep the proof.","Photograph a pack to check its price, quantity and dates. Each reading links back to your photo.","Start sample scan","Drag to rotate"],
+      ["Label scan","Check the","fine print.","The scan found an MRP of "+value("mrp")+". Select a reading to see where it appears on the shampoo label.","Check details","Select a reading"],
+      ["Declaration checks","Turn the","pack over.","Take a close-up to check the manufacturer’s name, address and customer care details.","Generate report","Three details to verify"],
+      ["Inspection report","Review the","report.","Compare each finding with the photo before sending the report to your supervisor.","Open report","Sample report"]
     ],[
-      ["पैकेज निरीक्षण","लेबल पढ़ें।","सबूत रखें।","पैकेट पर कीमत, मात्रा और तारीख जाँचें। रिपोर्ट में हर जानकारी के साथ मूल फ़ोटो रखें।","नमूना स्कैन करें","खींचकर घुमाएँ"],
-      ["टेक्स्ट पहचान","लेबल","पढ़ें।","CompliScan फ़ोटो पढ़कर हर विवरण को छपे टेक्स्ट से जोड़ता है। जगह देखने के लिए रीडिंग चुनें।","विवरण जाँचें","रीडिंग चुनें"],
-      ["विवरण की जाँच","क्या छूट","गया?","फ़ोटो में तीन विवरण नहीं मिले। निर्णय से पहले अधिकारी पास से नई फ़ोटो ले सकते हैं।","रिपोर्ट बनाएँ","समीक्षा ज़रूरी"],
-      ["निरीक्षण रिपोर्ट","निष्कर्ष","साझा करें।","रिपोर्ट में रीडिंग, मूल फ़ोटो और बाकी सवाल एक साथ होते हैं ताकि पर्यवेक्षक जाँच सकें।","रिपोर्ट खोलें","नमूना रिपोर्ट"]
+      ["पैकेज निरीक्षण","लेबल पढ़ें।","सबूत रखें।","पैकेट की फ़ोटो लेकर कीमत, मात्रा और तारीख जाँचें। हर विवरण का मिलान मूल फ़ोटो से करें।","नमूना स्कैन करें","खींचकर घुमाएँ"],
+      ["लेबल स्कैन","बारीक अक्षर","जाँचें।","इस शैम्पू की एमआरपी "+value("mrp")+" है। कोई भी विवरण चुनकर देखें कि वह लेबल पर कहाँ छपा है।","विवरण जाँचें","विवरण चुनें"],
+      ["विवरण की जाँच","दूसरी तरफ़","देखें।","निर्माता का नाम, पता और उपभोक्ता सेवा विवरण नहीं दिख रहे। पैकेट के पीछे की फ़ोटो पास से लें।","रिपोर्ट बनाएँ","तीन विवरण जाँचें"],
+      ["निरीक्षण रिपोर्ट","रिपोर्ट","जाँचें।","मूल फ़ोटो के साथ मिले हुए विवरण और बाकी सवाल देखें। जाँच के बाद रिपोर्ट पर्यवेक्षक को भेजें।","रिपोर्ट खोलें","नमूना रिपोर्ट"]
     ]);
-    const labels=t(["Overview","Scan label","Check details","Report"],["परिचय","स्कैन","जाँच","रिपोर्ट"]);
+    const labels=t(["Overview","Scan label","Checks","Report"],["परिचय","स्कैन","जाँच","रिपोर्ट"]);
     steps.forEach((button,i)=>button.querySelector("span").textContent=labels[i]);
     buildEvidence();
     buildReport();
