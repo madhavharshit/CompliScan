@@ -101,6 +101,8 @@
 [data-view=incomplete],#enlarged[data-source=incomplete] { --mark:#925814; }
 #enlarged { width:min(94%,620px); }
 #enlarged .label-face { position:relative; margin-top:24px; }
+#label-status:not(:empty) { margin-block:32px 12px; color:var(--muted); }
+#label-retry { min-height:44px; text-decoration:underline; color:var(--scan); }
 #case-image { display:block; width:100%; height:auto; }
 .marks i { position:absolute; outline:2px solid var(--mark,#994322); background:#d38e3833; border-radius:3px; }
 #enlarged[data-source=clear] .marks i { background:#42796222; }

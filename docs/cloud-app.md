@@ -53,9 +53,15 @@ The cloud configuration disables GPS capture, Cloudinary, Gemini and the optiona
    python scripts/vercel_app.py dist/cloud
    ```
 
-   The default origin is `https://compliscan-api.onrender.com`. To build for a different Render instance, pass its HTTPS origin before the output directory. Verify the generated rewrites for `/api`, `/files` and `/ready` point to the same service. The sign-in page checks readiness on load and on manual retry. It never resubmits credentials on retry.
+   The default origin is `https://compliscan-api.onrender.com`. To build for a different Render instance, pass its HTTPS origin before the output directory. Verify the generated rewrites for `/api`, `/files` and `/ready` point to the same service. On sign-in, the page retries `GET /ready` for up to 85 seconds after a temporary failure. It reuses a successful check for one minute. **Try again** restarts the check. The app never automatically resends passwords or report submissions.
 
 5. Verify that both hosts serve the public homepage at `/` and direct sign-in at `/login`. The homepage illustration works while the API is asleep. Check login, capture, reopening an inspection after a restart, supervisor access and logout against a separate test database. Release the frontend and backend together. If verification fails, restore the previous compatible Render deployment and Vercel build, then check readiness and access again. Never point a development instance at the cloud database.
+
+## Before a presentation
+
+Open [Sign in](https://compliscan-app.vercel.app/login) about two minutes before you start. Wait for **Inspection service ready**. The public tour can run while the inspection service is asleep. Both sites use the same backend.
+
+If a submission is unconfirmed, open **History** and check the latest status before trying again. The server may have saved a report even if its response was interrupted.
 
 ## Free service limits
 

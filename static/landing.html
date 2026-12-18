@@ -53,6 +53,7 @@
         <span>Play tour</span>
       </button>
     </div>
+    <p id="tour-error" hidden role="status">The sample tour couldn’t load. <a href="/">Reload the tour</a> or sign in above.</p>
     <noscript>Enable JavaScript to sign in to CompliScan.</noscript>
   </section>
   <section class="login-card" aria-labelledby="login-title" hidden>
@@ -63,7 +64,7 @@
     <h1 id="login-title">Sign in</h1>
     <div class="role-tabs" id="role-tabs" role="group" aria-label="Account type">
       <span class="role-slider" id="role-slider"></span>
-      <button type="button" class="role-btn active" data-role="officer" aria-pressed="true">
+      <button type="button" class="role-btn" data-role="officer" aria-pressed="false">
         <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg><span>Officer</span>
       </button>
       <button type="button" class="role-btn" data-role="supervisor" aria-pressed="false">
@@ -293,8 +294,9 @@
   <form method="dialog"><button class="close" aria-label="Close" autofocus><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button></form>
   <h2 id="label-title"></h2>
   <div class="label-face">
-    <img id="case-image" width="900" height="1200" alt="">
-    <div class="marks" aria-hidden="true"></div>
+    <p id="label-status" role="status"></p>
+    <button id="label-retry" type="button" hidden>Try again</button>
+    <div class="marks" aria-hidden="true" hidden></div>
   </div>
 </dialog>
 <dialog id="report" aria-labelledby="report-title">
@@ -313,10 +315,20 @@
   <h2 id="info-title"></h2>
   <ol></ol>
 </dialog>
-<script src="/static/inspection-example.js"></script>
-<script src="/static/package-scene.js"></script>
-<script src="/static/field-guide.js"></script>
-<script src="/static/home.js"></script>
-<script src="/static/landing.js"></script>
+<p id="signin-error" role="alert" hidden>Sign-in couldn’t load. <a href="">Reload this page</a></p>
+<script src="/static/landing.js" id="signin-script"></script>
+<script>
+  // One retry for a dropped script request. Keep the full URL, including the role, on reload.
+  if (!document.body.hasAttribute("data-signin-ready")) {
+    const retry = document.createElement("script");
+    retry.src = document.getElementById("signin-script").src;
+    retry.onerror = () => { document.getElementById("signin-error").hidden = false; };
+    document.body.append(retry);
+  }
+</script>
+<script defer src="/static/inspection-example.js"></script>
+<script defer src="/static/package-scene.js"></script>
+<script defer src="/static/field-guide.js"></script>
+<script defer src="/static/home.js"></script>
 </body>
 </html>

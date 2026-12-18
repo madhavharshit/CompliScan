@@ -1,5 +1,5 @@
 // Replay a public OCR result. No camera, session or user evidence is accessed.
-const labelExample = (() => {
+const labelExample = typeof FieldGuide !== "undefined" && FieldGuide && (() => {
   "use strict";
   const $ = selector => document.querySelector(selector);
   const all = selector => [...document.querySelectorAll(selector)];

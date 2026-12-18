@@ -1,4 +1,4 @@
-// Local Chromium and WebKit regression checks for the public entry point and dashboard sign-in.
+// Default to local fixtures. --vercel and --render only read the public site.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -6,11 +6,13 @@ const { chromium, webkit } = require("playwright");
 const engine = process.argv.includes("--webkit") ? webkit : chromium;
 
 const root = path.resolve(__dirname, "..", "static");
-const origin = "https://homepage.test";
+const live = process.argv.includes("--render") || process.argv.includes("--vercel");
+const origin = !live ? "https://homepage.test"
+  : process.argv.includes("--render") ? "https://compliscan-api.onrender.com" : "https://compliscan-app.vercel.app";
 const html = fs.readFileSync(path.join(root, "landing.html"), "utf8");
 
 async function check(browser, width) {
-  const cloud = width !== 1024;
+  const cloud = live || width !== 1024;
   const motion = [390, 680, 1280].includes(width);
   const page = await browser.newPage({
     viewport: { width, height: width===320 ? 568 : width===680 ? 390 : width < 700 ? 844 : 920 },
@@ -18,14 +20,35 @@ async function check(browser, width) {
     isMobile: engine === webkit && width < 700,
     reducedMotion: motion ? "no-preference" : "reduce",
   });
-  page.setDefaultTimeout(4500);
+  page.setDefaultTimeout(live ? 20000 : 4500);
+  if (live) page.setDefaultNavigationTimeout(95000);
+  const ready = async () => {
+    if (cloud) await page.locator('#connection[data-state="ready"]').waitFor({ timeout: live ? 90000 : 4500 });
+  };
   const errors = [];
   const find = selector => page.locator(selector);
   let probes = 0;
   let documents = 0;
   page.on("pageerror", error => errors.push(error.message));
+  // Log only paths and statuses. No headers, query strings or form data.
+  if (live) {
+    page.on("response", response => {
+      if (response.status() >= 400) console.warn(width, new URL(response.url()).pathname, response.status());
+    });
+    page.on("requestfailed", request => console.warn(width, new URL(request.url()).pathname, "request failed"));
+  }
   await page.route("**/*", route => {
-    const url = new URL(route.request().url());
+    const request = route.request();
+    const url = new URL(request.url());
+    if (live) {
+      if (url.origin !== origin || request.method() !== "GET") {
+        errors.push("Unexpected live request " + url.pathname);
+        return route.abort();
+      }
+      if (request.resourceType() === "document") documents++;
+      if (url.pathname === "/ready") probes++;
+      return route.continue();
+    }
     if (url.origin === origin) {
       if (["/", "/login"].includes(url.pathname)) {
         documents++;
@@ -306,6 +329,8 @@ async function check(browser, width) {
   assert.equal(documents, 1);
   assert.ok(await find(".role-btn.active").evaluate(b => b === document.activeElement));
   assert.equal(await find("#li-secret").getAttribute("type"), cloud ? "password" : "text");
+  await ready();
+  const initialProbes = probes;
   await find("#li-secret").fill(require("node:crypto").randomUUID());
   await page.keyboard.press("Escape");
   await find(".primary").waitFor();
@@ -315,9 +340,13 @@ async function check(browser, width) {
   await find(".login-card").waitFor();
   await find(".back").click();
   await find(".primary").waitFor();
-  assert.equal(probes, cloud ? 1 : 0);
+  if (live) assert.ok(initialProbes > 0);
+  else assert.equal(initialProbes, cloud ? 1 : 0);
+  assert.equal(probes, initialProbes);
   assert.equal(documents, 1);
   await page.goto(origin + "/login?role=supervisor");
+  await find(".login-card").waitFor();
+  await ready();
   assert.equal(await find(".role-btn.active").getAttribute("data-role"), "supervisor");
   assert.equal(await find("#li-secret").getAttribute("type"), "password");
   await find(".back").click();
@@ -334,6 +363,7 @@ async function check(browser, width) {
   await find("#begin").click();
   await find(".login-card").waitFor();
   assert.equal(page.url(), origin + "/login");
+  await ready();
   assert.deepEqual(errors, []);
   await page.close();
   console.log("Passed", width);

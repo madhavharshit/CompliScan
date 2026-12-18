@@ -11,6 +11,9 @@ let role = "officer";
 let language = "en";
 let loginStarted = false;
 let pendingLogin;
+let tour;
+let connectionCheck;
+let lastReady = 0;
 let currentScreen;
 try { if (localStorage.getItem(LANGUAGE_KEY) === "hi") language = "hi"; } catch { /* Storage is optional for language. */ }
 const t = (en, hi) => language === "hi" ? hi : en;
@@ -30,7 +33,7 @@ function renderLanguage() {
   $(".wordmark").setAttribute("aria-label", t("CompliScan home", "CompliScan होम"));
   $(".primary span").textContent = t("Sign in", "साइन इन करें");
   $(".back span").textContent = t("Back", "वापस");
-  labelExample(t);
+  tour?.(t);
   $("#login-title").textContent = t("Sign in", "साइन इन करें");
   $("#role-tabs").setAttribute("aria-label", t("Account type", "खाते का प्रकार"));
   $$(".role-btn").forEach(b => { b.querySelector("span").textContent = roleName(b.dataset.role); });
@@ -58,21 +61,50 @@ function renderConnection(state) {
   $("#retry").hidden = state !== "unavailable";
 }
 
-async function checkConnection() {
+// Retry only the idempotent readiness probe. A waking host may return a
+// temporary HTML page, a 5xx response or no response before it is ready.
+function stopConnectionCheck() {
+  if (!connectionCheck) return;
+  const check = connectionCheck;
+  connectionCheck = null;
+  clearTimeout(check.next);
+  clearTimeout(check.slow);
+  clearTimeout(check.deadline);
+  check.controller?.abort();
+}
+
+function checkConnection() {
+  stopConnectionCheck();
+  const check = {};
+  connectionCheck = check;
   renderConnection("connecting");
-  const controller = new AbortController();
-  const slow = setTimeout(() => renderConnection("starting"), 4000);
-  const timeout = setTimeout(() => controller.abort(), 80000);
-  try {
-    const res = await fetch("/ready", { cache: "no-store", signal: controller.signal });
-    const ready = res.ok && (await res.json()).ready === true;
-    renderConnection(ready ? "ready" : "unavailable");
-  } catch {
-    renderConnection("unavailable");
-  } finally {
-    clearTimeout(slow);
-    clearTimeout(timeout);
+  const finish = state => {
+    if (connectionCheck !== check) return;
+    stopConnectionCheck();
+    lastReady = state === "ready" ? Date.now() : 0;
+    renderConnection(state);
+  };
+  check.slow = setTimeout(() => renderConnection("starting"), 4000);
+  check.deadline = setTimeout(() => finish("unavailable"), 85000);
+
+  async function probe(delay) {
+    const controller = new AbortController();
+    check.controller = controller;
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      const res = await fetch("/ready", { cache: "no-store", signal: controller.signal });
+      if (res.ok && (await res.json()).ready === true) return finish("ready");
+      if (res.status >= 400 && res.status < 500 && res.status !== 408) return finish("unavailable");
+    } catch {
+      // A timeout, network error or non-JSON startup response is recoverable.
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (connectionCheck !== check) return;
+    renderConnection("starting");
+    check.next = setTimeout(() => probe(Math.min(delay * 2, 10000)), delay);
   }
+  probe(750);
 }
 
 function setRole(next) {
@@ -153,17 +185,18 @@ function syncScreen(moveFocus = true) {
   $(".intro").hidden = signingIn;
   $(".primary").hidden = signingIn;
   $(".scene").inert = signingIn;
-  labelExample.reset();
+  tour?.reset();
   $(".login-card").hidden = !signingIn;
   updateTitle();
   if (signingIn) {
     setRole(new URLSearchParams(location.search).get("role") === "supervisor" ? "supervisor" : "officer");
+    if (cloud && !connectionCheck && (!lastReady || Date.now() - lastReady > 60000)) checkConnection();
     if (!loginStarted) {
       loginStarted = true;
-      if (cloud) checkConnection();
       tryResume();
     }
   } else {
+    stopConnectionCheck();
     pendingLogin?.abort();
     $("#landing-form").reset();
     $("details").open = false;
@@ -276,5 +309,21 @@ function boot() {
   syncScreen(false);
 }
 
-document.addEventListener("DOMContentLoaded", boot);
+// The form is already in the DOM. Initialise it before waiting for any
+// optional walkthrough scripts, including on /login?role=supervisor.
+boot();
+document.body.dataset.signinReady = "true";
+
+function connectTour() {
+  if (typeof labelExample !== "function") {
+    $("#tour-error").hidden = false;
+    document.body.classList.add("tour-unavailable");
+    return;
+  }
+  tour = labelExample;
+  tour(t);
+  tour.reset();
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", connectTour, { once: true });
+else connectTour();
 })();

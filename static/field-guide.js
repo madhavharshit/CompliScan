@@ -1,5 +1,5 @@
 // The label viewer uses synthetic fixtures only. Coordinates are native image pixels.
-const FieldGuide = (() => {
+const FieldGuide = typeof InspectionExample !== "undefined" && (() => {
   "use strict";
   const $ = selector => document.querySelector(selector);
   const all = selector => [...document.querySelectorAll(selector)];
@@ -31,9 +31,6 @@ const FieldGuide = (() => {
   let t;
   function showCase(key) {
     const sample=cases[key];
-    const image=$("#case-image");
-    image.src="/static/img/example-"+sample.image+".png";
-    image.alt=sample.title;
     board.dataset.view=key;
     $("#enlarged").dataset.source=key;
     studies.forEach(study=>study.setAttribute("aria-hidden",String(study.dataset.sample!==key)));
@@ -55,12 +52,54 @@ const FieldGuide = (() => {
       return mark;
     }));
   }
+  // Scrolling changes only the illustration. Fetch each original on demand
+  // and attach it with its marks only after it has decoded successfully.
+  const viewer=$("#enlarged"), status=$("#label-status"), retry=$("#label-retry");
+  let requestId=0;
+  async function loadLabel() {
+    const id=++requestId;
+    const sample=cases[board.dataset.view];
+    const current=()=>id===requestId && viewer.open;
+    $("#case-image")?.remove();
+    $(".marks").hidden=true;
+    retry.hidden=true;
+    status.textContent=t("Loading label…","लेबल लोड हो रहा है…");
+    for (let attempt=0; attempt<2 && !sample.photo; attempt++) {
+      const photo=new Image(900,1200);
+      photo.alt=sample.title;
+      photo.src="/static/img/example-"+sample.image+".png";
+      let timer;
+      try {
+        await Promise.race([
+          photo.decode(),
+          new Promise((_,reject)=>{ timer=setTimeout(reject,10000); })
+        ]);
+        if (!current()) return;
+        sample.photo=photo;
+      } catch {
+        if (!current()) return;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    if (!sample.photo) {
+      status.textContent=t("Couldn’t load the label.","लेबल लोड नहीं हुआ।");
+      retry.textContent=t("Try again","फिर कोशिश करें");
+      retry.hidden=false;
+      return;
+    }
+    status.textContent="";
+    sample.photo.id="case-image";
+    $(".label-face").prepend(sample.photo);
+    $(".marks").hidden=false;
+  }
+  retry.onclick=loadLabel;
   $("#enlarge").onclick=()=>{
-    const image=$("#case-image");
-    $("#label-title").textContent=image.alt;
+    $("#label-title").textContent=cases[board.dataset.view].title;
     $("#enlarge").focus({preventScroll:true});
-    $("#enlarged").showModal();
-    $("#enlarged").scrollTop=0;
+    viewer.showModal();
+    viewer.scrollTop=0;
+    loadLabel();
   };
   function showRole(i) {
     screens[i].loading="eager";
@@ -116,7 +155,6 @@ const FieldGuide = (() => {
   const labels=chapter("examples",buttons,$(".lightbox"),i=>showCase(buttons[i].dataset.case));
   const team=chapter("teams",roles,$(".phone"),showRole);
   const chapters=[labels,team];
-  const viewer=$("#enlarged");
   const walkthrough=$(".walkthrough");
   const meter=$(".case-progress");
 

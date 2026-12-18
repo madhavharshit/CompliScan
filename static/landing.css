@@ -103,3 +103,10 @@ summary { cursor: pointer; width: fit-content; padding: 10px 0; }
     animation: spin .7s linear infinite;
   }
 }
+
+#signin-error {
+  position:fixed; inset:auto 0 0; padding:16px; z-index:5;
+  background:var(--ink); color:white; text-align:center;
+}
+#signin-error a, #tour-error a { text-decoration:underline; }
+.tour-unavailable :is(.actions,.rail,.scene,#distance,#details,nav) { display:none; }

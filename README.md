@@ -192,9 +192,11 @@ node --check static/supervise/dashboard.js
 
 To refresh the public OCR replay, run `python scripts/build_inspection_example.py` in the embedded RapidOCR environment. The script reads only the three synthetic label fixtures in `sample_images`. Review any changes to readings and source boxes before release.
 
-With Playwright and Chromium installed, run the browser checks using local fixtures. These scripts block external requests.
+Browser checks require Playwright and Chromium. By default they use local fixtures and block external requests.
 
 - `node scripts/check_homepage.cjs` checks the public page at eight widths, including scrolling, rotation, evidence highlights, report preview, sample comparisons, roles, motion preferences, keyboard navigation and sign-in. Run `node scripts/check_homepage.cjs --webkit` with the Playwright WebKit browser installed to exercise the same eight widths in WebKit, including mobile viewports.
+- `node scripts/check_landing_recovery.cjs` interrupts script, image and readiness requests using local fixtures. Add `--webkit` to repeat in WebKit.
+- For read-only checks of the public sites, use `node scripts/check_homepage.cjs --render` and `node scripts/check_homepage.cjs --vercel`. Both accept `--webkit`. These modes allow only same-origin GET requests and never submit credentials.
 - `node scripts/check_officer_dashboard.cjs` verifies the officer dashboard at seven screen widths.
 - `node scripts/check_supervisor_dashboard.cjs` checks sign-in, filters, navigation, loading failures and team controls.
 

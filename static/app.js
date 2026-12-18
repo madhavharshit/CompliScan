@@ -470,6 +470,8 @@ const I18N = {
     "Already submitted to supervisor.": "पहले ही अधीक्षक को भेजी जा चुकी है।",
     "Not yet submitted to your supervisor.": "अभी आपके अधीक्षक को नहीं भेजी गई।",
     "Submitted to supervisor.": "अधीक्षक को भेज दी गई।",
+    "Submitting report…": "रिपोर्ट भेजी जा रही है…",
+    "Submission not confirmed. Check History before trying again.": "रिपोर्ट भेजने की पुष्टि नहीं हुई। दोबारा कोशिश करने से पहले इतिहास देखें।",
     "Report submitted to supervisor": "रिपोर्ट अधीक्षक को भेजी गई",
     "PDF downloaded": "PDF डाउनलोड हुआ",
     "PDF library unavailable — check your connection.": "PDF लाइब्रेरी अनुपलब्ध — अपना कनेक्शन जाँचें।",
@@ -3291,24 +3293,52 @@ function renderReport() {
     : t("Not yet submitted to your supervisor.");
 }
 
+let submitting = false;
 async function submitToSupervisor() {
   const entry = currentEntry();
-  if (!entry) return;
+  if (!entry || submitting) return;
   if (entry.submitted) { toast(t("Report already submitted to supervisor.")); return; }
   const go = await confirmSheet(t("This syncs your verified findings and submits the report to the supervisor."), {
     title: t("Submit report?"), okLabel: t("Submit report"), danger: false,
   });
-  if (!go) return;
-  entry.submitted = true;
-  renderRecapture(state.currentRun);
-  renderEvidence(state.currentRun.images || []);
-  $("#result-submit-report").style.display = "none";
+  if (!go || submitting || currentEntry()?.runId !== entry.runId) return;
+  submitting = true;
+  const controls = [$("#result-submit-report"), $("#btn-submit-supervisor")];
+  controls.forEach(button => { button.disabled = true; });
+  const note = $("#rp-submit-note");
+  note.textContent = t("Submitting report…");
+  const request = new AbortController();
+  const timer = setTimeout(() => request.abort(), 30000);
+  try {
+    if (!entry.runId) throw new Error("Missing inspection");
+    const response = await authFetch(`/api/inspection/${entry.runId}/submit`, {
+      method: "POST", signal: request.signal,
+    });
+    if (!response.ok || (await response.json()).submitted !== 1) throw new Error("Unconfirmed submission");
+  } catch {
+    // A lost response can follow a committed write. Never replay a submission.
+    const message = t("Submission not confirmed. Check History before trying again.");
+    if (currentEntry()?.runId === entry.runId) note.textContent = message;
+    toast(message);
+    return;
+  } finally {
+    clearTimeout(timer);
+    controls.forEach(button => { button.disabled = false; });
+    submitting = false;
+  }
+  // A background history refresh can replace the original object while awaiting the server.
+  const saved = state.history.find(item => item.runId === entry.runId);
+  if (saved) saved.submitted = true;
   cacheHistory();
-  // Mirror to the shared database so the case shows as submitted on the dashboard.
-  if (entry.runId) authFetch(`/api/inspection/${entry.runId}/submit`, { method: "POST" }).then(() => syncHistoryFromServer()).catch(() => {});
-  $("#rp-submit-note").textContent = t("Submitted to supervisor.");
+  if (currentEntry()?.runId === entry.runId) {
+    renderRecapture(state.currentRun);
+    renderEvidence(state.currentRun.images || []);
+    $("#result-submit-report").style.display = "none";
+    note.textContent = t("Submitted to supervisor.");
+  }
   toast(t("Report submitted to supervisor"));
   renderHome();
+  syncHistoryFromServer();
 }
 
 async function urlToBase64(url) {
