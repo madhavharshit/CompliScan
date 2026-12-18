@@ -10,10 +10,11 @@ const html = fs.readFileSync(path.join(root, "landing.html"), "utf8");
 
 async function check(browser, width) {
   const cloud = width !== 1024;
+  const motion = [390, 680, 1280].includes(width);
   const page = await browser.newPage({
     viewport: { width, height: width===320 ? 568 : width===680 ? 390 : width < 700 ? 844 : 920 },
     hasTouch: width < 700,
-    reducedMotion: width === 1280 ? "no-preference" : "reduce",
+    reducedMotion: motion ? "no-preference" : "reduce",
   });
   page.setDefaultTimeout(4500);
   const errors = [];
@@ -62,7 +63,7 @@ async function check(browser, width) {
     return el.getContext("2d").getImageData(el.width / 2, el.height / 2, 1, 1).data[3] > 0;
   });
   const front = await sample();
-  if (width !== 1280) assert.equal(await find(".intro").evaluate(el => getComputedStyle(el).animationName), "none");
+  if (!motion) assert.equal(await find(".intro").evaluate(el => getComputedStyle(el).animationName), "none");
   const step = async index => {
     await page.waitForFunction(i => {
       const scene = document.querySelector(".scene");
@@ -79,7 +80,7 @@ async function check(browser, width) {
   await find("#explore").press("Enter");
   await step(1);
   assert.notDeepEqual(await sample(), front);
-  if (width !== 1280) assert.equal(await find(".scan-beam").evaluate(el=>getComputedStyle(el).animationName),"none");
+  if (!motion) assert.equal(await find(".scan-beam").evaluate(el=>getComputedStyle(el).animationName),"none");
   assert.equal(await find(".readings button").count(),4);
   assert.equal(await find(".readings button[data-field=mrp] strong").textContent(),"₹249");
   await find(".readings button[data-field=date]").click();
@@ -129,22 +130,89 @@ async function check(browser, width) {
   await find("#guide").click();
   await page.waitForFunction(()=>Math.abs(document.querySelector("#examples").getBoundingClientRect().top)<3);
   assert.equal(await find(".marks i").count(),2);
+  const guided = motion && width !== 680;
+  assert.equal(await find(".sequence.pinned").count(), guided ? 2 : 0);
+  const scrollChapter = async (selector, fraction, expected) => {
+    await find(selector).evaluate((section, fraction) => {
+      const wrap = section.firstElementChild;
+      const distance = section.offsetHeight - wrap.offsetHeight;
+      const start = section.getBoundingClientRect().top + scrollY - parseFloat(getComputedStyle(wrap).top);
+      window.scrollTo(0, start + fraction * distance);
+    }, fraction);
+    await page.waitForSelector(expected);
+    await layout();
+  };
+  if (guided) {
+    await scrollChapter("#examples", .5, '[data-view="incomplete"]');
+    await scrollChapter("#examples", .95, '[data-view="clear"]');
+    await scrollChapter("#examples", .15, '[data-view="conflict"]');
+    await page.waitForFunction(() => +getComputedStyle(document.querySelector(".label-face"), "::after").opacity > .5);
+    const box = await find(".lightbox").boundingBox();
+    for (const mark of await find(".marks i").all()) {
+      const reading = await mark.boundingBox();
+      assert.ok(reading.y >= box.y && reading.y + reading.height <= box.y + box.height);
+    }
+  }
   for (const key of ["clear","incomplete","conflict"]) {
     await find("[data-case="+key+"]").click();
     assert.ok(await find("#case-"+key).isVisible());
     await find("#case-image").evaluate(el=>el.decode());
     await layout();
   }
+  await find("[data-case=conflict]").press("ArrowLeft");
+  assert.equal(await find("[data-case=clear]:focus[aria-pressed=true]").count(), 1);
+  if (guided) {
+    await scrollChapter("#examples", .5, '[data-view="clear"]');
+    await page.waitForFunction(() => +document.querySelector("#examples").style.getPropertyValue("--progress") > .48);
+    assert.equal(await find(".evidence-board").getAttribute("data-view"), "clear");
+  }
   await find("#enlarge").click();
   await find("#enlarged[open]").waitFor();
   await page.keyboard.press("Escape");
+  assert.equal(await find("#enlarge:focus").count(), 1);
+  if (guided) {
+    await scrollChapter("#teams", .82, ".switch-role.review");
+    await scrollChapter("#teams", .1, ".switch-role:not(.review)");
+    const toggle = await find(".switch-role").boundingBox();
+    const steps = await find(".instructions").boundingBox();
+    assert.ok(toggle.y >= 0 && steps.y + steps.height <= page.viewportSize().height);
+    if (width === 390) {
+      const session = await page.context().newCDPSession(page);
+      const swipe = async selector => {
+        const area = await find(selector).boundingBox();
+        const point = d => [{ x: Math.round(area.x + area.width * d), y: Math.round(area.y + area.height * .5) }];
+        for (const [type,touchPoints] of [["touchStart",point(.72)],["touchMove",point(.32)],["touchEnd",[]]]) {
+          await session.send("Input.dispatchTouchEvent", { type, touchPoints });
+        }
+      };
+      await swipe(".phone");
+      await find(".switch-role.review").waitFor();
+      await scrollChapter("#examples", .05, '[data-view="conflict"]');
+      await swipe(".lightbox");
+      await find('[data-view="incomplete"]').waitFor();
+      await session.detach();
+    }
+  }
   await find(".switch-role button").last().click();
   assert.ok(await find(".handset img").last().isVisible());
   await find(".handset img").last().scrollIntoViewIfNeeded();
   await page.waitForFunction(()=>document.querySelector(".handset img:last-child").naturalWidth===390);
   assert.ok(await find(".role-steps").last().isVisible());
+  await find(".switch-role button").last().press("ArrowLeft");
+  assert.equal(await find(".handset img").first().getAttribute("aria-hidden"), "false");
   await find("#questions summary").nth(1).press("Enter");
   assert.ok(await find("#questions details").nth(1).locator("p").isVisible());
+  await find("#questions summary").nth(1).press("Space");
+  await find("#questions details").nth(1).locator("p").waitFor({ state: "hidden" });
+  await find("#begin").scrollIntoViewIfNeeded();
+  await find(".closing img").evaluate(img => img.decode());
+  if (guided) {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => !document.querySelector(".pinned"));
+    assert.equal(await find(".paper").evaluate(el => getComputedStyle(el).transform), "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await find("#teams.pinned").waitFor();
+  }
   await find("#top").click();
   await step(0);
   await find("#language").click();

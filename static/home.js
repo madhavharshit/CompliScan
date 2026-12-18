@@ -321,12 +321,12 @@ const labelExample = (() => {
     $("#next").setAttribute("aria-label",t("Next step","अगला चरण"));
     $(".steps").setAttribute("aria-label",t("Walkthrough","निरीक्षण के चरण"));
     chapters=t([
-      ["Package inspection","Scan labels.","Spot gaps.","Check printed declarations, flag missing details and turn your photos into an inspection report.","Start sample scan","Drag to rotate"],
-      ["Text recognition","Read the","label.","CompliScan reads the photo and links each value to the printed text. Select a reading to see its source.","Check declarations","Select a reading"],
+      ["Package inspection","Read the label.","Keep the proof.","Check the price, quantity and dates on a pack. Keep the original photo with every finding in your inspection report.","Start sample scan","Drag to rotate"],
+      ["Text recognition","Check each","reading.","CompliScan reads the photo and links each value to the printed text. Select a reading to see its source.","Check declarations","Select a reading"],
       ["Declaration checks","Find what’s","missing.","The scan couldn’t confirm the manufacturer, address or consumer contact. Add a photo of the contact panel.","Generate report","Review needed"],
       ["Inspection report","Share the","findings.","The report keeps the readings, the original photo and the open questions together for your supervisor.","Open report","Sample report"]
     ],[
-      ["पैकेज निरीक्षण","लेबल पढ़ें।","कमी पहचानें।","छपे विवरण जाँचें, अधूरी जानकारी पहचानें और फ़ोटो से निरीक्षण रिपोर्ट बनाएँ।","नमूना स्कैन करें","खींचकर घुमाएँ"],
+      ["पैकेज निरीक्षण","लेबल पढ़ें।","सबूत रखें।","पैकेट पर कीमत, मात्रा और तारीख जाँचें। रिपोर्ट में हर जानकारी के साथ मूल फ़ोटो रखें।","नमूना स्कैन करें","खींचकर घुमाएँ"],
       ["टेक्स्ट पहचान","लेबल","पढ़ें।","CompliScan फ़ोटो पढ़कर हर विवरण को छपे टेक्स्ट से जोड़ता है। जगह देखने के लिए रीडिंग चुनें।","विवरण जाँचें","रीडिंग चुनें"],
       ["विवरण की जाँच","क्या छूट","गया?","फ़ोटो में तीन विवरण नहीं मिले। निर्णय से पहले अधिकारी पास से नई फ़ोटो ले सकते हैं।","रिपोर्ट बनाएँ","समीक्षा ज़रूरी"],
       ["निरीक्षण रिपोर्ट","निष्कर्ष","साझा करें।","रिपोर्ट में रीडिंग, मूल फ़ोटो और बाकी सवाल एक साथ होते हैं ताकि पर्यवेक्षक जाँच सकें।","रिपोर्ट खोलें","नमूना रिपोर्ट"]
