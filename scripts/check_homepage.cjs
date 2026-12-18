@@ -169,6 +169,7 @@ async function check(browser, width) {
     assert.ok(await find("#case-"+key).isVisible());
     const visible = find('.study[aria-hidden="false"]');
     assert.equal(await visible.getAttribute("data-sample"), key);
+    assert.equal(await find(".study dl:visible").count(), 1);
     assert.deepEqual(await visible.locator("dd").allTextContents(), readings[key]);
     await visible.locator("img").evaluate(el => el.decode());
     await find("#enlarge").click();

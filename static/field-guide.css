@@ -72,6 +72,8 @@
 .study[data-sample=incomplete] { background:linear-gradient(130deg,#f8f7ee,#d9e3d9 74%,#e7ede3); }
 .study[data-sample=clear] { background:linear-gradient(125deg,#fcf9f2,#e9dbca 76%,#f8eee4); }
 .study[aria-hidden=true] { opacity:0; pointer-events:none; }
+/* Never blend two prices together while the package illustration dissolves. */
+.study[aria-hidden=true] dl { visibility:hidden; }
 .study::before,.study::after {
   content:""; position:absolute; bottom:7%; left:10%; width:57%; height:9%;
   background:radial-gradient(ellipse closest-side,#12232144,transparent);
