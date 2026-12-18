@@ -274,6 +274,20 @@ async function check(browser, width) {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await find("#teams.pinned").waitFor();
   }
+  if (width === 390 || width === 1280) {
+    // Fragment navigation must not reset the walkthrough or focus Sign in.
+    for (const id of ["examples", "teams", "questions"]) {
+      await page.goto(origin + "/#" + id);
+      await page.waitForFunction(id => {
+        const top = document.getElementById(id).getBoundingClientRect().top;
+        return top >= -1 && top < innerHeight / 2;
+      }, id);
+      assert.equal(await find(".primary:focus").count(), 0);
+    }
+    await page.goBack();
+    await page.waitForFunction(() => Math.abs(document.querySelector("#teams").getBoundingClientRect().top) < 2);
+    await page.evaluate(() => history.replaceState(null, "", "/"));
+  }
   await find("#top").click();
   await step(0);
   await find("#language").click();

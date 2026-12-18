@@ -11,6 +11,7 @@ let role = "officer";
 let language = "en";
 let loginStarted = false;
 let pendingLogin;
+let currentScreen;
 try { if (localStorage.getItem(LANGUAGE_KEY) === "hi") language = "hi"; } catch { /* Storage is optional for language. */ }
 const t = (en, hi) => language === "hi" ? hi : en;
 const roleName = value => value === "admin" ? t("Administrator", "प्रशासक") : value === "supervisor" ? t("Supervisor", "पर्यवेक्षक") : t("Officer", "अधिकारी");
@@ -146,6 +147,7 @@ function clearSavedSession(token) {
 }
 
 function syncScreen(moveFocus = true) {
+  currentScreen = location.pathname + location.search;
   const signingIn = location.pathname === "/login";
   document.body.classList.toggle("signing-in", signingIn);
   $(".intro").hidden = signingIn;
@@ -195,7 +197,11 @@ function boot() {
       goHome();
     }
   }));
-  window.addEventListener("popstate", () => syncScreen());
+  window.addEventListener("popstate", () => {
+    // Safari also fires popstate for same-page links. Leave the native
+    // scroll position and focus alone when only the fragment changed.
+    if (currentScreen !== location.pathname + location.search) syncScreen();
+  });
   document.addEventListener("keydown", event => {
     if (event.key === "Escape" && !$("dialog[open]") && !$(".login-card").hidden) goHome();
   });
