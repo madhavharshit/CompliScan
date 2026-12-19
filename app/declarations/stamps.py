@@ -1,9 +1,8 @@
 """Strict, anchored reads for printed labels with offset ink-stamped values."""
 import re
 
-from .extractor import make_field
 from .normalizer import normalize_for_match
-from .spatial import MONTHS, evidence
+from .spatial import make_field, MONTHS, evidence
 from .validation import AMOUNT, QUANTITY, invalid_reason, normalized_date
 
 LABELS = {

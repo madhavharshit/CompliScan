@@ -78,7 +78,7 @@ def hints_from_boxes(boxes):
         if key.startswith("_") or not field["detected"]:
             continue
         value = field["value"]
-        reliable = field["confidence"] >= .55 and not invalid_reason(key, value)
+        reliable = field["confidence"] >= .55 and not field.get("ocr_disputed") and not invalid_reason(key, value)
         hint = {"value": str(value)[:180], "reliable": reliable}
         if key == "net_quantity":
             amount = normalized_quantity(value)

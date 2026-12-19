@@ -16,6 +16,9 @@ const CaptureGuide = (() => {
       gray[i] = (77 * rgba[i*4] + 150 * rgba[i*4+1] + 29 * rgba[i*4+2]) >> 8;
     }
     let light = 0, clipped = 0, detail = 0, edges = 0, count = 0;
+    // Sharp dark print on white paper clips too. Count strokes next to
+    // white pixels across the frame, so one glare boundary cannot qualify.
+    const strokes = [0, 0, 0, 0];
     const dx = Math.max(1, Math.floor(width / 8));
     const dy = Math.max(1, Math.floor(height / 8));
     for (let y = dy; y < height - dy; y++) {
@@ -24,7 +27,10 @@ const CaptureGuide = (() => {
         const v = gray[i], l = gray[i-1], r = gray[i+1];
         const u = gray[i-width], d = gray[i+width];
         light += v;
-        clipped += Number(v >= 250);
+        if (v >= 250) {
+          clipped++;
+          if (Math.min(l, r, u, d) < 175) strokes[Math.floor(4 * (x - dx) / (width - 2 * dx))]++;
+        }
         detail += (4*v - l - r - u - d) ** 2;
         edges += Number(Math.abs(l-r) + Math.abs(u-d) > 55);
         count++;
@@ -36,10 +42,12 @@ const CaptureGuide = (() => {
     // a framing aid, not an OCR probability or a compliance threshold.
     const focus = detail / (detail + 500 * count);
     const texture = edges / (edges + 0.065 * count);
-    const issue = brightness < 55 ? "dark" : white > 0.28 ? "glare"
+    const printed = strokes.filter(n => n > count * .002).length >= 3 && texture >= .30 && focus >= .25;
+    const glare = printed ? Math.min(white, .15) : white;
+    const issue = brightness < 55 ? "dark" : glare > 0.28 ? "glare"
       : focus < 0.25 ? "blur" : texture < 0.30 ? "small" : "ready";
     const score = Math.round(100 * (0.6 * focus + 0.4 * texture)
-      * Math.min(1, brightness / 85) * (1 - white));
+      * Math.min(1, brightness / 85) * (1 - glare));
     return { issue, score };
   }
 

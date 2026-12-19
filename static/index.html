@@ -181,6 +181,20 @@
       <div class="screen-content">
         <div class="capture-hint" id="capture-hint">Add up to 6 photos of the package — front, back and close-ups of small print.</div>
 
+        <fieldset id="shot-guide">
+          <legend data-i18n>Next photo</legend>
+          <div>
+            <button type="button" data-side="front" aria-pressed="false">
+              <strong data-i18n>Front</strong><small data-i18n>Name and quantity</small>
+            </button>
+            <button type="button" data-side="back" aria-pressed="false">
+              <strong data-i18n>Back</strong><small data-i18n>MRP and contact</small>
+            </button>
+            <button type="button" data-side="bottom" aria-pressed="false">
+              <strong data-i18n>Date stamp</strong><small data-i18n>MFD or PKD</small>
+            </button>
+          </div>
+        </fieldset>
         <div class="capture-actions">
           <button class="btn btn-primary" id="btn-upload-photos">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3" y="4" width="18" height="16" rx="2.4" stroke="currentColor" stroke-width="1.7"/><circle cx="8.3" cy="9.3" r="1.6" stroke="currentColor" stroke-width="1.5"/><path d="m4 17 5-5 3.2 3.2L16 10.5l4 4.5" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
@@ -283,16 +297,16 @@
             <circle class="ring-bg" cx="84" cy="84" r="74"></circle>
             <circle class="ring-fg" id="ring-fg" cx="84" cy="84" r="74" stroke-dasharray="464.9" stroke-dashoffset="464.9"></circle>
           </svg>
-          <div class="ring-pct" id="ring-pct">0%</div>
+          <div class="ring-pct" id="ring-pct"></div>
         </div>
-        <div class="analyzing-title" data-i18n>Analyzing product...</div>
+        <div id="analyzing-steps" data-i18n>Photos saved</div>
+        <div class="analyzing-title" role="status" id="batch-progress"></div>
         <p class="analyzing-sub" data-i18n>Extracting text and checking compliance with Legal Metrology rules.</p>
 
-        <div class="step-list" id="analyzing-steps"></div>
 
         <div class="analyzing-note">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/><path d="M12 8v.01M12 11v5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-          <span data-i18n>Phone photos usually take under a minute. Please keep the app open.</span>
+          <span data-i18n>Keep this screen open until your photos are saved.</span>
         </div>
       </div>
     </section>
@@ -323,6 +337,10 @@
             <div class="insp-sub" id="sum-sub">—</div>
           </div>
 
+          <section id="scan-notice" hidden tabindex="-1">
+            <p role="alert"></p>
+            <button type="button" id="review-remaining" class="btn btn-outline" data-i18n>Review remaining photos</button>
+          </section>
           <div class="verdict" id="sum-verdict"></div>
 
           <div class="count-row">
@@ -358,6 +376,7 @@
               <div class="prod-thumb" id="sum-thumb"></div>
               <div class="product-name" id="sum-product-name">Product</div>
             </div>
+            <button type="button" class="inspect-reading" id="review-title" data-i18n>Check product name</button>
             <p id="ocr-title-hint" hidden data-i18n>Check the printed name on the original photo. Both readings can make the same mistake.</p>
             <div id="sum-prod-rows"></div>
             <div id="sum-codes" hidden></div>

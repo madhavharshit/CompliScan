@@ -16,6 +16,14 @@ test("darkness and clipped highlights override focus suggestions", () => {
   assert.equal(frame(x => x < 60 ? 255 : 90).issue, "glare");
 });
 
+test("white packaging with sharp text is different from a clipped highlight", () => {
+  const printed = frame((x, y) => (x % 9 < 2 && y % 16 < 8) ? 15 : 254);
+  assert.equal(printed.issue, "ready");
+  assert.ok(printed.score > 50);
+  assert.equal(frame(() => 255).issue, "glare");
+  assert.equal(frame(x => x < 70 ? 255 : (x % 9 < 2 ? 10 : 170)).issue, "glare");
+});
+
 test("fine edges score higher than a smooth field with similar brightness", () => {
   const lines = frame(x => x % 8 < 4 ? 30 : 210);
   const soft = frame(x => 120 + 10 * Math.sin(x / 8));

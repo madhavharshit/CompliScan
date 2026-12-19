@@ -1,5 +1,6 @@
-// Run with Node and Playwright Chromium. All responses are local fixtures.
-const { chromium } = require("playwright");
+// Run with Node and Playwright Chromium or --webkit. All responses are local fixtures.
+const { chromium, webkit } = require("playwright");
+const engine = process.argv.includes("--webkit") ? webkit : chromium;
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -116,6 +117,10 @@ async function check(browser, width, scenario, lang) {
     await page.screenshot({ path: path.join(process.env.PREVIEW_DIR, "capture" + width + ".png") });
   }
   assert.equal(await find("#analysis-options").evaluate(el => el.open), false);
+  assert.ok(await find("#btn-proceed-analysis").evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  assert.equal(await find("#screen-capture .screen-content").evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
+  await find("#shot-guide [data-side=front]").press("Enter");
+  assert.equal(await find("#shot-guide [data-side=front]").getAttribute("aria-pressed"), "true");
   assert.match(await find("#options-count").textContent(), /^3 /);
   await find("#analysis-options summary").press("Enter");
   assert.ok(await find("#detector-ocr").isHidden());
@@ -127,6 +132,8 @@ async function check(browser, width, scenario, lang) {
     await find(".capture-photo").waitFor();
     await find("#btn-proceed-analysis:enabled").waitFor();
     assert.equal(await find("#screen-capture .capture-actions").getAttribute("aria-busy"), "false");
+    assert.equal(await find(".capture-photo select").inputValue(), "front");
+    assert.equal(await find("#shot-guide [data-side=front]").getAttribute("aria-pressed"), "false");
     assert.ok(await find("#tiled-ocr").isChecked());
     await find(".capture-photo > button").click();
     assert.equal(await find(".capture-photo").count(), 0);
@@ -150,7 +157,7 @@ async function check(browser, width, scenario, lang) {
 }
 
 async function main() {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await engine.launch({ headless: true });
   try {
     for (const config of [
       [320, "full", "hi"], [360, "capped", "en"], [390, "empty", "en"], [768, "offline", "en"],

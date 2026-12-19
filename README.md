@@ -35,7 +35,7 @@ Choose **Sign in** to select your role. Returning users can open the direct sign
 | Web interface | [Vercel](https://compliscan-app.vercel.app/login) handles sign-in, inspection and review through one address. |
 | API and OCR | [Render](https://compliscan-api.onrender.com/login) runs FastAPI and RapidOCR. |
 | Persistent storage | MongoDB Atlas stores accounts, inspection history, evidence photos and OCR snapshots across restarts. |
-| Capture | Upload up to two photos at a time. The service processes each at up to 2 MP. |
+| Capture | Select up to six photos per scan. The browser sends groups of one or two, up to 2 MP per photo. |
 
 The first request after inactivity may take about a minute. The sign-in page checks service availability and offers a retry if the connection fails. Both addresses use the same accounts and records. Monitor Atlas storage and arrange separate backups for archival use.
 
@@ -68,6 +68,15 @@ New scans keep the manufacturer separate from the brand. The product name remain
 
 This is a geometry and vocabulary heuristic over existing OCR. English label cues, spacing and visible word boundaries matter. A logo may be misread, distant lines may remain separate and exact wording needs visual confirmation. There is no new trained model.
 
+### Guided scanning
+
+1. Select **Front**, **Back** or **Date stamp** before adding a single photo. The stamp shortcut selects the bottom. Change the view on the photo if it is printed elsewhere. For several photos at once, use **Upload photos** and check the view on each. Use one pack throughout.
+2. The front should include the product name and quantity. Include the manufacturer, address, contact and price on the back. Capture the printed MFD or PKD heading with its date. A tick means a view was added. **Preview label text** can check the print before saving.
+3. Choose **Proceed to analysis** once. On the hosted app, the first group creates the inspection and later groups append to it in order. Each accepted group is saved separately. The photo counter advances on confirmation. If the server rejects a photo, choose **Review remaining photos** to check or replace it. If a response is lost, check **History** before trying again.
+4. Open **Declaration coverage** and select a field to inspect the reading. When a source box is available, compare the crop with the text. **View original** opens that photograph. **Check product name** jumps directly to the title. Use **Add close-up** for unresolved print.
+
+The ordinary pass recognizes labelled date stamps such as `PKD 22 APR 24`, net volume abbreviations and compact MRP tax text. A standalone amount such as `250 ml` can appear as a suggestion. It stays under review without stronger evidence. A price or batch number immediately below a manufacturer cannot supply an address on its own.
+
 ### Best frame before OCR
 
 By default, each tap in **Live capture** compares up to three frames on the device, roughly 140 ms apart. Hold the package steady for a moment. The app prefers frames without warnings, then compares preview scores. A tie keeps the earlier frame. Only the chosen frame becomes a full-resolution JPEG in the selection. The other samples stay in temporary camera buffers. Uncheck the option for a single shutter frame. Cancel discards the pending capture.
@@ -80,7 +89,7 @@ Open **Check declarations** for a coverage estimate. The front suggests product 
 
 Each declaration counts once. A preview with a quality warning or an unavailable preview cannot fill a gap by itself. **Ready for analysis** means the selected views appear to cover the checklist. Check the printed MRP and date, since even a sharp panel can lack the expected text. You can proceed with gaps. For a targeted recapture, a clear new view of the requested declaration is enough to recommend reassessment.
 
-The default checklist runs locally. Turn on **Preview label text** to send reduced JPEG copies of selected stills to the OCR service, one at a time. Each preview is limited to 1280 pixels on the longest edge and 1 MiB. A single OCR pass replaces the view estimates with provisional readings. Check them against the print. Weak readings and conflicting prices or quantities need review. You can retry failed previews or proceed with the originals at any time.
+The default checklist runs locally. Turn on **Preview label text** to send reduced JPEG copies of selected stills to the OCR service, one at a time. Each preview is limited to 1280 pixels on the longest edge and 1 MiB. A single OCR pass replaces the view estimates with provisional readings. Check them against the print. Weak readings and conflicting prices or quantities need review. Retry a failed preview or turn preview off to proceed immediately.
 
 Use **Check original photo** to compare the suggested name with the printed title. Confirm the name only when it matches. This counts toward capture readiness only. Turning preview off restores manual marks. Leaving capture clears the readings and confirmation. Preview creates no inspection, saves no evidence and makes no catalogue or Gemini request. Deploy both services together for preview support. The officer app uses `POST /api/preview` with one multipart `image`. The internal OCR service should only be reachable by the inspection app.
 
@@ -197,7 +206,7 @@ Browser checks require Playwright and Chromium. By default they use local fixtur
 - `node scripts/check_homepage.cjs` checks the public page at eight widths, including scrolling, rotation, evidence highlights, report preview, sample comparisons, roles, motion preferences, keyboard navigation and sign-in. Run `node scripts/check_homepage.cjs --webkit` with the Playwright WebKit browser installed to exercise the same eight widths in WebKit, including mobile viewports.
 - `node scripts/check_landing_recovery.cjs` interrupts script, image and readiness requests using local fixtures. Add `--webkit` to repeat in WebKit.
 - For read-only checks of the public sites, use `node scripts/check_homepage.cjs --render` and `node scripts/check_homepage.cjs --vercel`. Both accept `--webkit`. These modes allow only same-origin GET requests and never submit credentials.
-- `node scripts/check_officer_dashboard.cjs` verifies the officer dashboard at seven screen widths.
+- `node scripts/check_officer_dashboard.cjs` verifies the officer dashboard and capture controls at seven widths. Add `--webkit` for the WebKit run.
 - `node scripts/check_supervisor_dashboard.cjs` checks sign-in, filters, navigation, loading failures and team controls.
 
 ## Benchmark labelled images

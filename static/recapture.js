@@ -66,6 +66,58 @@ const Recapture = (() => {
     return options.sort((a, b) => a.priority - b.priority);
   }
 
-  return { limit, guide, targets };
+  // Keep one inspection across small cloud uploads. A later request must
+  // use the revision the server actually acknowledged, never a guessed one.
+  function batches(photos, cloud) {
+    if (!cloud) return [photos];
+    const groups = [];
+    let bytes = 0;
+    for (const shot of photos) {
+      if (!groups.length || groups.at(-1).length === 2 || bytes + shot.file.size > 12 * 1024 * 1024 - 8192) {
+        groups.push([]);
+        bytes = 0;
+      }
+      groups.at(-1).push(shot);
+      bytes += shot.file.size;
+    }
+    return groups;
+  }
+
+  async function analyze(photos, cloud, initial, send, progress) {
+    const groups = batches(photos, cloud);
+    let target = initial, result = null;
+    const remaining = new Set(photos);
+    for (const [index, group] of groups.entries()) {
+      progress(index, groups.length, photos.length - remaining.size);
+      try {
+        const data = await send(group, target);
+        const previous = target?.count || 0;
+        if (!data?.run_id || !data.compliance || !Array.isArray(data.images) ||
+            !Number.isInteger(data.revision) || data.images.length <= previous ||
+            data.images.length > previous + group.length ||
+            (target && (data.run_id !== target.runId || data.revision !== target.revision + 1))) {
+          throw new Error("Check History before trying again.");
+        }
+        // The server numbers accepted photos by their one-based input index.
+        // A rejected photo must never cause another photo to be sent twice.
+        const accepted = new Set();
+        for (const image of data.images.slice(previous)) {
+          const position = Number(image.image_id?.split("_").at(-1)) - 1;
+          if (!group[position] || accepted.has(position)) throw new Error("Check History before trying again.");
+          accepted.add(position);
+        }
+        for (const position of accepted) remaining.delete(group[position]);
+        result = data;
+        target = { runId: data.run_id, count: data.images.length, revision: data.revision, key: "package" };
+      } catch (error) {
+        // A network failure can occur after a commit. Never replay a POST.
+        if (!result) throw error;
+        return { result, remaining: [...remaining], error };
+      }
+    }
+    return { result, remaining: [...remaining] };
+  }
+
+  return { limit, guide, targets, batches, analyze };
 })();
 if (typeof module !== "undefined") module.exports = Recapture;

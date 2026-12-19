@@ -5,15 +5,7 @@
    Constants
    ============================================================ */
 const CLOUD_APP = document.body.hasAttribute("data-cloud");
-const MAX_PHOTOS = CLOUD_APP ? 2 : 6;
-
-const ANALYSIS_STEPS = [
-  "Enhancing image quality",
-  "Detecting text (OCR)",
-  "Extracting declarations",
-  "Validating against rules",
-  "Finalizing results",
-];
+const MAX_PHOTOS = 6;
 
 const FIELD_LABELS = {
   brand: "Brand",
@@ -45,7 +37,6 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * 74;
    ============================================================ */
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
-const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (m) => ({
@@ -217,8 +208,26 @@ const I18N = {
     "Tag each photo to track the front and back views.": "सामने और पीछे की फ़ोटो पहचानने के लिए प्रत्येक भाग चुनें।",
     "Duplicate photo skipped": "दोहराई गई फ़ोटो छोड़ दी गई",
     "GPS off": "GPS बंद",
-    "Choose up to two photos. Larger photos are sent as 2 MP copies.": "अधिकतम दो फ़ोटो चुनें। बड़ी फ़ोटो की 2 MP प्रतियाँ भेजी जाएँगी।",
-    "Upload exceeds 12 MB": "अपलोड 12 MB से बड़ा है",
+    "Choose up to 6 photos of one pack. Larger photos are sent as 2 MP copies in groups of up to two.": "एक पैकेट की अधिकतम 6 फ़ोटो चुनें। बड़ी फ़ोटो की 2 MP प्रतियाँ एक बार में दो तक भेजी जाएँगी।",
+    "View original": "मूल फ़ोटो देखें",
+    "Check product name": "उत्पाद का नाम जाँचें",
+    "Next photo": "अगली फ़ोटो",
+    "Name and quantity": "नाम और मात्रा",
+    "MRP and contact": "एमआरपी और संपर्क",
+    "Date stamp": "तारीख की मुहर",
+    "MFD or PKD": "MFD या PKD",
+    "Choose a view for one photo, or upload several together.": "एक फ़ोटो के लिए भाग चुनें या कई फ़ोटो एक साथ जोड़ें।",
+    "Reading group {i} of {n}": "कुल {n} में से समूह {i} पढ़ रहे हैं",
+    "Photos saved": "सहेजी गई फ़ोटो",
+    "Reading photos": "फ़ोटो पढ़ रहे हैं",
+    "Keep this screen open until your photos are saved.": "फ़ोटो सहेजे जाने तक इस स्क्रीन को खुला रखें।",
+    "Review remaining photos": "बाकी फ़ोटो जाँचें",
+    "Photos not confirmed": "इन फ़ोटो की पुष्टि नहीं हुई",
+    "Check History before trying again.": "फिर कोशिश करने से पहले इतिहास जाँचें।",
+    "Check or replace these photos before adding them to this inspection.": "इन फ़ोटो को इस निरीक्षण में जोड़ने से पहले जाँचें या बदलें।",
+    "Not included": "शामिल नहीं",
+    "Photos saved so far": "अब तक सहेजी गई फ़ोटो",
+    "Finish the preview or turn it off to analyze now.": "पूर्वावलोकन पूरा होने दें या अभी विश्लेषण के लिए इसे बंद करें।",
     "Photo exceeds 10 MB": "फ़ोटो 10 MB से बड़ी है",
     "Could not read photo": "फ़ोटो पढ़ी नहीं जा सकी",
     "Remove photo": "फ़ोटो हटाएँ",
@@ -1143,6 +1152,12 @@ function wireStaticEvents() {
     $("#detector-ocr").disabled = true;
     $("#detector-ocr").closest("label").hidden = true;
   }
+  for (const button of $$("#shot-guide button")) {
+    button.addEventListener("click", () => {
+      selectedView = selectedView === button.dataset.side ? "" : button.dataset.side;
+      updateCaptureState();
+    });
+  }
   $("#btn-upload-photos").addEventListener("click", () => $("#bulk-input").click());
   camera = CaptureGuide.bind($("#live-camera"), t, (file, view, count) => addPhotoFiles([file], view, count), () => {
     $("#camera-fallback").hidden = false;
@@ -1155,11 +1170,11 @@ function wireStaticEvents() {
     camera.open(nextView());
   });
   $("#bulk-input").addEventListener("change", async (e) => {
-    await addPhotoFiles(e.target.files);
+    await addPhotoFiles(e.target.files, e.target.files.length === 1 ? selectedView : "");
     e.target.value = "";
   });
   $("#camera-input").addEventListener("change", async (e) => {
-    await addPhotoFiles(e.target.files);
+    await addPhotoFiles(e.target.files, selectedView || nextView());
     e.target.value = "";
   });
   $("#btn-proceed-analysis").addEventListener("click", onProceedToAnalysis);
@@ -1206,6 +1221,7 @@ function wireStaticEvents() {
     renderReport();
     showScreen("report");
   });
+  $("#review-title").addEventListener("click", () => inspectReading("product_name"));
   $("#btn-retake-sides").addEventListener("click", () => retakeFlow());
   $("#retake-start").addEventListener("click", () => retakeFlow(null, $("#retake-target").value));
   $("#btn-add-retake").addEventListener("click", () => retakeFlow());
@@ -1892,6 +1908,7 @@ async function confirmOutcome(h, result, btn) {
    ============================================================ */
 let camera;
 let readingPhotos = false;
+let selectedView = "";
 const previews = OcrPreview.queue((shot, signal) => OcrPreview.read(shot, signal, authFetch), updateCaptureState);
 
 function stopPreviews() {
@@ -1952,6 +1969,7 @@ function capturePlan() {
 }
 
 function nextView() {
+  if (selectedView) return selectedView;
   if (recapture?.side) return recapture.side;
   const key = capturePlan().next;
   return key ? Recapture.guide(key, LANG).side : "";
@@ -1969,9 +1987,12 @@ function renderOptionCount() {
 function startCaptureFlow(origin, addition = null, parentRun = null) {
   stopPreviews();
   recapture = addition;
+  selectedView = "";
   state.resultOrigin = origin;
   state.pendingParentRun = parentRun;
   state.photos = [];
+  $("#review-remaining").onclick = null;
+  $("#scan-notice").hidden = true;
   if (!addition) $("#adaptive-ocr").checked = true;
   if (!addition) $("#region-ocr").checked = true;
   if (!addition) $("#tiled-ocr").checked = false;
@@ -1996,10 +2017,11 @@ function startCaptureFlow(origin, addition = null, parentRun = null) {
       t("Photos kept") + " " + addition.count + " · " + t("New photos only");
   } else if (!state.pendingParentRun) {
     $("#capture-hint").textContent = CLOUD_APP
-      ? t("Choose up to two photos. Larger photos are sent as 2 MP copies.")
+      ? t("Choose up to 6 photos of one pack. Larger photos are sent as 2 MP copies in groups of up to two.")
       : t("Add up to 6 photos of the package — front, back and close-ups of small print.");
   }
   showScreen("capture");
+  $("#screen-capture .screen-content").scrollTop = 0;
   if (addition) $("#btn-upload-photos").focus({ preventScroll: true });
 }
 
@@ -2025,9 +2047,8 @@ async function addPhotoFiles(fileList, view = "", frameCount = 0) {
       if (CLOUD_APP) {
         file = await CaptureGuide.cloudCopy(source, dataUrl);
         if (file !== source) dataUrl = await fileToDataUrl(file);
-        const total = photos.reduce((bytes, shot) => bytes + shot.file.size, file.size);
-        if (total > 12 * 1024 * 1024 - 8192) {
-          toast(t("Upload exceeds 12 MB"));
+        if (file.size > 10 * 1024 * 1024) {
+          toast(t("Photo exceeds 10 MB"));
           continue;
         }
       }
@@ -2046,10 +2067,12 @@ async function addPhotoFiles(fileList, view = "", frameCount = 0) {
   } finally {
     if (photos === state.photos) {
       readingPhotos = false;
+      if (photos.length > initialCount) selectedView = "";
       renderPhotoStrip();
       updateCaptureState();
       if (photos.length > initialCount && document.activeElement === document.body) {
-        $$("#photo-strip select")[initialCount]?.focus();
+        const next = photos.length < photoLimit() ? $("#btn-upload-photos") : $("#btn-proceed-analysis");
+        next.focus({ preventScroll: true });
       }
     }
   }
@@ -2194,7 +2217,14 @@ function renderCoverageRows(list, rows, analyzed = false) {
     value.textContent = t(labels[status]);
     if (analyzed && source >= 0) value.textContent += " · " + t("Image") + " " + (source + 1);
     if (["missing", "weak", "review", "pending", "typed", "conflict"].includes(status)) value.className = "needs-check";
-    li.append(t(FIELD_LABELS[key]), value);
+    if (analyzed) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "inspect-reading";
+      button.append(t(FIELD_LABELS[key]), value);
+      button.addEventListener("click", () => inspectReading(key));
+      li.append(button);
+    } else li.append(t(FIELD_LABELS[key]), value);
     return li;
   }));
 }
@@ -2205,6 +2235,8 @@ function captureHint(plan, atLimit) {
       state.photos.some(shot => !shot.preview || shot.preview.failed))) {
     return t("Check these readings against the print. Full analysis checks the originals.");
   }
+  if (selectedView && !atLimit) return Recapture.guide(
+    {front: "product_name", back: "mrp", bottom: "date"}[selectedView], LANG).hint;
   if (plan.ready) return recapture
     ? t("Proceed to reassess the new photos. Other gaps may remain.")
     : t("Check that the MRP, date and small print are visible before proceeding.");
@@ -2254,7 +2286,15 @@ function updateCaptureState() {
   const n = state.photos.length;
   const limit = photoLimit();
   $("#photo-count-sub").textContent = n ? `${n} / ${limit}` : "";
-  $("#btn-proceed-analysis").disabled = n === 0 || readingPhotos;
+  const previewBusy = enabled && state.photos.some(shot => !shot.preview);
+  $("#btn-proceed-analysis").disabled = n === 0 || readingPhotos || previewBusy;
+  $("#shot-guide").disabled = readingPhotos || n >= limit;
+  $("#shot-guide legend").textContent = selectedView ? t("Next photo") + " · " + t(selectedView === "bottom" ? "Date stamp" : SIDE_LABELS[selectedView]) : t("Choose a view for one photo, or upload several together.");
+  for (const button of $$("#shot-guide button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.side === selectedView));
+    const taken = state.photos.some(shot => shot.view === button.dataset.side);
+    button.querySelector("strong").textContent = (taken ? "✓ " : "") + t(button.dataset.side === "bottom" ? "Date stamp" : SIDE_LABELS[button.dataset.side]);
+  }
   for (const button of $$("#screen-capture .capture-actions button, #native-camera")) {
     button.disabled = readingPhotos || n >= limit;
   }
@@ -2266,127 +2306,126 @@ function updateCaptureState() {
   $("#capture-plan").toggleAttribute("data-ready", plan.ready);
   $("#capture-count").toggleAttribute("data-ready", plan.ready);
   renderCoverageRows($("#capture-fields"), plan.rows);
-  $("#view-guide").textContent = captureHint(plan, n >= limit);
+  $("#view-guide").textContent = previewBusy ? t("Finish the preview or turn it off to analyze now.")
+    : captureHint(plan, n >= limit);
   $("#screen-capture .capture-actions").setAttribute("aria-busy", String(readingPhotos));
   $("#capture-count").textContent = readingPhotos ? t("Preparing photos…") : captureStatus(plan);
 }
 
 function onProceedToAnalysis() {
   const shots = collectAllShots();
-  if (!shots.length || _analyzingBusy || readingPhotos) return;
+  if (!shots.length || _analyzingBusy || $("#btn-proceed-analysis").disabled) return;
   runAnalysis(shots);
 }
 
 /* ============================================================
    ANALYZING
    ============================================================ */
-function renderAnalysisSteps() {
-  const list = $("#analyzing-steps");
-  list.innerHTML = "";
-  ANALYSIS_STEPS.forEach((label, i) => {
-    const row = document.createElement("div");
-    row.className = "step-row";
-    row.dataset.step = i;
-    row.innerHTML = `<span class="step-icon"><span class="spinner"></span></span><span>${esc(t(label))}</span>`;
-    list.appendChild(row);
+function renderAnalysisProgress(shots, index, total, saved) {
+  const status = total === 1 ? t("Reading photos") :
+    t("Reading group {i} of {n}").replace("{i}", index + 1).replace("{n}", total);
+  $("#batch-progress").textContent = status;
+  $("#ring-fg").style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - saved / shots.length));
+  $("#ring-pct").textContent = saved + " / " + shots.length;
+  $("#analyzing-steps").textContent = t("Photos saved");
+}
+
+async function sendPhotos(shots, target) {
+  const formData = new FormData();
+  if ($("#adaptive-ocr").checked) formData.append("adaptive_ocr", "true");
+  if ($("#region-ocr").checked) formData.append("region_ocr", "true");
+  if ($("#tiled-ocr").checked) formData.append("tiled_ocr", "true");
+  if ($("#detector-ocr").checked) formData.append("detector_ocr", "true");
+  if ($("#preprocess-ocr").checked) formData.append("preprocess_ocr", "true");
+  shots.forEach(shot => {
+    formData.append("files", shot.file, shot.name);
+    formData.append("views", shot.view || "unknown");
   });
-}
+  if (target) {
+    formData.append("target", target.key);
+    formData.append("revision", target.revision);
+  } else {
+    formData.append("backend", "paddle");
+    if ($("#compare-food").checked) formData.append("compare_food", "true");
+    if (state.location) {
+      formData.append("lat", String(state.location.lat));
+      formData.append("lng", String(state.location.lng));
+    }
+    if (state.city) formData.append("city", state.city);
+    if (state.pendingParentRun) formData.append("parent_run_id", state.pendingParentRun);
+  }
 
-function setStepState(i, cls) {
-  const row = $(`.step-row[data-step="${i}"]`);
-  if (!row) return;
-  row.classList.remove("active", "done");
-  if (cls) row.classList.add(cls);
-  const icon = row.querySelector(".step-icon");
-  icon.innerHTML = cls === "done" ? ICONS.check : cls === "active" ? '<span class="spinner"></span>' : "";
-}
-
-function setRingProgress(pct) {
-  const ring = $("#ring-fg");
-  const offset = RING_CIRCUMFERENCE * (1 - Math.min(100, Math.max(0, pct)) / 100);
-  ring.style.strokeDashoffset = String(offset);
-  $("#ring-pct").textContent = `${Math.round(pct)}%`;
+  const path = target ? `/api/inspection/${target.runId}/recapture` : "/api/scan";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 180000);
+  try {
+    const response = await authFetch(path, { method: "POST", body: formData, signal: controller.signal });
+    const data = await response.json();
+    if (!response.ok || data.error) {
+      const detail = (typeof data.detail === "string" && data.detail) ||
+        data.warnings?.[0] || data.error || "Scan failed";
+      const error = new Error(detail);
+      error.rejected = response.status === 422 || response.status === 413 || (response.ok && !!data.error);
+      if (target && response.status === 409 && currentEntry()?.runId === target.runId) currentEntry().raw = null;
+      throw error;
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function runAnalysis(shots) {
   $("#capture-error").hidden = true;
-  state.resultOrigin = state.resultOrigin || "home";
   _analyzingBusy = true;
   showScreen("analyzing");
-  renderAnalysisSteps();
-  setRingProgress(0);
-  setStepState(0, "active");
-
-  let stepIndex = 0;
-  const stepTimer = setInterval(() => {
-    if (stepIndex < ANALYSIS_STEPS.length - 1) {
-      setStepState(stepIndex, "done");
-      stepIndex += 1;
-      setStepState(stepIndex, "active");
-    }
-    const softCap = Math.min(90, Math.round(((stepIndex + 0.5) / ANALYSIS_STEPS.length) * 100));
-    setRingProgress(softCap);
-  }, 900);
-
+  let outcome;
   try {
-    const formData = new FormData();
-    if ($("#adaptive-ocr").checked) formData.append("adaptive_ocr", "true");
-    if ($("#region-ocr").checked) formData.append("region_ocr", "true");
-    if ($("#tiled-ocr").checked) formData.append("tiled_ocr", "true");
-    if ($("#detector-ocr").checked) formData.append("detector_ocr", "true");
-    if ($("#preprocess-ocr").checked) formData.append("preprocess_ocr", "true");
-    shots.forEach(shot => {
-      formData.append("files", shot.file, shot.name);
-      formData.append("views", shot.view || "unknown");
-    });
-    if (recapture) {
-      formData.append("target", recapture.key);
-      formData.append("revision", recapture.revision);
-    } else {
-      formData.append("backend", "paddle");
-      if ($("#compare-food").checked) formData.append("compare_food", "true");
-      if (state.location) {
-        formData.append("lat", String(state.location.lat));
-        formData.append("lng", String(state.location.lng));
-      }
-      if (state.city) formData.append("city", state.city);
-      if (state.pendingParentRun) formData.append("parent_run_id", state.pendingParentRun);
-    }
-
-    const path = recapture ? `/api/inspection/${recapture.runId}/recapture` : "/api/scan";
-    const response = await authFetch(path, { method: "POST", body: formData });
-    const data = await response.json();
-    clearInterval(stepTimer);
-    if (!response.ok || data.error) {
-      const detail = (typeof data.detail === "string" && t(data.detail)) ||
-        (data.warnings && data.warnings[0]) || data.error || t("Scan failed");
-      if (recapture && response.status === 409 && currentEntry()) currentEntry().raw = null;
-      throw new Error(detail);
-    }
-
-    for (let i = stepIndex; i < ANALYSIS_STEPS.length; i++) {
-      setStepState(i, "done");
-      setRingProgress(Math.round(((i + 1) / ANALYSIS_STEPS.length) * 100));
-      await sleep(140);
-    }
-    setRingProgress(100);
-    await sleep(280);
-    _analyzingBusy = false;
-    handleScanSuccess(data, shots);
+    outcome = await Recapture.analyze(shots, CLOUD_APP, recapture, sendPhotos,
+      (index, total, saved) => renderAnalysisProgress(shots, index, total, saved));
   } catch (err) {
-    clearInterval(stepTimer);
-    _analyzingBusy = false;
-    $("#capture-error").textContent = err.message || t("Scan failed — please try again.");
+    // Even a lost first response may follow a successful commit.
+    $("#capture-error").textContent = t(err.rejected ? err.message : "Check History before trying again.");
     $("#capture-error").hidden = false;
     showScreen("capture");
     $("#capture-error").focus();
+    return;
+  } finally {
+    _analyzingBusy = false;
   }
+  await handleScanSuccess(outcome.result, shots, outcome.remaining, outcome.error);
+}
+
+function showUnconfirmedPhotos(shots, remaining, error) {
+  const notice = $("#scan-notice");
+  const review = $("#review-remaining");
+  const uncertain = error && !error.rejected;
+  const numbers = remaining.map(shot => shots.indexOf(shot) + 1).join(", ");
+  const saved = shots.length - remaining.length;
+  const message = [
+    t("Photos saved so far") + " · " + saved + " / " + shots.length,
+    t(uncertain ? "Photos not confirmed" : "Not included") + " · " + numbers,
+    error?.rejected ? t(error.message) : "",
+    t(uncertain ? "Check History before trying again." : "Check or replace these photos before adding them to this inspection."),
+  ];
+  notice.querySelector("p").textContent = message.filter(Boolean).join("\n");
+  notice.hidden = false;
+  review.hidden = !!uncertain || !canAppend();
+  review.onclick = () => {
+    if (!canAppend()) return;
+    retakeFlow("", "package");
+    state.photos = remaining;
+    renderPhotoStrip();
+    updateCaptureState();
+    $("#photo-strip select")?.focus();
+  };
+  notice.focus();
 }
 
 /* ============================================================
     Scan result → history entry
     ============================================================ */
-async function handleScanSuccess(data, shots) {
+async function handleScanSuccess(data, shots, remaining, error) {
   state.currentRun = data;
   const c = data.compliance;
   const fields = c.fields || {};
@@ -2430,11 +2469,12 @@ async function handleScanSuccess(data, shots) {
 
   renderResult(data);
   showScreen("result");
+  if (remaining.length) showUnconfirmedPhotos(shots, remaining, error);
   // Refresh authoritative state in background
   await syncHistoryFromServer();
   // Re-attach raw for current view after sync stripped it
   const refreshed = state.history.find((h) => h.id === entry.id);
-  if (refreshed) { refreshed.raw = data; state.currentHistoryId = refreshed.id; }
+  if (refreshed && state.currentRun === data && (!error || error.rejected)) refreshed.raw = data;
 }
 
 function stripBoxesForStorage(data) {
@@ -2481,6 +2521,8 @@ async function openHistoryEntry(id, origin) {
    RESULT
    ============================================================ */
 function renderResult(data) {
+  $("#scan-notice").hidden = true;
+  $("#review-remaining").onclick = null;
   state.evidenceIdx = 0;
   state.evidenceMode = "original";
   state.showOcrBoxes = false;
@@ -2698,7 +2740,8 @@ function renderSummary(data) {
     ? `<img src="${firstImg.annotated_url}" alt="Product thumbnail">`
     : ICONS.image;
   $("#sum-product-name").textContent = (fields.product_name && fields.product_name.value) || t("Product name not detected");
-  $("#ocr-title-hint").hidden = !fields.product_name?.ocr_source || fields.product_name.officer_verified;
+  $("#ocr-title-hint").hidden = !fields.product_name?.detected || fields.product_name.officer_verified;
+  $("#review-title").hidden = !!fields.product_name?.officer_verified;
 
   const rowsEl = $("#sum-prod-rows");
   rowsEl.innerHTML = "";
@@ -2903,6 +2946,58 @@ function isEditableDeclaration(row) {
   return !["readability", "photo-quality", "conflict"].includes(row.id);
 }
 
+function inspectReading(key) {
+  const row = $(`#findings-list [data-find-id="${key}"] .find-row`);
+  if (!row) return;
+  activateResultTab("details");
+  if (!row.classList.contains("open")) row.click();
+  row.focus({ preventScroll: true });
+  row.scrollIntoView({ block: "center" });
+}
+
+// A visual crop of the original, using the selected field's projected box.
+// Never draw over, recompress or save a new copy of the evidence.
+function readingPhoto(row) {
+  const field = row.field;
+  const images = state.currentRun?.images || [];
+  const index = images.findIndex(img => img.image_id && img.image_id === field?.image_id);
+  const photo = images[index];
+  const width = photo?.quality?.width, height = photo?.quality?.height;
+  if (!photo?.original_url || !width || !height || field.bbox?.length !== 4) return null;
+  const [x,y,r,b] = field.bbox;
+  if (!(0 <= x && x < r && r <= width && 0 <= y && y < b && b <= height)) return null;
+  const pad = Math.max(12, (b-y) * .6);
+  const left = Math.max(0, x-pad), top = Math.max(0, y-pad);
+  const w = Math.min(width, r+pad) - left, h = Math.min(height, b+pad) - top;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "reading-photo";
+  const crop = document.createElement("span");
+  crop.style.aspectRatio = w + " / " + h;
+  crop.style.maxWidth = Math.min(460, 148 * w/h) + "px";
+  const img = document.createElement("img");
+  img.alt = "";
+  img.loading = "lazy";
+  img.style.width = 100 * width/w + "%";
+  img.style.left = -100 * left/w + "%";
+  img.style.top = -100 * top/h + "%";
+  img.onerror = () => { crop.hidden = true; };
+  img.src = photo.original_url;
+  crop.append(img);
+  button.append(crop, t("View original") + " · " + t("Image") + " " + (index + 1));
+  button.onclick = () => {
+    state.evidenceIdx = index;
+    state.evidenceMode = "original";
+    state.activeEvidenceField = row.id;
+    activateResultTab("evidence");
+    renderEvidence(images);
+    const tab = $('.tab-btn[data-tab="evidence"]');
+    tab.focus({preventScroll:true});
+    tab.scrollIntoView({block:"start"});
+  };
+  return button;
+}
+
 function buildFindCard(row) {
   const assisted = isAssisted() && _findingsEditable && isEditableDeclaration(row);
   const tone = row.status === "FAIL" ? "bad" : (row.status === "REVIEW" || row.status === "NOT_ASSESSABLE") ? "warn" : "ok";
@@ -2945,9 +3040,12 @@ function buildFindCard(row) {
   `;
   const btn = card.querySelector(".find-row");
   const detail = card.querySelector(".find-detail");
+  const crop = readingPhoto(row);
+  if (crop) detail.prepend(crop);
+  btn.setAttribute("aria-expanded", String(assisted && tone !== "ok" && !checked));
   btn.addEventListener("click", () => {
     btn.classList.toggle("open");
-    detail.classList.toggle("open");
+    btn.setAttribute("aria-expanded", String(detail.classList.toggle("open")));
   });
   if (assisted) {
     // Auto-expand cards that still need officer attention.

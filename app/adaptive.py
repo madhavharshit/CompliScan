@@ -68,6 +68,8 @@ def select_fields(full, preview, original_size, preview_size):
             selected[key] = (preview if title["source"] == "preview" else full)[key]
             continue
         field = dict(pair[source], ocr_source=source, ocr_status=status)
+        if any(candidate and candidate.get("ocr_disputed") for candidate in pair.values()):
+            field["ocr_disputed"] = True
         if source == "preview" and field["bbox"]:
             field["bbox"] = project(field["bbox"], original_size, preview_size)
         if key == "mrp":

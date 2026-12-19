@@ -27,5 +27,5 @@ Keep this development setup on a trusted local network with synthetic data. Use 
 | Web interface | Vercel with same-origin API and photo requests | FastAPI static files |
 | API and OCR | One Render worker with embedded RapidOCR | FastAPI and a separate OCR service |
 | Evidence | Private MongoDB Atlas records, photos and OCR snapshots | Local files, MongoDB and optional Cloudinary |
-| Capture | Two photos per upload, up to 2 MP each | Six photos per upload |
+| Capture | Six photos selected, up to two per request at 2 MP each | Six photos per upload |
 | Experimental YOLO | Disabled | Optional local ONNX models |

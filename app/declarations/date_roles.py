@@ -1,8 +1,7 @@
 """Match printed dates to their headings within a single OCR pass."""
 import re
 
-from .extractor import make_field
-from .spatial import evidence
+from .spatial import make_field, evidence
 from .stamps import _date
 from .validation import normalized_date
 

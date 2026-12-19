@@ -7,6 +7,23 @@ from ..ocr import OCRBox
 from .validation import QUANTITY
 
 
+def make_field(value, box, semantic=.8, normalized_value=None):
+    detected = value is not None
+    return {
+        "value": value,
+        "normalized_value": normalized_value if normalized_value is not None else value,
+        "detected": detected,
+        "confidence": round(box.confidence * semantic if box and detected else 0, 3),
+        "ocr_confidence": round(box.confidence, 3) if box else 0,
+        "semantic_confidence": semantic if detected else 0,
+        "coverage": 0.0,
+        "bbox": box.bbox if box else None,
+        "image_id": box.image_id if box else None,
+        "source_text": box.original_text if box else None,
+        "officer_verified": False,
+    }
+
+
 def evidence(parts):
     text = " ".join(b.text for b in parts)
     return OCRBox(text, min(b.confidence for b in parts),
@@ -30,7 +47,7 @@ def adjacent(label, value):
     return -.25*h <= top - b <= 1.2*h and overlap >= .55 * min(r-x, right-left)
 
 
-NET_LABEL = re.compile(r"net\s*(?:weight|quantity|contents?|wt|qty)\s*[:.-]?", re.I)
+NET_LABEL = re.compile(r"net\s*(?:weight|quantity|contents?|wt|qty|vol(?:ume)?)\s*[:.-]?", re.I)
 BONUS = re.compile(r"(\d{1,8})\s*(g|ml|kg|l)\s*\+\s*(\d{1,8})\s*\2\s*(?:extra|free)?\s*=\s*(\d{1,8})\s*\2", re.I)
 
 
@@ -53,6 +70,28 @@ def nearby_quantity(boxes):
                 continue
             candidates[value] = evidence([label, other])
     return next(iter(candidates.items())) if len(candidates) == 1 else (None, None)
+
+
+# A prominent, isolated amount is useful for review, but the net declaration
+# heading is missing. Never use a nutrition row or part of a multipack.
+def possible_quantity(boxes):
+    if len(boxes) < 2 or len({b.image_id for b in boxes}) != 1:
+        return None, None
+    text = " ".join(b.text for b in boxes)
+    if re.search(r"nutri|serv[eis]|calor|kcal|protein|sodium|sugar|per\s*\d|"
+                 r"\b(?:fat|per|free|extra|bonus|each|x)\b|[+×=]|\d\s*x|"
+                 r"net\s*(?:wt|qty|weight|quantity|contents?|vol)", text, re.I):
+        return None, None
+    if len(re.findall(r"\d\s*(?:kg|g|mg|ml|cl|l)\b", text, re.I)) != 1:
+        return None, None
+    heights = sorted(b.bbox[3] - b.bbox[1] for b in boxes)
+    for box in boxes:
+        value = re.fullmatch(r"([1-9]\d{0,4}(?:\.\d{1,3})?|0\.\d{1,3})\s*(g|kg|ml|l)",
+                             box.text.strip(), re.I)
+        if (value and box.confidence >= .9 and float(value[1]) > 0
+                and box.bbox[3] - box.bbox[1] >= heights[len(heights)//2]):
+            return f"{value[1]} {value[2].lower()}", box
+    return None, None
 
 
 MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split()

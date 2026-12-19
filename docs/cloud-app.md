@@ -24,7 +24,9 @@ The installation supports one administrator. The service owner configures the pr
 
 The Docker image runs FastAPI and RapidOCR together. Render's local disk holds temporary work files. MongoDB Atlas holds the accounts, sessions, inspections, follow-ups, photo copies, annotations and compressed OCR snapshots. Every initial inspection and recapture uses a MongoDB transaction with majority write concern. An unsuccessful write never silently falls back to temporary history. If acknowledgement fails, reopen **History** before resubmitting.
 
-The browser sends up to two photos per upload, reducing larger images to at most 2 MP. The server normalizes images before storage. Keep the camera originals separately if you need full resolution or the original file bytes. The application checks saved file hashes on retrieval. Authorized officers, assigned reviewers and supervisors can access relevant evidence through authenticated routes.
+Officers can select up to six photos together. The browser sends them in order, at most two per request, reducing larger photos to at most 2 MP. Each group commits separately. The next group uses the inspection ID and revision returned by the previous save. Later groups appear in the recapture audit. A single inspection can accumulate up to twelve photos. If a group is rejected, review the remaining selection before continuing. If a response is lost, reopen History to check what was saved. The browser never automatically replays an upload.
+
+The server normalizes images before storage. Keep the camera originals separately if you need full resolution or the original file bytes. The application checks saved file hashes on retrieval. Authorized officers, assigned reviewers and supervisors can access relevant evidence through authenticated routes.
 
 The cloud configuration disables GPS capture, Cloudinary, Gemini and the optional YOLO model. If enabled by the officer, catalogue lookup can send a product barcode to Open Food Facts. OCR runs on Render.
 

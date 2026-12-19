@@ -1,9 +1,10 @@
 from __future__ import annotations
 import re
 from ..ocr import OCRBox
-from .validation import PRICE
+from .date_roles import classify
+from .validation import PRICE, normalized_date
 from .identity import IDENTITY_KEYS, recognize_identity
-from .spatial import nearby_quantity, named_month
+from .spatial import evidence, make_field, nearby_quantity, named_month, possible_quantity
 from .normalizer import normalize, normalize_for_match
 
 # Window-join guards: lines farther apart than this are never one declaration.
@@ -45,10 +46,6 @@ def _union_box(boxes: list[OCRBox]) -> list[int]:
             max(b.bbox[2] for b in boxes), max(b.bbox[3] for b in boxes)]
 
 
-def make_field(value, box, semantic=.8, normalized_value=None):
-    return {"value": value, "normalized_value": normalized_value if normalized_value is not None else value, "detected": value is not None, "confidence": round((box.confidence * semantic) if box and value is not None else 0, 3), "ocr_confidence": round(box.confidence, 3) if box else 0, "semantic_confidence": semantic if value is not None else 0, "coverage": 0.0, "bbox": box.bbox if box else None, "image_id": box.image_id if box else None, "source_text": box.original_text if box else None, "officer_verified": False}
-
-
 def _match_windows(entries: list[tuple[str, OCRBox]], pattern: str) -> tuple[str | None, OCRBox | None]:
     """Try 1-3 consecutive lines so split declarations ("MRP" / "Rs 120") join.
 
@@ -81,23 +78,41 @@ def _match_windows(entries: list[tuple[str, OCRBox]], pattern: str) -> tuple[str
     return (best[1], best[2]) if best else (None, None)
 
 
-MFR_STOP = re.compile(r"mrp|net\s*(wt|quantity|weight)|mfg|mfd\s*:|exp|1800|1860|helpline|care|fssai|lic\.?\s*no|ingredients?|nutrition", re.I)
+MFR_LABEL = re.compile(
+    r"\b(?:manufactured(?:\s*(?:and|&)\s*packed)?|packed|imported|mf[gd]\.?|mktd?\.?)\s*by\b", re.I)
+MFR_STOP = re.compile(
+    r"\b(?:address|reg(?:istered|d\.?)\s*office|mrp|max(?:imum)?\s*retail|net\s*(?:wt|quantity|qty|weight|vol)"
+    r"|mf[gd]|pkd|exp(?:iry)?|use\s*by|best\s*before|batch|lot|care|helpline|toll\s*free|customer|consumer"
+    r"|country\s*of\s*origin|made\s*in|fssai|lic\.?\s*no|ingredients?|nutrition)|1800|1860|₹|@", re.I)
+POSTAL = re.compile(
+    r"\b(?:road|rd|street|lane|plot|sector|area|city|park|village|estate|floor|dist|district|pin)\b"
+    r"|\b\d{6}\b|^\s*\d[\w/-]*\s+[^,]+,", re.I)
 
 
-def _manufacturer_block(entries: list[tuple[str, OCRBox]]) -> tuple[str | None, OCRBox | None]:
-    """Assemble multi-line manufacturer/packer blocks, stopping at next section."""
+def _manufacturer_block(entries):
+    """Keep the business name and any adjacent postal line as separate evidence."""
     for i, (text, box) in enumerate(entries):
-        if not re.search(r"(manufactured|packed\s*by|imported\s*by|mfd\s+by|mktd?\s*by)", text, re.I): continue
-        if re.search(r"\bmfd\s*:", text, re.I) and "by" not in text.lower(): continue
-        collected = [text]
-        for j in range(i + 1, min(i + 5, len(entries))):
-            nxt_text, nxt_box = entries[j]
-            if nxt_box.confidence < MIN_WINDOW_CONFIDENCE: break
-            if _gap([entries[j - 1][1]], [nxt_box]) > MAX_VALUE_GAP: break
-            if re.match(r"(?:address|registered office)\b", nxt_text, re.I) or MFR_STOP.search(nxt_text) or len(" ".join(collected)) > 200: break
-            collected.append(nxt_text)
-        return " ".join(collected), box
-    return None, None
+        heading = MFR_LABEL.search(text)
+        if not heading:
+            continue
+        lines, parts = [text], [box]
+        address = (None, None)
+        for line, other in entries[i + 1:i + 5]:
+            if (other.image_id != box.image_id or other.confidence < MIN_WINDOW_CONFIDENCE
+                    or _gap([parts[-1]], [other]) > MAX_VALUE_GAP
+                    or MFR_STOP.search(line) or MFR_LABEL.search(line)):
+                break
+            if POSTAL.search(line) and re.search(r"\d", line) and re.search(r"[a-z]", line, re.I):
+                address = (line, other)
+                break
+            if re.search(r"\d", line) or len(" ".join(lines)) > 200:
+                break
+            lines.append(line)
+            parts.append(other)
+        value = " ".join(lines)
+        if re.search(r"[a-z]", value[heading.end():], re.I):
+            return value, evidence(parts) if len(parts) > 1 else box, address
+    return None, None, (None, None)
 
 
 def _prices(entries):
@@ -155,18 +170,31 @@ def extract_fields(boxes: list[OCRBox], semantic_resolver=None) -> dict:
                     prices.append((amount, box))
     mrp, mrp_box = max(prices, key=lambda p: p[1].confidence, default=(None, None))
     qty, qty_box = _match_windows(
-        entries, r"\bnet\s*(?:quantity|qty|wt|weight|contents?)?\s*[:\-]?\s*"
+        entries, r"\bnet\s*(?:quantity|qty|wt|weight|contents?|vol(?:ume)?)?\.?\s*[:\-]?\s*"
                  r"(\d+(?:\.\d+)?\s*(?:kg|mg|g|ml|cl|l|pcs?|pieces?))\b(?!\s*\+)")
     if not qty:
         qty, qty_box = nearby_quantity(boxes)
+    labelled = bool(qty)
+    if not qty:
+        qty, qty_box = possible_quantity(boxes)
     if qty:
         qty = re.sub(r"\s*([a-z]+)$", r" \1", qty.lower())
-    date, date_box = _match_windows(entries, r"\b(?:mfd|mfg|manufacturing date|packed on|packing date|date of packing)\s*[:\-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2})(?![\d/-])")
+    date, date_box = _match_windows(entries, r"\b(?:mfd|mfg|manufacturing date|manufactured on|packed on|packing date|date of packing)\s*[:\-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2})(?![\d/-])")
     if not date:
         date, date_box = named_month(boxes)
-    manufacturer, manufacturer_box = _manufacturer_block(entries)
-    if not manufacturer:
-        manufacturer, manufacturer_box = _match_windows(entries, r"(?:manufactured\s*(?:by|and\s*packed\s*by)|packed\s*by|imported\s*by|mfd\s+by)\s*[:\-]?\s*(.+)")
+    date_field = make_field(date, date_box, .92)
+    # Reuse the stamp parser for complete, explicitly labelled readings in
+    # the ordinary pass. Spatial guesses still require small-print mode.
+    dates = {normalized_date(date): date_field} if date else {}
+    for box in boxes:
+        for role, reading in classify([box]):
+            if role == "date":
+                dates.setdefault(normalized_date(reading["value"]), reading)
+    if dates:
+        date_field = next(iter(dates.values()))
+        if len(dates) > 1:
+            date_field["ocr_disputed"] = True
+    manufacturer, manufacturer_box, adjacent_address = _manufacturer_block(entries)
     # Gemini is opt-in through GEMINI_API_KEY and only sees unresolved short labels.
     if semantic_resolver and semantic_resolver.enabled and not (manufacturer or date):
         for line, line_box in entries:
@@ -175,11 +203,10 @@ def extract_fields(boxes: list[OCRBox], semantic_resolver=None) -> dict:
                 if resolved and resolved.get("field") == "manufacturer": manufacturer, manufacturer_box = line, line_box
                 break
     # MFD only means a company when followed by BY; a date uses the date pattern above.
-    address, address_box = _match_windows(entries, r"(?:address|registered office)\s*[:\-]?\s*(.+)")
-    if not address and manufacturer_box:
-        idx = next((i for i, (_, b) in enumerate(entries) if b is manufacturer_box), -1)
-        if idx >= 0 and idx+1 < len(entries) and any(c.isdigit() for c in entries[idx+1][0]): address, address_box = entries[idx+1]
-    consumer, consumer_box = _match_windows(entries, r"(?:customer\s*care|consumer\s*care|care\s*line|helpline|toll\s*free)\s*[:\-]?\s*(.+)")
+    address, address_box = _match_windows(entries, r"\b(?:address|reg(?:istered|d\.?)\s+office)\s*[:\-]?\s*(.+)")
+    if not address or MFR_STOP.match(address):
+        address, address_box = adjacent_address
+    consumer, consumer_box = _match_windows(entries, r"(?:(?:customer|consumer)\s*(?:care|support|services?)|care\s*line|helpline|toll\s*free)\s*[:\-]?\s*(.+)")
     origin, origin_box = _match_windows(entries, r"(?:country\s+of\s+origin|made\s+in)\s*[:\-]?\s*(.+)")
     if not origin:
         for b in boxes:
@@ -196,9 +223,9 @@ def extract_fields(boxes: list[OCRBox], semantic_resolver=None) -> dict:
         **fields,
         "manufacturer": make_field(manufacturer, manufacturer_box, .90),
         "address": make_field(address, address_box, .78),
-        "net_quantity": make_field(qty, qty_box, .95),
+        "net_quantity": make_field(qty, qty_box, .95 if labelled else .50),
         "mrp": make_field(mrp, mrp_box, .97, float(mrp) if mrp else None),
-        "date": make_field(date, date_box, .92),
+        "date": date_field,
         "consumer_care": make_field(consumer, consumer_box, .88),
         "country_of_origin": make_field(origin, origin_box, .90),
         "_mrp_values": [float(value) for value, _ in prices],

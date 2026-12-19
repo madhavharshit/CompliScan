@@ -878,8 +878,47 @@ a { color: inherit; }
 .capture-footer { padding: 10px 18px 14px; flex: 0 0 auto; background: var(--surface); }
 .capture-count { text-align: center; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
 
-/* Compact rhythm so the whole capture screen fits without scrolling */
-#screen-capture .screen-content { padding-bottom: 12px; }
+#shot-guide { padding: 0; border: 0; margin: 0 0 14px; min-width: 0; }
+#shot-guide legend { padding: 0 0 8px; font-size: 13px; line-height: 1.45; color: #495c66; }
+#shot-guide > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+#shot-guide button {
+  border: 1px solid #c4d1d8; border-radius: 10px; background: white;
+  color: var(--brand-ink); text-align: left; font: inherit; padding: 10px;
+  cursor: pointer; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere;
+}
+#shot-guide button[aria-pressed="true"] {
+  background: var(--brand-tint); border-color: var(--brand-accent);
+  box-shadow: inset 0 0 0 1px var(--brand-accent);
+}
+#shot-guide small { display: block; color: #435865; font-size: 12px; margin-top: 4px; }
+#shot-guide:disabled button { cursor: default; background: #eff3f5; }
+#scan-notice { margin: 10px 0; padding: 12px; color: #70410a; background: #fff4dc; border-radius: 10px; }
+#scan-notice p { white-space: pre-line; overflow-wrap: anywhere; margin: 0; font-size: 14px; line-height: 1.5; }
+#review-remaining { margin-top: 10px; }
+#review-remaining[hidden] { display: none; }
+@media (max-width: 365px) {
+  #shot-guide button { padding: 9px 6px; font-size: 13px; }
+}
+#screen-capture .screen-content { padding-bottom: 12px; min-height: 0; overflow-y: auto; }
+#screen-capture .capture-footer { border-top: 1px solid var(--border); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+@media (max-height: 480px) {
+  #screen-capture .screen-content { overflow-y: visible; min-height: auto; }
+}
+.inspect-reading, .reading-photo {
+  width: 100%; background: transparent; border: 0; color: var(--brand-accent); text-align: left;
+  padding: 6px 0; min-height: 44px; font: inherit; font-size: 14px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+#result-fields li { padding: 0; }
+#result-fields .inspect-reading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.reading-photo span:not([hidden]) {
+  display: block; overflow: hidden; position: relative; margin-bottom: 6px;
+  background: var(--brand-tint); border-radius: 6px;
+}
+.reading-photo img { position: absolute; height: auto; max-width: none; }
+#screen-result :is(.inspect-reading,.reading-photo,.find-row):focus-visible {
+  outline: 3px solid var(--brand-ink); outline-offset: 2px;
+}
 #screen-capture .section-title { margin: 14px 0 8px; }
 .food-option[hidden], #retake-plan[hidden], #retake-controls[hidden] { display: none; }
 #retake-plan, #capture-error {
@@ -1040,25 +1079,10 @@ a { color: inherit; }
   0%, 100% { transform: scale(1); opacity: 0.7; }
   50% { transform: scale(1.12); opacity: 1; }
 }
-.analyzing-title { font-size: 18px; font-weight: 700; margin: 0 0 4px; }
+.analyzing-title { text-align: center; font-size: 18px; font-weight: 700; margin: 0 0 4px; }
 .analyzing-sub { color: var(--muted); font-size: 13.5px; text-align: center; margin: 0 0 26px; max-width: 280px; }
 
-.step-list { width: 100%; display: flex; flex-direction: column; gap: 3px; }
-.step-row {
-  display: flex; align-items: center; gap: 12px;
-  padding: 11px 4px; font-size: 14px; color: var(--muted-2);
-}
-.step-row .step-icon {
-  width: 24px; height: 24px; border-radius: 50%; flex: 0 0 auto;
-  display: flex; align-items: center; justify-content: center;
-  border: 1.5px solid var(--border);
-  color: transparent;
-}
-.step-row.active { color: var(--ink); font-weight: 600; }
-.step-row.active .step-icon { border-color: var(--blue-600); }
-.step-row.active .step-icon .spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--blue-50); border-top-color: var(--blue-600); animation: spin 0.7s linear infinite; }
-.step-row.done { color: var(--ink-2); }
-.step-row.done .step-icon { background: var(--success-ring); border-color: var(--success-ring); color: #fff; }
+#analyzing-steps { color: #435865; font-size: 14px; font-weight: 600; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .analyzing-note {

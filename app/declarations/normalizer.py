@@ -18,6 +18,9 @@ def normalize_for_match(text: str) -> str:
     Applied to the working copy used by regex only; evidence keeps `normalize`.
     """
     value = normalize(text)
+    value = re.sub(r"\bnet\s*(?:vol(?:ume)?|wt|qty)\.?\s*(?=[:\d])", "NET QUANTITY ", value, flags=re.I)
+    value = re.sub(r"\b(?:max\.?\s*retail\s*price|mrp)\s*\.(?=\s*[:₹])", "MRP", value, flags=re.I)
+    value = re.sub(r"\bincl(?:usive)?\.?\s*of\s*(?:all\s*)?taxes\b", "incl of all taxes", value, flags=re.I)
     value = re.sub(r"\bMRP\s*RS\.?(?=\s|\d|$)", "MRP ₹ ", value, flags=re.I)
     value = value.replace("₹", " ₹ ").replace("|", "I")
     value = re.sub(r"\bM\s*R\s*P\b", "MRP", value, flags=re.I)
