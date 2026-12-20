@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from .declarations.extractor import extract_fields
+from .declarations.identity import CATEGORY
 from .declarations.validation import invalid_reason, normalized_date, normalized_quantity
 
 REVIEW_STATUSES = {"preview_only", "region_only", "corrected_only", "small_print_only", "disagree"}
@@ -37,6 +38,15 @@ def _choose(key, full, preview):
     return ("preview" if delta > 0 else "full"), status
 
 
+def _identity_support(fields):
+    """Break close title ties using evidence from that same resolution only."""
+    title = fields["product_name"]
+    text = title["value"]
+    descriptive = len(text.split()) > 1 and CATEGORY.search(text) is not None
+    return (title.get("semantic_confidence", 0) >= .95, descriptive,
+            fields["flavour"].get("confidence", 0) >= .8)
+
+
 def project(box, original, reduced):
     return [min(original[i % 2], max(0, round(v * original[i % 2] / reduced[i % 2])))
             for i, v in enumerate(box)]
@@ -57,6 +67,12 @@ def select_fields(full, preview, original_size, preview_size):
         if not any(pair.values()):
             continue
         source, status = _choose(key, **pair)
+        if key == "product_name" and status == "disagree":
+            scores = [item["confidence"] for item in pair.values()]
+            if min(scores) >= .55 and round(max(scores) - min(scores), 3) <= .03:
+                support = _identity_support(full), _identity_support(preview)
+                if support[0] != support[1]:
+                    source = "full" if support[0] > support[1] else "preview"
         if key == "mrp" and audit["preview_prices"] and audit["preview_prices"] != audit["full_prices"]:
             if audit["full_prices"] or len(audit["preview_prices"]) > 1:
                 status = "disagree"

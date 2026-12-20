@@ -6,6 +6,7 @@ from app.compliance import correct_declaration, evaluate, load_rules, reassess
 from app.config import RULES_PATH
 from app.db import identity_summary
 from app.declarations.extractor import extract_fields
+from app.declarations.identity import recognize_identity
 from app.ocr import OCRBox
 from app.preview import hints_from_boxes
 
@@ -29,6 +30,69 @@ def values(fields):
 
 
 class IdentityTests(unittest.TestCase):
+    def test_variant_badges_and_trailing_quantity_keep_source_words(self):
+        fields = panel("North™Potato Chips 90 g", "CHILE", "LIMON", "FLAVOUR")["fields"]
+        self.assertEqual(values(fields), ("North", "Potato Chips", "CHILE LIMON"))
+        self.assertEqual(fields["product_name"]["source_text"], "North™Potato Chips 90 g")
+        self.assertEqual(fields["flavour"]["source_text"], "CHILE LIMON FLAVOUR")
+        self.assertEqual(fields["flavour"]["bbox"], [30, 46, 270, 170])
+        self.assertEqual(values(panel("Brand: Hills", "Generic name: Cocoa Cookies",
+                                      "Flavour: Lemon Flavour")["fields"]),
+                         ("Hills", "Cocoa Cookies", "Lemon"))
+
+    def test_flavour_markers_and_integral_ingredients(self):
+        for text, expected in (
+            ("Potato Chips Tangy Tomato Flavour", (None, "Potato Chips", "Tangy Tomato")),
+            ("Vanilla Flavoured Milk", (None, "Milk", "Vanilla")),
+            ("Chocolate Milk 200 ml", (None, "Chocolate Milk", None)),
+            ("Product: Oat Biscuits - Mango Flavour", (None, "Oat Biscuits", "Mango")),
+        ):
+            self.assertEqual(values(panel(text)["fields"]), expected)
+        self.assertEqual(values(panel("Tea", "Ingredients", "Ginger", "Flavour")["fields"]),
+                         (None, "Tea", None))
+        self.assertEqual(values(panel("Tea", "Masala", "Munch")["fields"]), (None, "Tea", "Masala Munch"))
+
+    def test_overlapping_logo_and_claims(self):
+        boxes = [box("Hills", 0, 90), box("Club Soda", 75, 46)]
+        self.assertEqual(values(extract_fields(boxes)), ("Hills", "Club Soda", None))
+        self.assertEqual(values(panel("100% Pure", "Coconut Oil")["fields"]), (None, "Coconut Oil", None))
+        self.assertEqual(values(panel("Shot on Phone", "Camera Owner")["fields"]), (None, None, None))
+
+    def test_sideways_and_lone_logos_require_confirmation(self):
+        boxes = [box("Trail", 5, 156, width=36), box("Almond Bar", 8, 220, left=90, width=52)]
+        before = deepcopy(boxes)
+        self.assertEqual(recognize_identity(boxes)["product_name"].value, "Almond Bar")
+        self.assertEqual(boxes, before)
+        fields = extract_fields(boxes)
+        self.assertEqual(values(fields), (None, "Almond Bar", None))
+        self.assertEqual(fields["product_name"]["bbox"], boxes[1].bbox)
+        self.assertFalse(hints_from_boxes(boxes)["fields"]["product_name"]["reliable"])
+        self.assertFalse(hints_from_boxes([box("Northstar", 0)])["fields"]["product_name"]["reliable"])
+
+    def test_address_and_nutrition_lines_are_not_product_headings(self):
+        for line in ("7-4-112/1MADHUBAN COLONYROADIDAK", "Plot No 45", "North Industrial Area",
+                     "450kcal", "artohydrates Sugars Proteins"):
+            self.assertEqual(values(panel(line)["fields"]), (None, None, None))
+
+    def test_agreed_front_name_with_logo_beats_back_copy_but_still_needs_review(self):
+        front = panel()
+        front["boxes"] = [box("Hills", 0, 32), box("Breezy", 30, 108), box("Choco", 126, 30)]
+        front["fields"] = extract_fields(front["boxes"])
+        front["preview_boxes"] = deepcopy(front["boxes"])
+        front["quality"].update(width=320, height=240)
+        front["preview_size"] = [320, 240]
+        back = panel("Cooking instructions", name="back", view="back")
+        for photos in ([back, front], [front, back]):
+            report = evaluate(photos, RULES)
+            self.assertEqual(values(report["fields"]), ("Hills", "Breezy", "Choco"))
+            check = next(c for c in report["checks"] if c["id"] == "product_name")
+            self.assertEqual(check["status"], "REVIEW")
+        initial = evaluate([front], RULES)
+        before = deepcopy(initial)
+        revised = reassess(initial, [front], [back], RULES, "package")
+        self.assertEqual(values(revised["fields"]), ("Hills", "Breezy", "Choco"))
+        self.assertEqual(initial, before)
+
     def test_separate_printed_labels_and_manufacturer(self):
         im = panel("Brand: North Star", "Product Name: Oat Biscuits", "Flavour: Rose",
                    "Manufactured by: Horizon Foods Ltd", "MRP 25")

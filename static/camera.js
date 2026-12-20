@@ -1,4 +1,5 @@
-// Preview hints are local heuristics. Only an explicit shutter press saves a frame.
+// Motion samples stay on the device. Only a shutter press or an opted-in,
+// steady new view may add a photo to the officer's selection.
 const CaptureGuide = (() => {
   const prompts = {
     dark: "Low light. Move into brighter light.",
@@ -83,7 +84,59 @@ const CaptureGuide = (() => {
     return picks;
   }
 
-  function preview(source, frame = document.createElement("canvas")) {
+  // Compare small blocks, not individual pixels. Subtract the overall change
+  // in brightness so camera exposure adjustments don't look like a new view.
+  function fingerprint(rgba, width, height) {
+    const blocks = new Float32Array(16 * 16);
+    const counts = new Uint16Array(blocks.length);
+    for (let y = 0; y < height; y += 2) {
+      for (let x = 0; x < width; x += 2) {
+        const bin = Math.floor(y * 16 / height) * 16 + Math.floor(x * 16 / width);
+        const i = (y * width + x) * 4;
+        blocks[bin] += (rgba[i] + 2 * rgba[i + 1] + rgba[i + 2]) / 4;
+        counts[bin]++;
+      }
+    }
+    return blocks.map((value, i) => value / (counts[i] || 1));
+  }
+
+  function distance(a, b) {
+    const offset = a.reduce((sum, value, i) => sum + value - b[i], 0) / a.length;
+    return a.reduce((sum, value, i) => sum + Math.abs(value - b[i] - offset), 0) / a.length;
+  }
+
+  function steadyViews() {
+    const saved = [];
+    let anchor, start, last;
+    const repeated = sample => saved.some(key => distance(key, sample.print) < 16);
+    function reset() { anchor = null; }
+    function matches(sample) {
+      return !!anchor && sample?.issue === "ready" && distance(anchor, sample.print) <= 7;
+    }
+    function observe(sample, now) {
+      if (sample?.issue !== "ready") {
+        reset();
+        return "quality";
+      }
+      if (repeated(sample)) {
+        reset();
+        return "turn";
+      }
+      if (!matches(sample) || now - last > 650) {
+        anchor = sample.print;
+        start = now;
+      }
+      last = now;
+      return now - start >= 950 ? "capture" : "steady";
+    }
+    function accept(sample) {
+      if (sample?.print) saved.push(sample.print);
+      reset();
+    }
+    return { observe, reset, accept, matches: sample => matches(sample) && !repeated(sample) };
+  }
+
+  function preview(source, frame = document.createElement("canvas"), motion = false) {
     const w = source.videoWidth ?? source.naturalWidth ?? source.width;
     const h = source.videoHeight ?? source.naturalHeight ?? source.height;
     if (!w || !h) return null;
@@ -97,7 +150,10 @@ const CaptureGuide = (() => {
       const ctx = frame.getContext("2d", {willReadFrequently: true});
       ctx.imageSmoothingQuality = "high";
       ctx.drawImage(source, 0, 0, frame.width, frame.height);
-      return measure(ctx.getImageData(0, 0, frame.width, frame.height).data, frame.width, frame.height);
+      const pixels = ctx.getImageData(0, 0, width, height).data;
+      const stats = measure(pixels, width, height);
+      if (motion && stats) stats.print = fingerprint(pixels, width, height);
+      return stats;
     } catch {
       return null;
     }
@@ -159,17 +215,21 @@ const CaptureGuide = (() => {
     const video = dialog.querySelector("video");
     const shutter = dialog.querySelector("#camera-shutter");
     const automatic = dialog.querySelector("#camera-auto");
+    const continuous = dialog.querySelector("#camera-continuous");
+    const cancel = dialog.querySelector("#camera-cancel");
+    const progress = dialog.querySelector("#camera-progress");
     const message = dialog.querySelector("#camera-prompt");
     const score = dialog.querySelector("#camera-score");
     const side = dialog.querySelector("select");
     const codeHint = dialog.querySelector("#camera-code");
     const frame = document.createElement("canvas");
-    let generation = 0, timer;
+    let generation = 0, timer, tracker, count, views, remaining, singleTarget;
     const stop = stream => stream?.getTracks().forEach(track => track.stop());
 
     function close() {
       generation++;
       clearInterval(timer);
+      tracker = null;
       stop(video.srcObject);
       video.srcObject = null;
       frame.width = 0;
@@ -180,10 +240,44 @@ const CaptureGuide = (() => {
       if (message.textContent !== translate(text)) message.textContent = translate(text);
     }
 
-    async function open(nextSide) {
+    function showCount() {
+      cancel.textContent = translate(count ? "Review photos" : "Cancel");
+      progress.textContent = count ? translate("{n} captured").replace("{n}", count) : "";
+    }
+
+    function nextMissing() {
+      if (!views.has("front")) return "front";
+      if (!views.has("back")) return "back";
+      if (!views.has("bottom") && !views.has("top")) return "bottom";
+      return "";
+    }
+
+    function turnPrompt() {
+      if (side.value === "back") return "Turn the pack to show the back label.";
+      if (side.value === "bottom") return "Move closer to the date stamp and its heading.";
+      return "Turn the pack or move closer for the next view.";
+    }
+
+    function resetHold() {
+      tracker?.reset();
+      if (continuous.checked && !side.value && !singleTarget) side.value = nextMissing();
+      if (!shutter.disabled) hint(continuous.checked ? "Hold the label still for one second." : prompts.ready);
+    }
+
+    continuous.addEventListener("change", resetHold);
+    side.addEventListener("change", resetHold);
+
+    async function open(nextSide, options) {
       if (!navigator.mediaDevices?.getUserMedia || !dialog.showModal) return fallback();
       const id = ++generation;
-      side.disabled = automatic.disabled = false;
+      tracker = steadyViews();
+      count = 0;
+      views = new Set(options.views);
+      remaining = options.remaining;
+      singleTarget = options.targeted;
+      continuous.checked = false;
+      showCount();
+      side.disabled = automatic.disabled = continuous.disabled = false;
       side.value = nextSide;
       score.textContent = "";
       codeHint.textContent = "";
@@ -206,15 +300,27 @@ const CaptureGuide = (() => {
         await video.play();
         if (generation !== id) return;
         shutter.disabled = false;
-        hint(prompts.ready);
-        let detector, detecting = false;
+        resetHold();
+        let detector, detecting = false, lastTime = -1;
         liveDetector().then(value => { detector = value; });
         timer = setInterval(async () => {
-          if (id !== generation || video.readyState < 2) return;
-          const stats = preview(video, frame);
-          if (!stats) return;
+          if (id !== generation || shutter.disabled) return;
+          if (video.readyState < 2 || video.currentTime === lastTime) {
+            tracker.reset();
+            return;
+          }
+          lastTime = video.currentTime;
+          const stats = preview(video, frame, continuous.checked);
+          if (!stats) {
+            tracker.reset();
+            hint("Preview unavailable. Use Take photo.");
+            return;
+          }
           score.textContent = stats.score + "/100";
-          hint(prompts[stats.issue]);
+          const decision = continuous.checked ? tracker.observe(stats, performance.now()) : "quality";
+          if (decision === "capture") return takePhoto(true);
+          hint(decision === "turn" ? turnPrompt()
+            : decision === "steady" ? "Hold the label still for one second." : prompts[stats.issue]);
           if (!detector || detecting) return;
           detecting = true;
           try {
@@ -237,31 +343,56 @@ const CaptureGuide = (() => {
       }
     }
 
-    shutter.addEventListener("click", async () => {
+    async function takePhoto(handsFree) {
       if (shutter.disabled || !dialog.open) return;
       const id = generation;
+      const active = () => id === generation && dialog.open;
       const view = side.value;
       const burst = automatic.checked;
-      shutter.disabled = side.disabled = automatic.disabled = true;
-      clearInterval(timer);
+      shutter.disabled = side.disabled = automatic.disabled = continuous.disabled = true;
       score.textContent = codeHint.textContent = "";
       hint(burst ? "Hold still while we compare frames." : "Saving photo…");
       try {
-        const shot = await captureFrames(video, frame, burst, () => id === generation);
-        if (id !== generation) return;
+        const shot = await captureFrames(video, frame, burst, active);
+        if (!active()) return;
         if (!shot) throw new Error("Camera frame unavailable");
+        const sample = continuous.checked ? preview(shot.canvas, frame, true) : null;
+        if (handsFree && !tracker.matches(sample)) {
+          tracker.reset();
+          hint("Hold the label still for one second.");
+          return;
+        }
         const blob = await new Promise(resolve => shot.canvas.toBlob(resolve, "image/jpeg", 0.94));
-        if (id !== generation) return;
+        if (!active()) return;
         if (!blob) throw new Error("Camera encoding failed");
-        close();
-        onShot(new File([blob], Date.now() + ".jpg", { type: "image/jpeg" }), view, shot.count);
+        const file = new File([blob], Date.now() + ".jpg", { type: "image/jpeg" });
+        const accepted = await onShot(file, view, shot.count, active);
+        if (!active()) return;
+        if (!accepted) {
+          continuous.checked = false;
+          tracker.reset();
+          hint("Photo not added. Check the view or take another photo.");
+          return;
+        }
+        if (!continuous.checked || singleTarget || --remaining === 0) return close();
+        tracker.accept(sample);
+        views.add(view);
+        count++;
+        showCount();
+        const next = nextMissing();
+        if (!next) return close();
+        side.value = next;
+        hint(turnPrompt());
       } catch {
         if (id !== generation) return;
         close();
         fallback();
+      } finally {
+        if (active()) shutter.disabled = side.disabled = automatic.disabled = continuous.disabled = false;
       }
-    });
-    dialog.querySelector("#camera-cancel").addEventListener("click", close);
+    }
+    shutter.addEventListener("click", () => takePhoto(false));
+    cancel.addEventListener("click", close);
     dialog.addEventListener("cancel", close);
     window.addEventListener("pagehide", close);
     document.addEventListener("visibilitychange", () => { if (document.hidden) close(); });
@@ -296,7 +427,8 @@ const CaptureGuide = (() => {
     return best && { canvas: best, count: bestFrame(qualities).count };
   }
 
-  return { bind, bestFrame, bestPerView, captureFrames, checkPhoto, cloudCopy, cloudSize, measure, prompts };
+  return { bind, bestFrame, bestPerView, captureFrames, checkPhoto, cloudCopy, cloudSize,
+    measure, prompts, steadyViews, fingerprint };
 })();
 
 if (typeof module !== "undefined") module.exports = CaptureGuide;

@@ -165,6 +165,17 @@ const I18N = {
     // Capture
     "Upload photos": "फ़ोटो अपलोड करें",
     "Live capture": "लाइव कैप्चर",
+    "Continuous scan": "लगातार स्कैन",
+    "Hold still to capture. Turn the same pack for the next view.": "फ़ोटो लेने के लिए स्थिर रखें। अगली फ़ोटो के लिए उसी पैकेट को घुमाएँ।",
+    "Choose the clearest of 3 frames": "3 फ़्रेम में से सबसे साफ़ फ़्रेम चुनें",
+    "Review photos": "फ़ोटो जाँचें",
+    "{n} captured": "{n} फ़ोटो ली गईं",
+    "Hold the label still for one second.": "लेबल एक सेकंड तक स्थिर रखें।",
+    "Turn the pack or move closer for the next view.": "अगली फ़ोटो के लिए पैकेट घुमाएँ या पास लाएँ।",
+    "Turn the pack to show the back label.": "पैकेट घुमाकर पीछे का लेबल दिखाएँ।",
+    "Move closer to the date stamp and its heading.": "तारीख और उसके शीर्षक को पास से दिखाएँ।",
+    "Preview unavailable. Use Take photo.": "पूर्वावलोकन उपलब्ध नहीं है। फ़ोटो लें बटन दबाएँ।",
+    "Photo not added. Check the view or take another photo.": "फ़ोटो नहीं जुड़ी। भाग जाँचें या दूसरी फ़ोटो लें।",
     "Photograph next": "अगली फ़ोटो लें",
     "Add close-up": "क्लोज़-अप जोड़ें",
     "Add photos and reassess": "फ़ोटो जोड़ें और दोबारा जाँचें",
@@ -183,7 +194,6 @@ const I18N = {
     "Package view": "पैकेज का भाग",
     "Unspecified": "चयन करें",
     "Take photo": "फ़ोटो लें",
-    "Choose the clearest of 3 frames per tap": "हर बार 3 फ़्रेम में से सबसे साफ़ चुनें",
     "Hold still while we compare frames.": "फ़्रेम की तुलना के दौरान कैमरा स्थिर रखें।",
     "Saving photo…": "फ़ोटो सहेजी जा रही है…",
     "Selected from {n} frames": "{n} फ़्रेम में से चयनित",
@@ -1159,15 +1169,29 @@ function wireStaticEvents() {
     });
   }
   $("#btn-upload-photos").addEventListener("click", () => $("#bulk-input").click());
-  camera = CaptureGuide.bind($("#live-camera"), t, (file, view, count) => addPhotoFiles([file], view, count), () => {
+  const live = $("#live-camera");
+  camera = CaptureGuide.bind(live, t, (file, view, count, active) => addPhotoFiles([file], view, count, active), () => {
     $("#camera-fallback").hidden = false;
     $("#native-camera").focus();
+  });
+  live.addEventListener("close", () => {
+    if (!$("#screen-capture").classList.contains("active") || live.open) return;
+    updateCaptureState();
+    if ($("#btn-live-capture").disabled && !$("#btn-proceed-analysis").disabled) {
+      $("#btn-proceed-analysis").focus({ preventScroll: true });
+    }
   });
   $("#native-camera").addEventListener("click", () => $("#camera-input").click());
   $("#btn-live-capture").addEventListener("click", () => {
     $("#camera-fallback").hidden = true;
-    fillViews($("#camera-side"));
-    camera.open(nextView());
+    const side = $("#camera-side");
+    fillViews(side);
+    side.querySelector('[value="bottom"]').textContent = t("Bottom") + " · " + t("Date stamp");
+    camera.open(nextView(), {
+      views: state.photos.map(shot => shot.view),
+      remaining: photoLimit() - state.photos.length,
+      targeted: !!recapture && recapture.key !== "package",
+    });
   });
   $("#bulk-input").addEventListener("change", async (e) => {
     await addPhotoFiles(e.target.files, e.target.files.length === 1 ? selectedView : "");
@@ -2025,7 +2049,7 @@ function startCaptureFlow(origin, addition = null, parentRun = null) {
   if (addition) $("#btn-upload-photos").focus({ preventScroll: true });
 }
 
-async function addPhotoFiles(fileList, view = "", frameCount = 0) {
+async function addPhotoFiles(fileList, view = "", frameCount = 0, active = () => true) {
   if (readingPhotos) return;
   const photos = state.photos;
   const initialCount = photos.length;
@@ -2052,13 +2076,13 @@ async function addPhotoFiles(fileList, view = "", frameCount = 0) {
           continue;
         }
       }
-      if (photos !== state.photos) return;
+      if (photos !== state.photos || !active()) return;
       if (photos.some(shot => shot.dataUrl === dataUrl)) {
         toast(t("Duplicate photo skipped"));
         continue;
       }
       const quality = await CaptureGuide.checkPhoto(dataUrl);
-      if (photos !== state.photos) return;
+      if (photos !== state.photos || !active()) return;
       const side = view || imageSide({filename: file.name}) || recapture?.side || "";
       photos.push({ file, dataUrl, name: file.name, quality, view: side, frameCount });
     }
@@ -2076,6 +2100,7 @@ async function addPhotoFiles(fileList, view = "", frameCount = 0) {
       }
     }
   }
+  return photos === state.photos && photos.length > initialCount;
 }
 
 function showFrameAdvice() {
@@ -2281,7 +2306,8 @@ function captureStatus(plan) {
 
 function updateCaptureState() {
   const enabled = $("#preview-ocr").checked;
-  previews.sync(enabled ? state.photos.slice() : []);
+  // Continuous capture stays local until the camera closes, even with preview enabled.
+  if (!$("#live-camera").open) previews.sync(enabled ? state.photos.slice() : []);
   renderPreviews(enabled);
   const n = state.photos.length;
   const limit = photoLimit();

@@ -54,6 +54,14 @@ See the [deployment and recovery guide](docs/cloud-app.md) for hosting limits an
 
 Open **Live capture** after signing in on Vercel. Choose the package view and take a photo. Review the view labels before analysis. The app suggests the next view based on outstanding declarations and checks for exact duplicates in the selection. Uploads and the device camera remain available when live preview is unsupported or permission is denied.
 
+For hands-free capture, turn on **Continuous scan** each time you open the camera.
+
+1. Centre the front of one pack. Hold it steady for about a second, then wait for the captured count.
+2. Turn the same pack to the back. Move in for a close-up that includes the date stamp and its heading. The view selector follows this sequence. Change it if the print is elsewhere.
+3. Choose **Review photos** to finish early. The camera also closes after the suggested views, a targeted close-up, or the photo limit. Check each photo and its assigned view before **Proceed to analysis**.
+
+The camera compares small brightness patterns locally. Similar views may be skipped and a large shift can look like a new view. It cannot identify which side you are holding. Use **Take photo** to override a hold. Leaving the camera stops the video and keeps completed shots in your selection. If **Preview label text** is enabled, the preview queue resumes after the camera closes.
+
 The browser samples the centre of a small preview every 350 ms. Brightness, clipped highlights, edge density and Laplacian energy drive the hints and the 0–100 preview score. White packaging can resemble glare and patterned backgrounds can look sharp. The score is uncalibrated. It never blocks the shutter. Only selected photos are sent for analysis. The backend still runs its own full-image quality checks.
 
 Supported browsers can indicate EAN-13 or QR presence in the viewfinder. The server independently decodes accepted photos with ZXing, checks EAN-13 digits and saves the identifiers and QR presence per image. Different identifiers prompt a same-product check. The app does not follow QR links, store decoded QR payloads or use barcode hints to change declarations or verdicts. The original photograph still contains any visible code.
@@ -67,6 +75,8 @@ The scanner reads **brand**, **product name** and **flavour** from one photograp
 New scans keep the manufacturer separate from the brand. The product name remains a screening field. Brand and flavour are optional OCR readings and add no screening checks. Low-confidence readings stay available in the evidence view. The supervisor Products view separates flavours. Existing records retain their original stored summaries, including older brands derived from the manufacturer.
 
 This is a geometry and vocabulary heuristic over existing OCR. English label cues, spacing and visible word boundaries matter. A logo may be misread, distant lines may remain separate and exact wording needs visual confirmation. There is no new trained model.
+
+The reader can separate a trailing pack size, combine a flavour badge across lines and retain a sideways title for review. When the two OCR passes disagree, close scores favour explicit or more descriptive titles. Both readings remain in the evidence. A date close-up respects the same front-label preference as the first group of photos. See the [real-product comparison and limitations](benchmarks/india/identity-review.md).
 
 ### Guided scanning
 
@@ -198,6 +208,8 @@ node --check static/catalogue.js
 node --check static/app.js
 node --check static/supervise/dashboard.js
 ```
+
+With Playwright and the corresponding browsers installed, run `node scripts/check_continuous_camera.cjs` and repeat with `--webkit`. The offline test uses a simulated camera stream. Supply three local image paths in front, back and stamp order to replay one product. Use `--manual-last` when the last two photos are near duplicates.
 
 To refresh the public OCR replay, run `python scripts/build_inspection_example.py` in the embedded RapidOCR environment. The script reads only the three synthetic label fixtures in `sample_images`. Review any changes to readings and source boxes before release.
 

@@ -1,6 +1,48 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { measure, bestFrame, bestPerView, captureFrames } = require("../static/camera.js");
+const { measure, bestFrame, bestPerView, captureFrames, fingerprint, steadyViews } = require("../static/camera.js");
+
+function sample(invert = false, exposure = 0) {
+  const pixels = new Uint8ClampedArray(64 * 64 * 4);
+  for (let i = 0; i < pixels.length; i += 4) {
+    const shade = (((i / 4) % 64 < 32) !== invert ? 140 : 60) + exposure;
+    pixels.set([shade, shade, shade, 255], i);
+  }
+  return { issue: "ready", print: fingerprint(pixels, 64, 64) };
+}
+
+test("continuous mode needs consecutive stable frames and a distinct view", () => {
+  const tracker = steadyViews();
+  const front = sample(), back = sample(true);
+  const observe = (frame, now) => tracker.observe(frame, now);
+  assert.equal(observe(front, 0), "steady");
+  assert.equal(observe(back, 350), "steady");
+  assert.equal(observe(front, 700), "steady");
+  assert.equal(observe(front, 1050), "steady");
+  assert.equal(observe(front, 1400), "steady");
+  assert.equal(observe(front, 1750), "capture");
+  assert.equal(tracker.matches(back), false);
+  tracker.accept(front);
+  assert.equal(observe(sample(false, 25), 2100), "turn");
+  assert.equal(observe(back, 2450), "steady");
+  assert.equal(observe(back, 2800), "steady");
+  assert.equal(observe(back, 3150), "steady");
+  assert.equal(observe(back, 3500), "capture");
+  tracker.accept(back);
+  assert.equal(observe(front, 3850), "turn");
+});
+
+test("poor light, stalled streams and changing views restart the hold", () => {
+  const tracker = steadyViews(), frame = sample();
+  tracker.observe(frame, 0);
+  tracker.observe(frame, 400);
+  assert.equal(tracker.observe({ ...frame, issue: "dark" }, 800), "quality");
+  assert.equal(tracker.observe(frame, 1200), "steady");
+  assert.equal(tracker.observe(frame, 3900), "steady");
+  assert.equal(tracker.matches(null), false);
+  tracker.reset();
+  assert.equal(tracker.matches(frame), false);
+});
 
 function frame(light) {
   const rgba = new Uint8ClampedArray(128 * 128 * 4);

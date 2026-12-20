@@ -34,6 +34,15 @@ def check(report, key="mrp"):
 
 
 class AdaptiveOCR(unittest.TestCase):
+    def test_close_title_tie_retains_complete_identity_and_disagreement(self):
+        image = photo(["Lime Sparkling Water", "Lemon Flavour"], ["Spring Water"])
+        fields = image["fields"]
+        self.assertEqual(fields["product_name"]["value"], "Lime Sparkling Water")
+        self.assertEqual(fields["flavour"]["value"], "Lemon")
+        self.assertEqual(fields["product_name"]["ocr_status"], "disagree")
+        self.assertEqual(image["adaptive_ocr"]["fields"]["product_name"]["preview"]["value"], "Spring Water")
+        self.assertEqual(check(evaluate([image], RULES), "product_name")["status"], "REVIEW")
+
     def test_equivalent_fields_and_native_coordinates(self):
         image = photo(["MRP 1,000.00", "Net weight 0.5 kg", "MFD 2026/08"],
                       ["MRP 1000", "Net weight 500g", "MFD 8-26"], .74)

@@ -949,26 +949,41 @@ a { color: inherit; }
 }
 #live-camera::backdrop { background: rgba(10, 37, 64, .76); }
 .camera-frame { position: relative; }
-#camera-code:not(:empty) {
+#camera-progress:not(:empty), #camera-code:not(:empty) {
   position: absolute; left: 10px; bottom: 10px; padding: 6px 10px;
   border-radius: 6px; background: var(--navy-900); color: white;
 }
+#camera-progress:not(:empty) { bottom: auto; top: 10px; font-size: 14px; }
 #live-camera video {
-  display: block; width: 100%; height: min(54dvh, 490px);
+  display: block; width: 100%; height: clamp(116px, 92dvh - 365px, 490px);
   object-fit: contain; background: #061629; border-radius: 10px;
 }
 .camera-heading, .camera-reading {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
 }
 .camera-heading { margin-bottom: 12px; }
-.camera-reading { min-height: 64px; padding: 8px 0; }
+.camera-heading select { min-width: 0; flex: 0 1 60%; }
+.camera-reading { min-height: 64px; padding: 8px 0; font-size: 14px; }
 .camera-auto {
   display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 8px;
   font-size: 14px; cursor: pointer;
 }
 .camera-auto input { width: 20px; height: 20px; flex: none; margin: 0; accent-color: var(--blue-600); }
-@media (max-height: 700px) {
-  #live-camera video { height: max(120px, calc(90dvh - 270px)); }
+.camera-series { padding: 10px 12px; border: 1px solid #647b94; border-radius: 10px; margin-bottom: 0; }
+.camera-series:has(:checked) { background: #24496a; border-color: #a3c9ed; }
+.camera-series small { display: block; font-size: 13px; color: #e5eff9; font-weight: 450; }
+#live-camera #camera-shutter { color: var(--brand-ink); background: white; }
+#live-camera #camera-cancel { border-color: #98adc1; background: transparent; color: white; }
+@media (max-height: 540px) and (min-width: 600px) {
+  #live-camera[open] {
+    width: min(96vw, 850px); display: grid; grid-template-columns: 1fr 1fr;
+    column-gap: 16px; padding: 12px; align-items: center;
+  }
+  #live-camera .camera-frame { grid-column: 1; grid-row: 1 / span 5; }
+  #live-camera video { height: min(84dvh, 380px); }
+  #live-camera .camera-reading { min-height: 54px; }
+  #live-camera .camera-heading, #live-camera .camera-auto { margin-bottom: 0; }
+  #live-camera .capture-actions .btn { padding: 11px 6px; }
 }
 #camera-score { font-variant-numeric: tabular-nums; color: #ffd69f; }
 #live-camera select, .capture-photo select {

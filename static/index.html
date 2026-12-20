@@ -723,15 +723,22 @@
   </div>
   <div class="camera-frame">
     <video muted playsinline autoplay></video>
+    <span id="camera-progress" role="status"></span>
     <span id="camera-code" role="status"></span>
   </div>
   <div class="camera-reading">
     <span id="camera-prompt" role="status"></span>
     <span id="camera-score"></span>
   </div>
+  <label class="camera-auto camera-series">
+    <input id="camera-continuous" type="checkbox" aria-describedby="camera-series-hint">
+    <span><strong data-i18n>Continuous scan</strong>
+      <small id="camera-series-hint" data-i18n>Hold still to capture. Turn the same pack for the next view.</small>
+    </span>
+  </label>
   <label class="camera-auto">
     <input id="camera-auto" type="checkbox" checked>
-    <span data-i18n>Choose the clearest of 3 frames per tap</span>
+    <span data-i18n>Choose the clearest of 3 frames</span>
   </label>
   <div class="capture-actions">
     <button class="btn btn-outline" id="camera-cancel" data-i18n>Cancel</button>

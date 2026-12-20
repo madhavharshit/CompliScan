@@ -134,6 +134,12 @@ def _rank(key, field):
             field.get("confidence", 0))
 
 
+def _photo_identity_rank(fields, images):
+    source = fields["product_name"].get("image_id")
+    view = next((im.get("view") for im in images if im.get("image_id") == source), None)
+    return identity_rank(fields, view)
+
+
 def reassess(previous, images, additions, rules, target):
     """Merge only complete declarations. Old photos need no replay or external OCR."""
     fresh = evaluate(additions, rules)
@@ -151,6 +157,12 @@ def reassess(previous, images, additions, rules, target):
             continue
         current = fields[key]
         if current.get("officer_verified"):
+            continue
+        # A separate upload batch (often the date stamp) must respect the same
+        # front-panel preference as photos received together.
+        if (key == "product_name" and key != target and current["detected"]
+                and not invalid_reason(key, current["value"])
+                and _photo_identity_rank(fields, images) > _photo_identity_rank(fresh["fields"], additions)):
             continue
         # Keep unrelated reliable fields stable. A close-up can break a tie
         # for the requested declaration, without replacing stronger evidence.
