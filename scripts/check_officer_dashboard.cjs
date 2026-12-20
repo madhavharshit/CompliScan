@@ -49,6 +49,13 @@ async function check(browser, width, scenario, lang) {
   const find = selector => page.locator(selector);
   await page.goto("https://ui.test/inspect");
   if (width === 390) {
+    // This fixture blocks all other origins, including third-party CDNs.
+    const header = await page.evaluate(() => {
+      const doc = new window.jspdf.jsPDF({ unit: "pt", format: "a4" });
+      doc.text("Inspection report", 48, 56);
+      return doc.output().slice(0, 5);
+    });
+    assert.equal(header, "%PDF-");
     await find(".session-panel button").waitFor();
     assert.ok(await page.evaluate(() => !!localStorage.getItem("compliscan.session")));
     await find(".session-panel button").press("Enter");

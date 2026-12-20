@@ -103,6 +103,13 @@ class CloudAppTests(unittest.TestCase):
                     page = (out / views[view][1:]).read_text()
                     self.assertIn("/static/brand.css", page)
                     self.assertIn("/static/img/scan-mark.svg", page)
+                officer = (out / views["/inspect"][1:]).read_text()
+                scripts = re.findall(r'<script[^>]+src="([^"]+)"', officer)
+                self.assertTrue(any("jspdf" in src for src in scripts))
+                for src in scripts:
+                    with self.subTest(script=src):
+                        self.assertTrue(src.startswith("/static/"))
+                        self.assertEqual(client.get(src).content, (out / src[1:]).read_bytes())
                 css = (out / "static/brand.css").read_text()
                 assets = set(re.findall(r'["\'](/static/[^"\']+)["\']', home + css))
                 self.assertIn("/static/home.js", assets)

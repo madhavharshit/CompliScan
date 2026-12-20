@@ -30,6 +30,8 @@ The server normalizes images before storage. Keep the camera originals separatel
 
 The cloud configuration disables GPS capture, Cloudinary, Gemini and the optional YOLO model. If enabled by the officer, catalogue lookup can send a product barcode to Open Food Facts. OCR runs on Render.
 
+The officer page loads its PDF exporter from the app's own origin. The file in `static/vendor` comes from `dist/jspdf.umd.min.js` in the [jsPDF 4.2.1 npm package](https://www.npmjs.com/package/jspdf/v/4.2.1). It retains the license notices. Only trailing whitespace and the optional source map reference were removed. When upgrading, update the versioned script path in `static/index.html` and test report export with third-party requests blocked.
+
 ## Configure the services
 
 1. Create a dedicated free Atlas M0 cluster. Grant a database user only `readWrite` on the application database, scoped to that cluster. Add the [Render service's outbound IP ranges](https://render.com/docs/outbound-ip-addresses) to the project access list. These ranges are shared within the region. Never grant unrestricted internet access.
