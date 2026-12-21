@@ -70,15 +70,17 @@ The optional multipart `views` field on `POST /api/scan` repeats once per file i
 
 ### Product identity
 
-The scanner reads **brand**, **product name** and **flavour** from one photograph. It looks for printed labels, trademark symbols and a prominent heading. Nearby words and vertically aligned lines can form one name. A separate flavour label or badge can supply the variant. A description such as “Chocolate Milk” stays together when there is no distinct flavour marker. Open **Evidence** and select a reading to inspect its source region.
+The scanner reads **brand**, **product name** and **flavour** separately on each photograph. It looks for printed labels, trademark symbols and a prominent heading. Nearby words and vertically aligned lines can form one name. A separate flavour label or badge can supply the variant. A description such as “Chocolate Milk” stays together when there is no distinct flavour marker. Open **Evidence** and select a reading to inspect its source region.
 
-New scans keep the manufacturer separate from the brand. The product name remains a screening field. Brand and flavour are optional OCR readings and add no screening checks. Low-confidence readings stay available in the evidence view. The supervisor Products view separates flavours. Existing records retain their original stored summaries, including older brands derived from the manufacturer.
+New scans keep the manufacturer separate from the brand. The product name remains a screening field. Brand and flavour are optional readings and add no screening checks. Low-confidence readings stay available in the evidence view. The supervisor Products view separates flavours. Existing records retain their original stored summaries, including older brands derived from the manufacturer.
 
-This is a geometry and vocabulary heuristic over existing OCR. English label cues, spacing and visible word boundaries matter. A logo may be misread, distant lines may remain separate and exact wording needs visual confirmation. There is no new trained model.
+A second view can supply a missing brand or flavour if it repeats a readable title, or if a title-free close-up and the first photo share a validated EAN-13. The reading keeps its own photo and coordinates. Conflicting codes block linking. This check runs locally and does not require a catalogue lookup.
+
+The scanner compares visual features with 20 local wordmark examples covering 18 brands. A visual-only match is an unconfirmed suggestion and has no OCR text. To regenerate the descriptors, run `python scripts/build_wordmarks.py <benchmark-root>` with the original development photos under `images/`. The [crop coordinates](benchmarks/india/logo-regions.json) reference the [first](benchmarks/india/identity-round1.json) and [second](benchmarks/india/identity-round2.json) development manifests, which credit the Open Food Facts contributors and record the photo hashes.
 
 The reader checks for a logo above or beside the title, combines stacked words and separates small flavour badges. When two readings score closely, explicit wording, a descriptive title and a nearby brand help choose between them. Both OCR readings remain in the evidence. A date close-up respects the same front-label preference as the first group of photos.
 
-**Check the pack before submitting.** On 52 previously unseen products, the reader matched 8 of 45 annotated brands, 18 of 49 names and 5 of 19 flavours. Nine incorrect names passed screening. Tap the reading to compare it to the original photo. If the print is hard to read, add a straight-on close-up with the logo, title and flavour visible together. See the [field-by-field evaluation and replay instructions](benchmarks/india/identity-generalization.md).
+**Check the pack before submitting.** Before visual wordmark matching, the reader was tested on 52 previously unseen products. It matched 8 of 45 annotated brands, 18 of 49 names and 5 of 19 flavours. Nine incorrect names passed screening. Tap the reading to compare it to the original photo. If the print is hard to read, add a straight-on close-up with the logo, title and flavour visible together. See the [field-by-field evaluation and replay instructions](benchmarks/india/identity-generalization.md).
 
 ### Guided scanning
 

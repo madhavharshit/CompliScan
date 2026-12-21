@@ -10,6 +10,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from . import db, evidence_store
 from .barcodes import read_codes
+from .logos import wordmark
+from .identity_support import apply_wordmark
 from .catalogue_comparison import compare_catalogue, compare_recapture
 from .open_food_facts import Catalogue
 from .adaptive import readings
@@ -292,6 +294,9 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
                 warnings.append(f"Photo {idx}: preview unavailable. Used full OCR.")
         resolver = GeminiSemanticResolver()
         view = views[idx - 1] if views else None
+        logo = wordmark(image)
+        if logo:
+            extra["wordmark"] = logo
         if detector_ocr:
             extra["detector"] = detect(image, supplement=SMALL_PRINT_ENABLED)
             if extra["detector"]["status"] == "unavailable":
@@ -330,7 +335,8 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
                     if not key.startswith("_") and not fields[key]["detected"] and hint["detected"]:
                         fields[key] = hint
         else:
-            fields = extract_fields(boxes, resolver)
+            fields = apply_wordmark(extract_fields(boxes, resolver),
+                                    {"boxes": boxes, "image_id": image_id, **extra})
         quality["readability"] = assess_readability(image, boxes)
         seen.add(digest)
         original_name = f"original_{prefix}{idx}{source_path.suffix}"

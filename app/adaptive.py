@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from .declarations.extractor import extract_fields
 from .declarations.identity import CATEGORY
+from .identity_support import apply_wordmark
 from .declarations.validation import invalid_reason, normalized_date, normalized_quantity
 
 REVIEW_STATUSES = {"preview_only", "region_only", "corrected_only", "small_print_only", "disagree"}
@@ -99,7 +100,8 @@ def select_fields(full, preview, original_size, preview_size):
 def readings(image):
     full = extract_fields(image["boxes"])
     if "preview_boxes" not in image:
-        return full, None
+        return apply_wordmark(full, image), None
     quality = image["quality"]
-    return select_fields(full, extract_fields(image["preview_boxes"]),
-                         (quality["width"], quality["height"]), image["preview_size"])
+    fields, audit = select_fields(full, extract_fields(image["preview_boxes"]),
+                                  (quality["width"], quality["height"]), image["preview_size"])
+    return apply_wordmark(fields, image), audit

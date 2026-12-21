@@ -14,7 +14,7 @@ IDENTITY_KEYS = ("brand", "product_name", "flavour")
 # These patterns describe packaging vocabulary, not particular brands or SKUs.
 CATEGORY = re.compile(
     r"\b(?:biscuits?|cookies?|crackers?|wafers?|chips|crisps|snacks?|sticks?|puffs?|"
-    r"namkeen|sev|bhujia|dal|mix|noodles|pasta|rice|flour|atta|bread|cake|pie|"
+    r"namkeen|sev|bhujia|dal|mix|noodles|ramen|vermicelli|pasta|rice|flour|atta|bread|cake|pie|"
     r"farsan|papdi|snax|dahi|cocoa|beverage|samosas?|poppadoms?|"
     r"chocolates?|candy|bars?|oats|cereal|muesli|honey|butter|cheese|paneer|ghee|"
     r"milk|buttermilk|curd|yogh?urt|lassi|juice|water|soda|drink|tea|coffee|"
@@ -43,7 +43,9 @@ MODIFIER = re.compile(
     r"moong|urad|masoor|bengal|split|dehydrated|condensed|unsweetened)\b", re.I)
 TASTE = re.compile(
     r"(?:vanilla|chocolate|strawberry|mango|orange|lemon|lime|mint|banana|"
-    r"pineapple|blueberry|butterscotch|caramel|masala|chilli|cheese|"
+    r"pineapple|blueberry|butterscotch|caramel|masala|chilli|cheese|spearmint|peppermint|"
+    r"spicy (?:jjajangmyeon|kimchi)|green apple|black currant|cookies (?:&|and) cream|"
+    r"rose|kesar(?: pista)?|elaichi|chocolate fudge|tandoori|schezwan|"
     r"salt (?:and|&) vinegar|barbecue|peri[- ]peri|"
     r"tangy tomato|classic salted|chilli lime|hot (?:and|&) spicy|"
     r"(?:sour )?cream (?:and|&) onion|pepper|pudina|ginger|garlic|"
@@ -76,7 +78,8 @@ NOISE = re.compile(
     r"farm\s*fresh|source\s*of|suggested\s*(?:garnish\w*|serving)|"
     r"our\s+(?:promise|bold)|chef['’]?s special|minutes|seconds|est\.?\s*(?:19|20)\d\d|"
     r"cut\s*[/&]\s*tear|per\s*(?:pack|100)|nutrients?|daily\s+value|"
-    r"saver\s*pack|multipack|value\s*pack|outmore|zipp?er\s*lock|"
+    r"(?:saver|big|value|family|economy|jumbo)\s*pack|multipack|outmore|zipp?er\s*lock|"
+    r"for\s*healthy\s*teeth|plaque\s*acids|mouthwatering\s*mix|streaming|watch now|"
     r"energy\s*per|per\s*portion|reference\s*intake|saturated|saturates|"
     r"reg(?:istered|d\.?)\s*office|industrial\s*(?:estate|area)|plot\s*no|"
     r"district|colony|pincode|postal\s*code|ssai|"
@@ -340,7 +343,15 @@ def _key(label):
 
 
 def _split_flavour(text):
-    """Separate a marked or delimited variant, retaining integral product words."""
+    """Separate a distinct variant, retaining integral product words."""
+    # A variant can follow a complete category without a dash. Keep integral
+    # names such as "Peanut Butter" and "Milk Chocolate" together.
+    for category in CATEGORY.finditer(text):
+        tail = text[category.end():].strip()
+        variant = re.sub(r"\s+(?:veg|non-veg)\s+meal$", "", tail, flags=re.I)
+        if (tail and category.start() and TASTE.fullmatch(variant)
+                and not CATEGORY.fullmatch(variant)):
+            return text[:category.end()], variant
     # "Chips Tangy Tomato Flavour" and "Vanilla Flavoured Milk" have
     # explicit separators. An unmarked "Chocolate Milk" stays intact.
     marked = re.fullmatch(r"(.+?)\s+flavou?red\s+(.+)", text, re.I)

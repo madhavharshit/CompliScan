@@ -30,6 +30,49 @@ def values(fields):
 
 
 class IdentityTests(unittest.TestCase):
+    def test_visual_logo_keeps_source_and_never_fabricates_ocr(self):
+        photo = panel("Product: Rice Crackers")
+        photo["wordmark"] = {"brand": "Hill", "bbox": [1, 90, 100, 124], "inliers": 11}
+        original = deepcopy(photo)
+        fields = evaluate([photo], RULES)["fields"]
+        self.assertEqual(values(fields), ("Hill", "Rice Crackers", None))
+        self.assertIsNone(fields["brand"]["source_text"])
+        self.assertEqual(fields["brand"]["ocr_status"], "visual")
+        self.assertEqual(fields["brand"]["bbox"], photo["wordmark"]["bbox"])
+        self.assertEqual(photo, original)
+        labelled = panel("Brand: North", "Product: Rice Crackers")
+        labelled["wordmark"] = photo["wordmark"]
+        self.assertEqual(evaluate([labelled], RULES)["fields"]["brand"]["value"], "North")
+
+    def test_linked_views_keep_their_own_photo_and_conflicts_block_merging(self):
+        front = panel("Product: Rice Crackers")
+        back = panel("Product: Rice Crackers", "Flavour: Mint", name="back", view="back")
+        fields = evaluate([front, back], RULES)["fields"]
+        self.assertEqual(fields["flavour"]["image_id"], "back")
+        self.assertEqual(fields["flavour"]["linked_to"], "front")
+        self.assertEqual(fields["product_name"]["image_id"], "front")
+        other = panel("Product: Rice Crackers", "Flavour: Cheese", name="side", view="right")
+        self.assertIsNone(evaluate([front, back, other], RULES)["fields"]["flavour"]["value"])
+        front["barcodes"] = {"ean13": ["4006381333931"]}
+        back["barcodes"] = {"ean13": ["8906009803777"]}
+        self.assertIsNone(evaluate([front, back], RULES)["fields"]["flavour"]["value"])
+
+    def test_matching_ean_can_link_a_flavour_closeup_without_changing_the_title(self):
+        front = panel("Product: Rice Crackers")
+        stamp = panel("Flavour: Mint", name="extra", view="back")
+        first = evaluate([front], RULES)
+        before = deepcopy(first)
+        self.assertIsNone(evaluate([front, stamp], RULES)["fields"]["flavour"]["value"])
+        front["barcodes"] = stamp["barcodes"] = {"ean13": ["4006381333931"]}
+        result = reassess(first, [front], [stamp], RULES, "date")
+        self.assertEqual(values(result["fields"]), (None, "Rice Crackers", "Mint"))
+        self.assertEqual(result["fields"]["flavour"]["image_id"], "extra")
+        self.assertEqual(first, before)
+
+    def test_flavour_after_a_complete_name_and_promotional_badges(self):
+        fields = extract_fields(panel("BIG PACK", "Korean Ramen Spicy Kimchi")["boxes"])
+        self.assertEqual(values(fields), (None, "Korean Ramen", "Spicy Kimchi"))
+
     def test_two_word_logo_and_modifier_own_different_regions(self):
         boxes = [box("Golden", 0, 36), box("Summit", 34, 50),
                  box("Greek", 119, 56), box("Yogurt", 179, 42)]

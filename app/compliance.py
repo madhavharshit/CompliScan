@@ -12,6 +12,7 @@ from .ink import apply_ink
 from .preprocessing import apply_corrected
 from .declarations.extractor import extract_fields
 from .declarations.identity import IDENTITY_KEYS, identity_rank
+from .identity_support import choose_identity, supplement
 from .declarations.validation import invalid_reason, normalized_quantity
 from .evidence_coverage import apply_coverage, capture_recommendation
 
@@ -62,7 +63,7 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
     mrp_values = []
     quantities = []
     disputed = set()
-    best_identity = None
+    photos = []
     for image in image_results:
         # Display fields can include optional semantic hints. Keep verdicts
         # deterministic and leave those fields untouched when adding coverage.
@@ -79,11 +80,7 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
             quantities.append(regions["net_quantity"]["prior"])
         mrp_values.extend(extracted["_mrp_values"])
         quantities.append(extracted["net_quantity"])
-        # Do not splice a logo from one photo onto a different product title.
-        rank = identity_rank(extracted, image.get("view"))
-        if best_identity is None or rank > best_identity:
-            best_identity = rank
-            fields.update({key: extracted[key] for key in IDENTITY_KEYS})
+        photos.append({**image, "fields": extracted})
         for key, candidate in extracted.items():
             if key.startswith("_") or key in IDENTITY_KEYS:
                 continue
@@ -99,6 +96,7 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
                 current["detected"], current["confidence"]
             ):
                 fields[key] = candidate
+    fields.update(choose_identity(photos))
     _check_quantities(fields["net_quantity"], quantities)
     # A different winning photo must not conceal a disagreement elsewhere.
     for key in disputed:
@@ -176,6 +174,7 @@ def reassess(previous, images, additions, rules, target):
                         fields[extra] = fresh["fields"][extra]
 
     combined = images + additions
+    supplement(fields, combined)
     for key in ("date", "mrp"):
         if _region_conflict(key, previous["fields"].get(key), fresh["fields"].get(key)):
             fields[key]["ocr_disputed"] = True
