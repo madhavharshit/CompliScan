@@ -30,6 +30,32 @@ def values(fields):
 
 
 class IdentityTests(unittest.TestCase):
+    def test_weak_rear_copy_cannot_erase_a_front_logo_or_flavour(self):
+        front = panel("Flavour: Mango")
+        back = panel("Storage", "Bright", name="back", view="back")
+        first = evaluate([front], RULES)
+        for order in ([front, back], [back, front]):
+            self.assertEqual(values(evaluate(order, RULES)["fields"]), (None, None, "Mango"))
+        later = reassess(first, [front], [back], RULES, "date")
+        self.assertEqual(values(later["fields"]), (None, None, "Mango"))
+        clear = panel("Product: Fruit Drink", name="other", view="back")
+        self.assertEqual(evaluate([front, clear], RULES)["fields"]["product_name"]["value"], "Fruit Drink")
+
+    def test_separate_variant_ribbon_keeps_its_own_bounds(self):
+        readings = panel("Rose", "Almond", "Butter")["fields"]
+        self.assertEqual(values(readings), (None, "Almond Butter", "Rose"))
+        self.assertEqual(readings["flavour"]["bbox"], [30, 0, 270, 32])
+        self.assertEqual(readings["product_name"]["source_text"], "Almond Butter")
+        self.assertEqual(values(panel("Vanilla", "Milk")["fields"]), (None, "Vanilla Milk", None))
+
+    def test_repeated_caption_and_small_print_do_not_become_a_title(self):
+        boxes = [box("Forest", 0, 46), box("Kitchen", 48, 46), box("Masala", 96, 46),
+                 box("Mixed Masala Powder", 144, 23)]
+        self.assertEqual(values(extract_fields(boxes)), ("Forest", "Kitchen Masala", None))
+        for text in ("hillfarm.in", "FLAVOURING SUBSTANCES)", "Free gift"):
+            self.assertIsNone(panel(text)["fields"]["product_name"]["value"])
+        self.assertEqual(panel("PureCowGhee")["fields"]["product_name"]["value"], "Pure Cow Ghee")
+
     def test_visual_logo_keeps_source_and_never_fabricates_ocr(self):
         photo = panel("Product: Rice Crackers")
         photo["wordmark"] = {"brand": "Hill", "bbox": [1, 90, 100, 124], "inliers": 11}

@@ -46,6 +46,7 @@ TASTE = re.compile(
     r"pineapple|blueberry|butterscotch|caramel|masala|chilli|cheese|spearmint|peppermint|"
     r"spicy (?:jjajangmyeon|kimchi)|green apple|black currant|cookies (?:&|and) cream|"
     r"rose|kesar(?: pista)?|elaichi|chocolate fudge|tandoori|schezwan|"
+    r"(?:hazelnut|almond|dark) choco(?:late)?|sweet (?:&|and) salty|"
     r"salt (?:and|&) vinegar|barbecue|peri[- ]peri|"
     r"tangy tomato|classic salted|chilli lime|hot (?:and|&) spicy|"
     r"(?:sour )?cream (?:and|&) onion|pepper|pudina|ginger|garlic|"
@@ -62,7 +63,9 @@ FRUIT_BLEND = re.compile(
     r"(?:apple|peach|grape|mango|banana|pineapple|carrot|berry|orange|strawberry|pear|blueberry)", re.I)
 LOGO_PREFIX = re.compile(r"(?:dark|bright|golden|red|blue|green|yellow|black|white|\w+['’]s)", re.I)
 NOISE = re.compile(
-    r"₹|@|https?://|www\.|\b(?:mrp|rs\.?|inr|price|net\s*(?:wt|weight|qty|quantity|contents?)|"
+    r"₹|@|https?://|www\.|\b[a-z0-9-]+\.(?:com|in|net|org|me)\b|"
+    r"\b(?:flavou?ring\s+(?:substances?|agents?)|free gift|diy|collect all|"
+    r"mrp|rs\.?|inr|price|net\s*(?:wt|weight|qty|quantity|contents?)|"
     r"mfg|mfd|pkd|batch|lot|exp|expiry|best before|use by|date|barcode|"
     r"manufactur\w*|pack(?:ed|er|aging)|marketed|import\w*|address|pvt|ltd|"
     r"customer|consumer|care|helpline|contact|origin|made in|product of|fssai|"
@@ -160,6 +163,10 @@ def _space_title(text):
     def expand(word):
         if len(word) > 64 or CATEGORY.fullmatch(word) or MODIFIER.fullmatch(word):
             return word
+        parts = re.split(r"(?<=[a-z])(?=[A-Z])", word)
+        if (len(parts) >= 3 and CATEGORY.fullmatch(parts[-1])
+                and all(MODIFIER.fullmatch(p) for p in parts[:-1])):
+            return " ".join(parts)
         splits = [i for i in range(3, len(word)-1)
                   if MODIFIER.fullmatch(word[:i]) and
                   (CATEGORY.fullmatch(word[i:]) or MODIFIER.fullmatch(word[i:]))]
@@ -275,6 +282,15 @@ def _title(titles):
     styled = _style_heading(titles)
     if styled:
         return styled
+
+    # A small descriptive subtitle can repeat the last word of a stacked
+    # name. Keep the two larger lines, including their original coordinates.
+    for (first, a), (last, b), (caption, c) in zip(titles, titles[1:], titles[2:]):
+        if (len(last) >= 4 and len(last.split()) == 1 and len(caption.split()) >= 3
+                and last.casefold() in caption.casefold().split() and CATEGORY.search(caption)
+                and min(_height(a), _height(b)) >= 1.3 * _height(c)
+                and _stacked(a, b) and _stacked(b, c) and _usable(first + " " + last)):
+            return first + " " + last, evidence([a, b]), _height(a)
 
     index = max(range(len(titles)), key=lambda i: _heading_score(titles, i))
     text, anchor = titles[index]
@@ -559,6 +575,12 @@ def _read_photo(boxes):
         # Allow "protein" only in a complete heading, never from a nutrient row.
         if text.casefold() == "high" and index + 2 < len(lines):
             middle, noun = lines[index + 1:index + 3]
+            if (middle.bbox[0] >= line.bbox[2] and middle.bbox[3] <= line.bbox[3]
+                    and re.fullmatch(r"protein\s+(?:oats|bars?|shake|powder|cereal)", noun.text, re.I)
+                    and _stacked(line, noun)):
+                titles.append((text + " " + noun.text, evidence([line, noun])))
+                skip.update((index + 1, index + 2))
+                continue
             phrase = f"{text} {middle.text} {noun.text}"
             if (middle.text.casefold() == "protein" and CATEGORY.fullmatch(noun.text.rstrip("+"))
                     and _stacked(line, middle) and _stacked(middle, noun) and _usable(phrase)):
@@ -641,6 +663,19 @@ def _read_photo(boxes):
     first_height = None
     if titles and "product_name" not in found:
         titles = _heading_order(titles)
+        # A separate flavour ribbon above a named nut spread is distinct
+        # from a flavour integral to the name, such as Chocolate Milk.
+        for i, (variant, ribbon) in enumerate(titles[:-1]):
+            if not TASTE.fullmatch(variant) or ribbon.confidence < .8:
+                continue
+            base, below = titles[i + 1]
+            if i + 2 < len(titles) and _stacked(below, titles[i + 2][1]):
+                base += " " + titles[i + 2][0]
+            if (re.match(r"^(?:peanut|almond|cashew|nut)\s+(?:butter|spread)\b", base, re.I)
+                    and _stacked(ribbon, below) and _height(ribbon) <= _height(below)):
+                remember("flavour", variant, ribbon, .78)
+                titles.pop(i)
+                break
         text, source, first_height = _title(titles)
         if CATEGORY.search(text) or (len(text) >= 4 and text.casefold() not in {"energy", "high"}):
             # A lone display word can be a logo even when both OCR passes agree.
@@ -709,5 +744,11 @@ def identity_rank(fields, view):
     supported = (view == "front" and title.get("ocr_status") == "agree"
                  and title.get("ocr_confidence", 0) >= .85
                  and fields.get("brand", {}).get("confidence", 0) >= .55)
-    return (detected, confidence >= .55 or supported, detected or supplemental > 0,
+    # An unreadable title on the front does not turn a stray back-panel
+    # word into a product name. Explicit or well-supported titles still win.
+    partial_front = view == "front" and any(
+        (fields.get(key) or {}).get("detected") for key in ("brand", "flavour"))
+    priority = 3 if detected and (confidence >= .55 or supported) else (
+        2 if partial_front else int(detected))
+    return (priority, detected, detected or supplemental > 0,
             view == "front", confidence, supplemental)

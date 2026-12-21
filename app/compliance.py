@@ -133,7 +133,8 @@ def _rank(key, field):
 
 
 def _photo_identity_rank(fields, images):
-    source = fields["product_name"].get("image_id")
+    source = next((fields[key]["image_id"] for key in ("product_name", "brand", "flavour")
+                   if (fields.get(key) or {}).get("image_id")), None)
     view = next((im.get("view") for im in images if im.get("image_id") == source), None)
     return identity_rank(fields, view)
 
@@ -158,8 +159,8 @@ def reassess(previous, images, additions, rules, target):
             continue
         # A separate upload batch (often the date stamp) must respect the same
         # front-panel preference as photos received together.
-        if (key == "product_name" and key != target and current["detected"]
-                and not invalid_reason(key, current["value"])
+        if (key == "product_name" and key != target
+                and (not current["detected"] or not invalid_reason(key, current["value"]))
                 and _photo_identity_rank(fields, images) > _photo_identity_rank(fresh["fields"], additions)):
             continue
         # Keep unrelated reliable fields stable. A close-up can break a tie
