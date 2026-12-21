@@ -15,11 +15,17 @@ IDENTITY_KEYS = ("brand", "product_name", "flavour")
 CATEGORY = re.compile(
     r"\b(?:biscuits?|cookies?|crackers?|wafers?|chips|crisps|snacks?|sticks?|puffs?|"
     r"namkeen|sev|bhujia|dal|mix|noodles|pasta|rice|flour|atta|bread|cake|pie|"
+    r"farsan|papdi|snax|dahi|cocoa|beverage|samosas?|poppadoms?|"
     r"chocolates?|candy|bars?|oats|cereal|muesli|honey|butter|cheese|paneer|ghee|"
     r"milk|buttermilk|curd|yogh?urt|lassi|juice|water|soda|drink|tea|coffee|"
     r"oil|paste|sauce|ketchup|pickle|chutney|syrup|salt|sugar|spices?|"
     r"popcorn|chikki|soup|mayonnaise|mayo|vinegar|jam|jelly|spread|dressing|"
-    r"rolls?|cola|nectar|shake|milkshake|lemonade|beans?|lentils?|nuts?(?!&)|"
+    r"rolls?|cola|nectar|shake|milkshake|lemonade|beans?|lentils?|nuts?(?!\s*&)|"
+    r"nachos|granola|patties|pretzels?|dip|mixers?|hummus|croissants?|"
+    r"brownies?|muffins?|rusks?|puffcorn|churros|porridge|chaat|"
+    r"chiwda|chivda|mixture|khakhra|bakarwadi|bhakarwadi|kachori|"
+    r"poha|upma|dosa|idli|makhana|chana|besan|jaggery|gur|sweets|"
+    r"toffees?|gum|chews?|lozenges?|candies|chyawanprash|sharbat|squash|"
     r"shampoo|conditioner|cleanser|soap|wash|lotion|cream|gel|toothpaste|"
     r"detergent|cleaner|powder|liquid|spray|towels?|tissues?|batteries)\b", re.I)
 MODIFIER = re.compile(
@@ -32,30 +38,51 @@ MODIFIER = re.compile(
     r"apple|orange|mango|grape|lemon|lime|mixed|natural|crunchy|veg|"
     r"high(?: protein)?|wholegrain|sparkling|mineral|sour|granulated|spiced|"
     r"tender|ginger|garlic|badam|millet|aloo|chana|besan|malai|doodh|"
-    r"turmeric|red|chilli|coriander|whey|basmati|cane|cooking)\b", re.I)
+    r"turmeric|red|chilli|coriander|whey|basmati|cane|cooking|"
+    r"original style|classic style|chickpea|hazelnut|berry|malted|herbal|greek|soan|"
+    r"moong|urad|masoor|bengal|split|dehydrated|condensed|unsweetened)\b", re.I)
 TASTE = re.compile(
     r"(?:vanilla|chocolate|strawberry|mango|orange|lemon|lime|mint|banana|"
     r"pineapple|blueberry|butterscotch|caramel|masala|chilli|cheese|"
     r"salt (?:and|&) vinegar|barbecue|peri[- ]peri|"
     r"tangy tomato|classic salted|chilli lime|hot (?:and|&) spicy|"
     r"(?:sour )?cream (?:and|&) onion|pepper|pudina|ginger|garlic|"
-    r"honey lemon|choco(?: chip)?|chile limon|lemon[- ]lime|mixed berries|"
-    r"pudina twist|masala munch|sweet (?:and|&) spicy)", re.I)
+    r"honey lemon|choco(?: *chip)?|chile limon|lemon[- ]lime|mixed berries|"
+    r"hot (?:&|and) sour|(?:chocolate|choco|cocoa) (?:with )?(?:almond|hazelnut)|"
+    r"pudina twist|masala munch|sweet (?:and|&) spicy|"
+    r"(?:extra |(?:flamin|smokin|sizzlin)[g'’]? *)hot|(?:spicy |crispy )?tomato|"
+    r"(?:tomato|veg(?:gie)?|masala|chilli|magic|mint|pudina|spicy) (?:twist|chatka|tadka|punch|blast)|"
+    r"(?:choco|chocolate|vanilla|strawberry) *(?:cr[eè]me|cream|chunk(?: nut)?)|"
+    r"(?:classic|dark|milk) chocolate|crispy (?:and|&) creamy|(?:simply|lightly) salted|"
+    r"(?:sweet |smok(?:ed|y) |spicy )?paprika|peach|lychee|cardamom|imli|tamarind|"
+    r"(?:[a-z]+ ){1,2}(?:tadka|masala|chatpata|achari|cheese|chilli|barbecue))", re.I)
+FRUIT_BLEND = re.compile(
+    r"(?:apple|peach|grape|mango|banana|pineapple|carrot|berry|orange|strawberry|pear|blueberry)", re.I)
+LOGO_PREFIX = re.compile(r"(?:dark|bright|golden|red|blue|green|yellow|black|white|\w+['’]s)", re.I)
 NOISE = re.compile(
     r"₹|@|https?://|www\.|\b(?:mrp|rs\.?|inr|price|net\s*(?:wt|weight|qty|quantity|contents?)|"
     r"mfg|mfd|pkd|batch|lot|exp|expiry|best before|use by|date|barcode|"
     r"manufactur\w*|pack(?:ed|er|aging)|marketed|import\w*|address|pvt|ltd|"
     r"customer|consumer|care|helpline|contact|origin|made in|product of|fssai|"
     r"licence|license|nutrition\w*|ingredients?|calories|kcal|sodium|sugars|proteins|"
-    r"protein(?!\s+(?:bars?|oats|shake|powder|drink)\b)|"
+    r"protein(?!\s+(?:bars?|oats|shake|powder|drink|muesli|cereal|granola)\b)|"
     r"serving|vitamins?|fat|allergens?|contains|added|storage|store in|recycl\w*|warning|"
-    r"free|offer|save|buy|bonus|off|new|improved|since|delicious|goodness|up\s*to|"
-    r"the original|find out more|taste|only|quality|per\s*serve|choicest|"
+    r"free|offer|save|buy|bonus|off|new|improved|since|delicious|goodness|more|up\s*to|"
+    r"the original|taste|only|quality|per\s*serve|choicest|minerals?|"
+    r"world['’]?s|no\.?\s*1|celebrating|refrigerated|makers|shake well|"
+    r"creative visuali[sz]ation|combination of|blend of|deliciously|"
     r"best\s*before|total\s*fat|carbohydrates?|energy\s*value|taxes|all rights|"
-    r"tasty|shot on|made\s*with|fortified|enriched|illustration|"
+    r"tasty(?!\s+nuts\b)|shot on|made\s*with|fortified|enriched|illustration|"
+    r"farm\s*fresh|source\s*of|suggested\s*(?:garnish\w*|serving)|"
+    r"our\s+(?:promise|bold)|chef['’]?s special|minutes|seconds|est\.?\s*(?:19|20)\d\d|"
+    r"cut\s*[/&]\s*tear|per\s*(?:pack|100)|nutrients?|daily\s+value|"
+    r"saver\s*pack|multipack|value\s*pack|outmore|zipp?er\s*lock|"
+    r"energy\s*per|per\s*portion|reference\s*intake|saturated|saturates|"
     r"reg(?:istered|d\.?)\s*office|industrial\s*(?:estate|area)|plot\s*no|"
     r"district|colony|pincode|postal\s*code|ssai|"
-    r"ready to serve|artificial|preservatives?|trans\s*fat|brand\s*owner|caloric)\b|"
+    r"ready[- ]to[- ]serve|artificial|preservatives?|trans\s*fat|brand\s*owner|caloric|"
+    r"made\s*from|any\s*time\s+snack|daily needs|clinically tested|immunity)\b|"
+    r"\b(?:since\s*\d{3,4}|mrpincl\w*|alltax\w*|\d+\s*extra\b|per\s*\d+\s*(?:g|ml)\b)|"
     r"\b(?:contains|ingredients|manufactured|address|perserve)[a-z]{3,}|\d+\s*%(?!\s*whole\b)|"
     r"\b\d+[-/]\d+[-/]\d+|\d\s*(?:kg|mg|g|ml|l|pcs?|kcal|kj)\b|\d{5,}", re.I)
 LABEL = re.compile(r"\b(brand(?: name)?|product(?: name)?|name of (?:the )?(?:product|commodity)|"
@@ -94,7 +121,7 @@ def _lines(boxes):
                 break
         else:
             rows.append([box])
-    for row in rows:
+    for index, row in enumerate(rows):
         group = []
         for box in sorted(row, key=lambda b: b.bbox[0]):
             if group:
@@ -102,6 +129,9 @@ def _lines(boxes):
                 gap = box.bbox[0] - last.bbox[2]
                 size = min(_height(last), _height(box))
                 if (not -.24 * size <= gap <= 1.35 * size
+                        or (gap >= .9 * size and _logo_word(last.text) and MODIFIER.match(box.text)
+                            and any(CATEGORY.search(b.text) and _stacked(box, b)
+                                    for following in rows[index+1:index+3] for b in following))
                         or max(_height(last), _height(box)) > 1.7 * size
                         or (last.text.casefold() == "high" and not box.text.lower().startswith("protein"))
                         or NOISE.search(box.text) or NOISE.search(last.text)):
@@ -115,6 +145,8 @@ def _usable(text):
     return (2 <= len(text) <= 64 and len(text.split()) <= 9
             and sum(ch.isalpha() for ch in text) >= 2
             and not (NOISE.search(text) or PLACEHOLDER.fullmatch(text))
+            and not re.match(r"^(?:with\s+|[a-z]{1,4}\s+(?:18|19|20)\d\d$)", text, re.I)
+            and not re.search(r"\bwith$", text, re.I)
             and not re.search(r"[:=|;,]|\bE\d{3}\b", text, re.I)
             and text.casefold() not in {"with", "flavour", "flavor", "brand", "tm", "extra",
                                         "good for", "great for", "no.1", "saver", "super"})
@@ -141,28 +173,107 @@ def _stacked(top, bottom):
     left, y, right, edge = top.bbox
     x, start, end, _ = bottom.bbox
     overlap = min(end, right) - max(left, x)
-    minimum = .32 if MODIFIER.match(top.text) else .45
-    return (minimum * h <= edge - y <= 2.5 * h and -.5 * h <= start - edge <= .85 * h
-            and overlap >= .55 * min(right - left, end - x))
+    if (overlap < .55 * min(right - left, end - x) or not -.8*h <= start - edge <= .85*h
+            or not .23*h <= edge - y <= 3.2*h):
+        return False
+    if .45*h <= edge - y <= 2.5*h and start - edge >= -.55*h:
+        return True
+    return bool(MODIFIER.match(top.text) or
+                (len(top.text) <= 32 and MODIFIER.match(_space_title(top.text))))
 
+
+def _heading_order(titles):
+    """A small descriptor can start inside the top of a tall printed noun."""
+    ordered = []
+    for item in titles:
+        text, box = item
+        if ordered and MODIFIER.match(text) and CATEGORY.search(ordered[-1][0]):
+            last = ordered[-1][1]
+            if (box.bbox[3] <= last.bbox[1] + .45 * _height(last)
+                    and box.bbox[0] >= last.bbox[0] and box.bbox[2] <= last.bbox[2]):
+                ordered.insert(-1, item)
+                continue
+        ordered.append(item)
+    return ordered
+
+
+def _style_heading(titles):
+    """A style name in large type may frame a smaller category line."""
+    for i, (text, first) in enumerate(titles):
+        if text.casefold() not in ("original", "classic", "traditional"):
+            continue
+        nearby = titles[i + 1:i + 5]
+        style = next((b for t, b in nearby if t.casefold() == "style" and _stacked(first, b)), None)
+        if not style:
+            continue
+        for category, box in nearby:
+            if (CATEGORY.search(category)
+                    and first.bbox[1] < box.bbox[1] <= style.bbox[3] + _height(box)
+                    and style.bbox[0] <= (box.bbox[0] + box.bbox[2]) / 2 <= style.bbox[2]
+                    and min(first.confidence, box.confidence, style.confidence) >= .85):
+                return text + " " + style.text + " " + category, evidence([first, style, box]), _height(first)
+    return None
+
+
+def _logo_word(text):
+    return (len(text) >= 3 and len(text.split()) <= 2
+            and not re.search(r'^[0-9]+\s|[!%"*#]', text)
+            and text.casefold() not in {"original", "classic", "style", "real", "new", "now", "refresh"}
+            and not (CATEGORY.search(text) or MODIFIER.match(text) or TASTE.fullmatch(text)))
+
+
+def _has_logo(titles, prefix):
+    """A wordmark, then a distinct range name, then a smaller description."""
+    return any(_logo_word(name) and not LOGO_PREFIX.fullmatch(name)
+               and box.confidence >= .85 and _height(box) >= .7 * _height(prefix)
+               and box.bbox[1] < prefix.bbox[1] and _stacked(box, prefix)
+               for name, box in titles)
+
+
+def _caption(text):
+    return re.fullmatch(r"(?:indian|traditional|assorted) (?:snacks|sweets)", text, re.I)
+
+
+def _heading_score(titles, i):
+    text, box = titles[i]
+    score = _height(box) * box.confidence * min(1, len(text) / 5)
+    if _caption(text) or re.match(r"^(?:no|zero|low)\s+(?:added\s+)?(?:salt|sugar|fat)\b", text, re.I):
+        return score * .25
+    if not CATEGORY.search(text):
+        # Repeated words in a stacked name can dominate a small caption.
+        if i and _logo_word(text) and text.casefold() == titles[i - 1][0].casefold():
+            previous = titles[i - 1][1]
+            if (_stacked(previous, box) and .8 <= _height(previous) / _height(box) <= 1.25
+                    and box.bbox[1] - previous.bbox[3] <= .2 * _height(box)):
+                # Treat the pair as one display heading with the same
+                # priority as a prominent category printed on one line.
+                return score * 2.3
+        return score
+    # A smaller category below a large modifier completes the same title.
+    descriptive = len(text.split()) > 1
+    # A word in a large logo may recur in the actual title below it.
+    if CATEGORY.fullmatch(text) and any(
+            text.casefold() in other.casefold().split() and MODIFIER.match(other)
+            and .75 * _height(box) < other_box.bbox[1] - box.bbox[3] <= 2.5 * _height(box)
+            for other, other_box in titles[i+1:]):
+        return score
+    for prefix, above in reversed(titles[:i]):
+        if (MODIFIER.match(prefix) and (not CATEGORY.search(prefix) or MODIFIER.fullmatch(prefix))
+                and _stacked(above, box)):
+            # Two aligned lines support the title more than a lone caption.
+            score = max(score, (_height(above) + .3 * _height(box))
+                        * min(box.confidence, above.confidence))
+            descriptive = True
+            break
+    return score * (3.6 if descriptive else 2.3)
 
 def _title(titles):
     """Build in reading order around a category or a dominant display line."""
-    def rank(i):
-        text, box = titles[i]
-        score = _height(box) * box.confidence * min(1, len(text) / 5)
-        if not CATEGORY.search(text):
-            return score
-        # A smaller category below a large modifier completes the same title.
-        descriptive = len(text.split()) > 1
-        for prefix, above in reversed(titles[:i]):
-            if _stacked(above, box) and MODIFIER.match(prefix):
-                score = max(score, _height(above) * min(box.confidence, above.confidence))
-                descriptive = True
-                break
-        return score * (3.6 if descriptive else 2.3)
+    styled = _style_heading(titles)
+    if styled:
+        return styled
 
-    index = max(range(len(titles)), key=rank)
+    index = max(range(len(titles)), key=lambda i: _heading_score(titles, i))
     text, anchor = titles[index]
     parts = [anchor]
     # The largest word can be in the middle. Small intervening logos and
@@ -170,8 +281,19 @@ def _title(titles):
     for prefix, box in reversed(titles[:index]):
         if not _stacked(box, parts[0]):
             continue
-        if not MODIFIER.match(prefix) and (len(text.split()) > 1 or
-                parts[0].bbox[1] - box.bbox[3] > .45 * _height(parts[0]) or
+        if CATEGORY.search(prefix) and not MODIFIER.fullmatch(prefix):
+            break
+        if re.search(r"['’]s$", prefix, re.I):
+            break
+        if (TASTE.fullmatch(prefix) and _logo_word(text)
+                and _height(box) < .5 * _height(parts[0])):
+            break
+        range_name = (len(parts) == 1 and len(prefix.split()) == 1 and _logo_word(prefix)
+                      and CATEGORY.search(text) and len(text.split()) > 1
+                      and _height(box) >= _height(anchor) and _has_logo(titles[:index], box))
+        if not range_name and not MODIFIER.match(prefix) and (len(text.split()) > 1 or
+                (not CATEGORY.search(text) and _height(box) < .8 * _height(parts[0])) or
+                parts[0].bbox[1] - box.bbox[3] > .28 * _height(parts[0]) or
                 _height(box) > 1.3 * _height(parts[0]) or CATEGORY.search(prefix)
                 or _height(box) < .65 * _height(parts[0])):
             break
@@ -179,16 +301,31 @@ def _title(titles):
             break
         text = prefix + " " + text
         parts.insert(0, box)
-        if len(parts) >= 4:
+        if range_name or len(parts) >= 4:
             break
     for suffix, box in titles[index + 1:]:
-        if len(parts) >= 4 or (CATEGORY.search(text) and not MODIFIER.fullmatch(text)):
+        finish = suffix.casefold() in {"crunchy", "smooth", "chunky", "fresh", "creamy"}
+        if len(parts) >= 4:
             break
-        if not _stacked(parts[-1], box):
+        if CATEGORY.search(text) and not MODIFIER.fullmatch(text) and not finish:
             continue
+        if not _stacked(parts[-1], box) or _caption(suffix):
+            continue
+        if box.confidence < .7:
+            break
         if not _usable(text + " " + suffix) or TASTE.fullmatch(suffix):
             break
-        if _height(box) < .65 * _height(parts[-1]) and not CATEGORY.search(suffix):
+        if (CATEGORY.search(suffix) and _logo_word(text) and
+                (re.search(r"['’]s$", text, re.I) or _height(parts[-1]) > 1.65 * _height(box)
+                 or box.bbox[1] - parts[-1].bbox[3] > .28 * _height(box))):
+            # A second mark above the main word makes that word a range name.
+            if not _has_logo(titles[:index], anchor):
+                text, parts = suffix, [box]
+                continue
+        if (_height(box) < .45 * _height(parts[-1]) and len(suffix.split()) >= 3
+                and not MODIFIER.fullmatch(text)):
+            break
+        if _height(box) < .65 * _height(parts[-1]) and not CATEGORY.search(suffix) and not finish:
             break
         text += " " + suffix
         parts.append(box)
@@ -233,13 +370,14 @@ def _badge(lines, index):
     for i in range(index - 1, max(-1, index - 4), -1):
         line = lines[i]
         # A tiny suffix can sit inside the larger slanted badge's rectangle.
-        inset = (len(parts) == 1 and _height(marker) < .5 * _height(line)
-                 and line.bbox[0] <= marker.bbox[0] < marker.bbox[2] <= line.bbox[2]
+        inset = (len(parts) == 1 and _height(marker) < .75 * _height(line)
+                 and line.bbox[0] <= (marker.bbox[0] + marker.bbox[2]) / 2 <= line.bbox[2]
                  and line.bbox[1] < marker.bbox[1] <= line.bbox[3] + _height(marker))
         if not (inset or _stacked(line, parts[0])) or not _usable(line.text):
             break
         parts.insert(0, line)
         value = " ".join(b.text.strip() for b in parts[:-1])
+        value = re.sub(r"\s*&\s*", " & ", value)
         if TASTE.fullmatch(value) and not (i and LABEL.fullmatch(lines[i-1].text)):
             return i, value, evidence(parts)
     return None
@@ -253,16 +391,131 @@ def _variant_below(product, titles):
         if (gap < -.18 * _height(product) or gap > 2 * _height(product)
                 or box.bbox[3] <= product.bbox[3]):
             continue
-        if not (product.bbox[0] <= (box.bbox[0] + box.bbox[2]) / 2 <= product.bbox[2]):
+        center = (box.bbox[0] + box.bbox[2]) / 2
+        aligned = (product.bbox[0] <= center <= product.bbox[2]
+                   or box.bbox[0] <= product.bbox[0] < product.bbox[2] <= box.bbox[2])
+        if not aligned and not (0 <= product.bbox[0] - box.bbox[2] <= _height(product)):
             continue
         if i + 1 < len(titles):
             next_text, other = titles[i + 1]
             phrase = text + " " + next_text
             if _stacked(box, other) and TASTE.fullmatch(phrase):
                 return phrase, evidence([box, other])
+        if not aligned:
+            continue
+        if (text.casefold() in ("original", "classic") and _height(box) < _height(product)
+                and gap <= .6 * _height(product) and not any(
+                    CATEGORY.search(other) and adjacent(box, b) for other, b in titles[i+1:])):
+            return text, box
+        words = text.split()
+        if (2 <= len(words) <= 3 and all(FRUIT_BLEND.fullmatch(w) for w in words)
+                and _height(box) < .7 * _height(product) and gap <= .4 * _height(product)):
+            return text, box
         if TASTE.fullmatch(text) and (adjacent(product, box) or gap <= .4 * _height(product)):
             return text, box
     return None
+
+
+def _stacked_logo(titles, index, product, h):
+    """Join a colour or possessive with its tightly stacked second word."""
+    text, box = titles[index]
+    if (not _logo_word(text) or len(text.split()) != 1 or box.confidence < .9
+            or text.casefold() in product.value.casefold()):
+        return None
+    left, top, right, _ = product.box.bbox
+    if (not left <= (box.bbox[0] + box.bbox[2]) / 2 <= right
+            or not -.25*h <= top - box.bbox[3] <= 2*h):
+        return None
+    for prefix, above in reversed(titles[max(0, index - 3):index]):
+        if above.confidence < .9 or not LOGO_PREFIX.fullmatch(prefix):
+            continue
+        center = (above.bbox[0] + above.bbox[2]) / 2
+        size = max(_height(above), _height(box))
+        if (box.bbox[0] <= center <= box.bbox[2] and above.bbox[1] < box.bbox[1]
+                and -.22*size <= box.bbox[1] - above.bbox[3] <= .16*size
+                and min(_height(above), _height(box)) >= .25*size):
+            return prefix + " " + text, evidence([above, box])
+    return None
+
+
+def _logo_weight(text, box, product, h):
+    """Give a nearby wordmark priority over a smaller parent-company mark."""
+    if not _logo_word(text) or box.confidence < .8:
+        return 0
+    left, top, right, bottom = product.box.bbox
+    x, y, end, edge = box.bbox
+    size = _height(box)
+    center = (x + end) / 2
+    gap = top - edge
+    if (box == product.box or text.casefold() in product.value.casefold().split()
+            or product.value.casefold().startswith(text.casefold())
+            or product.value.casefold().endswith(" " + text.casefold())):
+        return 0
+    if left <= center <= right and y < top and -.5*h <= gap <= 3*h and size >= .16*h:
+        if re.search(r"['’]s$", text, re.I) and box.confidence >= .9:
+            return .74
+        return .7 if gap <= .55*h and size >= .45*h and box.confidence >= .9 else .62
+    # OCR rectangles for a curved title can enclose a separate logo.
+    if (left <= x < end <= right and top <= y and edge <= top + .35*h
+            and .12*h <= size <= .32*h and box.confidence >= .92):
+        return .56
+    # Horizontal layouts place the logo to the left of a stack of words.
+    if (CATEGORY.search(product.value) and 0 < left - end <= 2.5*h and
+            top <= (y + edge) / 2 <= bottom and .6*h <= size <= 2*h
+            and box.confidence >= .9 and len(text.split()) == 1):
+        return .56
+    return 0
+
+
+def _logos(titles, product, h):
+    # A repeated small wordmark above the product is more reliable than a
+    # nearby tagline. Both occurrences must be separate from the title.
+    seen = set()
+    for i, (text, box) in enumerate(titles):
+        gap = product.box.bbox[1] - box.bbox[3]
+        center = (box.bbox[0] + box.bbox[2]) / 2
+        compound = _stacked_logo(titles, i, product, h)
+        if compound:
+            yield (*compound, .8)
+        weight = _logo_weight(text, box, product, h)
+        if (box.confidence >= .9 and 0 <= gap <= 6*h and _logo_word(text)
+                and len(text.split()) == 1 and product.box.bbox[0] <= center <= product.box.bbox[2]
+                and text.casefold() not in product.value.casefold()):
+            if text.casefold() in seen:
+                weight = .78
+            seen.add(text.casefold())
+        if weight:
+            yield text, box, weight
+        elif (i == 1 and 3*h < gap <= 6*h and CATEGORY.search(product.value)
+              and _stacked(titles[0][1], box) and _height(titles[0][1]) >= .6*h
+              and product.box.bbox[0] <= center <= product.box.bbox[2]):
+            logo = evidence([titles[0][1], box])
+            if len(logo.text.split()) == 2 and logo.confidence >= .85 and _logo_word(logo.text):
+                yield logo.text, logo, .52
+
+
+def _variants(titles, product, h):
+    # A small flavour ribbon can overlap the top edge of a wordmark.
+    if _logo_word(product.value):
+        left, top, right, _ = product.box.bbox
+        for text, box in titles:
+            if (TASTE.fullmatch(text) and .15*h <= _height(box) < .5*h
+                    and left <= (box.bbox[0] + box.bbox[2]) / 2 <= right
+                    and top - .2*h <= box.bbox[3] <= top + .3*h and box.confidence >= .9):
+                yield text, box, .7
+    variant = _variant_below(product.box, titles)
+    if variant:
+        yield (*variant, .72)
+
+
+def _title_weight(text, found):
+    # A claim, a bare ingredient or a single category can be perfectly legible
+    # on the wrong panel. Keep the reading and crop but require confirmation.
+    if (_caption(text) or re.search(r"\b(?:zero|low|no|real)\b|[.!]\s+\w", text, re.I)
+            or text.casefold() in {"sugar", "bar", "cookies", "chocolates", "cocoa beans", "cream"}
+            or (not found.get("brand") and re.search(r"\bsnacks?\b.*\bwith\b", text, re.I))):
+        return .52
+    return .8 if CATEGORY.search(text) else .68 if len(text.split()) > 1 else .52
 
 
 def _read_photo(boxes):
@@ -272,6 +525,8 @@ def _read_photo(boxes):
 
     def remember(key, value, box, weight):
         value = value.strip(" .,-–")
+        if key == "brand":
+            value = value.strip("?·")
         if not _usable(value):
             return
         previous = found.get(key)
@@ -290,6 +545,15 @@ def _read_photo(boxes):
             continue
         if in_ingredients and not LABEL.match(text):
             continue
+        # Allow "protein" only in a complete heading, never from a nutrient row.
+        if text.casefold() == "high" and index + 2 < len(lines):
+            middle, noun = lines[index + 1:index + 3]
+            phrase = f"{text} {middle.text} {noun.text}"
+            if (middle.text.casefold() == "protein" and CATEGORY.fullmatch(noun.text.rstrip("+"))
+                    and _stacked(line, middle) and _stacked(middle, noun) and _usable(phrase)):
+                titles.append((phrase, evidence([line, middle, noun])))
+                skip.update((index + 1, index + 2))
+                continue
         if re.match(r"^shot on\b", text, re.I):
             # The second line of a camera watermark often contains a person's name.
             if index + 1 < len(lines) and adjacent(line, lines[index + 1]):
@@ -305,6 +569,14 @@ def _read_photo(boxes):
         without_size = PACK_SIZE.sub("", text)
         if CATEGORY.search(without_size) or LABEL.match(without_size):
             text = without_size
+        # A tight badge can lose the spaces around '&' or before 'Flavour'.
+        if "&" in text:
+            spaced = re.sub(r"\s*&\s*", " & ", text)
+            if TASTE.fullmatch(spaced):
+                text = spaced
+        compact = re.fullmatch(r"(.{3,32}?)(flavou?r(?:ed)?)", text, re.I)
+        if compact and TASTE.fullmatch(compact[1]):
+            text = compact[1] + " " + compact[2]
         text, variant = _split_flavour(text)
         if variant:
             remember("flavour", variant, line, .86)
@@ -357,35 +629,21 @@ def _read_photo(boxes):
 
     first_height = None
     if titles and "product_name" not in found:
+        titles = _heading_order(titles)
         text, source, first_height = _title(titles)
-        if CATEGORY.search(text) or (len(text) >= 4 and text.casefold() != "energy"):
+        if CATEGORY.search(text) or (len(text) >= 4 and text.casefold() not in {"energy", "high"}):
             # A lone display word can be a logo even when both OCR passes agree.
-            weight = .8 if CATEGORY.search(text) else .68 if len(text.split()) > 1 else .52
-            remember("product_name", text, source, weight)
+            remember("product_name", text, source, _title_weight(text, found))
 
     product = found.get("product_name")
     if product:
-        for i, (text, box) in enumerate(titles):
-            h = first_height or _height(product.box)
-            gap = product.box.bbox[1] - box.bbox[3]
-            center = (box.bbox[0] + box.bbox[2]) / 2
-            if (-.5*h <= gap <= 3*h and box.bbox[1] < product.box.bbox[1]
-                    and product.box.bbox[0] <= center <= product.box.bbox[2]
-                    and .22*h <= _height(box) and box.confidence >= .8 and len(text.split()) <= 2
-                    and len(text) >= 3 and text.casefold() not in {"original", "classic", "style"}
-                    and not product.value.casefold().startswith(text.casefold())
-                    and not (CATEGORY.search(text) or MODIFIER.match(text) or TASTE.fullmatch(text))):
-                remember("brand", text, box, .67)
-            elif (i == 1 and 3*h < gap <= 6*h and CATEGORY.search(product.value)
-                  and _stacked(titles[0][1], box) and _height(titles[0][1]) >= .6*h
-                  and product.box.bbox[0] <= center <= product.box.bbox[2]):
-                logo = evidence([titles[0][1], box])
-                if (len(logo.text.split()) == 2 and logo.confidence >= .85
-                        and not CATEGORY.search(logo.text) and not MODIFIER.match(logo.text)):
-                    remember("brand", logo.text, logo, .52)
-        variant = _variant_below(product.box, titles)
-        if variant:
-            remember("flavour", *variant, .72)
+        h = first_height or _height(product.box)
+        if "brand" not in found:
+            for reading in _logos(titles, product, h):
+                remember("brand", *reading)
+        if "flavour" not in found:
+            for reading in _variants(titles, product, h):
+                remember("flavour", *reading)
     return found
 
 
@@ -393,10 +651,21 @@ def _oriented_photo(boxes):
     """Rescue a single sideways title without guessing the order of rotated lines."""
     result = _read_photo(boxes)
     title = result.get("product_name")
-    if title and title.weight >= .68:
+    if (any(reading.weight >= .68 for reading in result.values())
+            or any(re.match(r"^ingredients?\b", b.text, re.I) for b in boxes)):
         return result
     vertical = [b for b in boxes if _height(b) > 1.5 * (b.bbox[2] - b.bbox[0]) > 0
                 and b.confidence >= .8 and len(b.text) >= 3]
+    # On a rotated pack the only large readable word may be the name.
+    # Require a dominant, high-quality word. Never replace a labelled field.
+    if not result and vertical:
+        best = max(vertical, key=lambda b: b.bbox[2] - b.bbox[0])
+        width = best.bbox[2] - best.bbox[0]
+        others = [min(b.bbox[2] - b.bbox[0], _height(b)) for b in boxes
+                  if b is not best and b.confidence >= .55]
+        if (best.confidence >= .92 and width >= 1.8 * max(others, default=0)
+                and _usable(best.text) and _logo_word(best.text) and len(best.text) >= 4):
+            return {"product_name": Reading(best.text, best, .48)}
     if len(vertical) < 2 or len(vertical) < len(boxes) / 2:
         return result
     # Work directly on OCR words. Keep the source box in original coordinates.

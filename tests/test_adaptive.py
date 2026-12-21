@@ -34,6 +34,21 @@ def check(report, key="mrp"):
 
 
 class AdaptiveOCR(unittest.TestCase):
+    def test_close_title_tie_prefers_brand_support_but_keeps_both_readings(self):
+        image = photo(["Herbal Tea"], ["Brand: Alpine", "Spiced Tea"])
+        reading = image["fields"]["product_name"]
+        self.assertEqual((reading["value"], reading["ocr_source"]), ("Spiced Tea", "preview"))
+        self.assertEqual(image["fields"]["brand"]["value"], "Alpine")
+        pair = image["adaptive_ocr"]["fields"]["product_name"]
+        self.assertEqual(pair["full"]["value"], "Herbal Tea")
+        self.assertEqual(pair["preview"]["value"], "Spiced Tea")
+        self.assertEqual(check(evaluate([image], RULES), "product_name")["status"], "REVIEW")
+
+    def test_agreement_on_claim_does_not_auto_pass_as_title(self):
+        image = photo(["Zero Sugar"], ["Zero Sugar"])
+        self.assertEqual(image["fields"]["product_name"]["ocr_status"], "agree")
+        self.assertEqual(check(evaluate([image], RULES), "product_name")["status"], "REVIEW")
+
     def test_close_title_tie_retains_complete_identity_and_disagreement(self):
         image = photo(["Lime Sparkling Water", "Lemon Flavour"], ["Spring Water"])
         fields = image["fields"]

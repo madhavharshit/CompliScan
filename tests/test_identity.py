@@ -30,6 +30,96 @@ def values(fields):
 
 
 class IdentityTests(unittest.TestCase):
+    def test_two_word_logo_and_modifier_own_different_regions(self):
+        boxes = [box("Golden", 0, 36), box("Summit", 34, 50),
+                 box("Greek", 119, 56), box("Yogurt", 179, 42)]
+        fields = extract_fields(boxes)
+        self.assertEqual(values(fields), ("Golden Summit", "Greek Yogurt", None))
+        self.assertEqual(fields["brand"]["bbox"], [30, 0, 270, 84])
+        self.assertEqual(fields["product_name"]["bbox"], [30, 119, 270, 221])
+        boxes.append(box("Brand: Blue Sky", 290, confidence=.62))
+        self.assertEqual(extract_fields(boxes)["brand"]["value"], "Blue Sky")
+
+    def test_wide_flavour_badge_is_separate_from_a_possessive_wordmark(self):
+        boxes = [box("River's", 0, 62), box("Hill", 58, 26), box("Pasta", 113, 40),
+                 box("HOT&SOUR", 160, 80, left=0, width=550)]
+        fields = extract_fields(boxes)
+        self.assertEqual(values(fields), ("River's Hill", "Pasta", "HOT & SOUR"))
+        self.assertEqual(fields["flavour"]["source_text"], "HOT&SOUR")
+        self.assertEqual(fields["brand"]["source_text"], "River's Hill")
+
+    def test_protein_requires_an_aligned_product_and_no_nutrient_values(self):
+        rows = [box("High", 0, 35), box("Protein", 44, 35)]
+        for ending in (box("12 g", 83, 54), box("Muesli", 83, 54, left=650)):
+            self.assertNotIn("Protein", extract_fields(rows + [ending])["product_name"]["value"] or "")
+        fields = extract_fields(rows + [box("Muesli", 83, 54)])
+        self.assertEqual(values(fields), (None, "High Protein Muesli", None))
+        self.assertEqual(fields["product_name"]["source_text"], "High Protein Muesli")
+
+    def test_short_badge_overlapping_the_top_of_a_title(self):
+        badge = box("Choco Creme", 2, 30)
+        heading = box("Pinnacle", 14, 120)
+        fields = extract_fields([badge, heading, box("Unreadable", 116, 80, confidence=.64)])
+        self.assertEqual(values(fields), (None, "Pinnacle", "Choco Creme"))
+        self.assertEqual(fields["product_name"]["bbox"], heading.bbox)
+        self.assertEqual(fields["flavour"]["bbox"], badge.bbox)
+
+    def test_repeated_word_and_stacked_category_outrank_captions(self):
+        pair = [box("Crispo", 0, 70), box("Crispo", 75, 70), box("Cookies", 180, 20)]
+        self.assertEqual(values(extract_fields(pair)), (None, "Crispo Crispo", None))
+        heading = [box("Bar", 0, 150), box("Multigrain", 303, 36),
+                   box("Energy Bar", 346, 36), box("Roasted Chunk Nut", 395, 41)]
+        self.assertEqual(extract_fields(heading)["product_name"]["value"], "Multigrain Energy Bar")
+
+    def test_no_identity_from_promotions_or_rotated_ingredients(self):
+        for text in ("Since1932", "More milk", "With added vitamins", "Source of protein"):
+            self.assertEqual(values(panel(text)["fields"]), (None, None, None), text)
+        ingredients = [box("Ingredients", 0), box("Evergreen", 55, 245, width=68)]
+        self.assertEqual(values(extract_fields(ingredients)), (None, None, None))
+
+    def test_wordmark_beside_stack_and_compact_variant_keep_source_boxes(self):
+        boxes = [box("North", 8, 42, left=8, width=105),
+                 box("Cashew", 0, 38, left=150, width=175),
+                 box("Cookies", 47, 40, left=150, width=175),
+                 box("Cream&Onion", 103, 42, left=150, width=175),
+                 box("Flavour", 128, 20, left=231, width=98)]
+        before = deepcopy(boxes)
+        recognize_identity(boxes)
+        self.assertEqual(boxes, before)
+        fields = extract_fields(boxes)
+        self.assertEqual(values(fields), ("North", "Cashew Cookies", "Cream & Onion"))
+        self.assertEqual(fields["flavour"]["source_text"], "Cream&Onion Flavour")
+        self.assertEqual(fields["brand"]["bbox"], boxes[0].bbox)
+        self.assertEqual([b.original_text for b in boxes], [b.original_text for b in before])
+
+    def test_wordmark_and_range_do_not_replace_explicit_or_distant_brand(self):
+        boxes = [box("Summit", 0, 48), box("Gold", 52, 55), box("Spiced Tea", 109, 27)]
+        self.assertEqual(values(extract_fields(boxes)), ("Summit", "Gold Spiced Tea", None))
+        boxes.append(box("Brand: Green Peak", 270))
+        self.assertEqual(extract_fields(boxes)["brand"]["value"], "Green Peak")
+        distant = [box("Hill", 12, left=4, width=96), box("Ginger Tea", 6, left=750)]
+        self.assertFalse(extract_fields(distant)["brand"]["detected"])
+
+    def test_badge_and_texture_are_scoped_to_the_heading(self):
+        self.assertEqual(values(panel("Peanut Butter", "Crunchy")["fields"]),
+                         (None, "Peanut Butter Crunchy", None))
+        self.assertEqual(values(panel("Milk Drink", "VanillaFlavour")["fields"]),
+                         (None, "Milk Drink", "Vanilla"))
+        self.assertEqual(values(panel("Cookies", "Ingredients", "ChocolateFlavour")["fields"]),
+                         (None, "Cookies", None))
+        self.assertEqual(values(panel("Original", "Style", "Rice Crackers")["fields"]),
+                         (None, "Original Style Rice Crackers", None))
+
+    def test_offset_blend_and_dominant_vertical_word(self):
+        boxes = [box("Fruit Drink", 40, 100), box("Peach Mango", 135, 35)]
+        self.assertEqual(values(extract_fields(boxes)), (None, "Fruit Drink", "Peach Mango"))
+        word = box("Evergreen", 15, 245, width=68)
+        fields = extract_fields([word])
+        self.assertEqual(fields["product_name"]["value"], word.text)
+        self.assertLess(fields["product_name"]["confidence"], .55)
+        self.assertEqual(fields["product_name"]["bbox"], word.bbox)
+        self.assertIsNone(extract_fields([box("Serving", 15, 245, width=68)])["product_name"]["value"])
+
     def test_variant_badges_and_trailing_quantity_keep_source_words(self):
         fields = panel("North™Potato Chips 90 g", "CHILE", "LIMON", "FLAVOUR")["fields"]
         self.assertEqual(values(fields), ("North", "Potato Chips", "CHILE LIMON"))

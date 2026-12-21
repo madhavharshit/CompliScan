@@ -211,6 +211,22 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(outcome("mrp", None, 5), "false_positive")
         self.assertEqual(outcome("mrp", None, None), "correct_absence")
 
+    def test_new_identity_sets_have_distinct_product_codes_and_images(self):
+        directory = ROOT / "benchmarks/india"
+        prior = []
+        for name in ("pilot", "holdout", "detector", "closeups", "tiles", "ink", "identity-review"):
+            prior.extend(json.loads((directory / (name + ".json")).read_text()))
+        for name, split in (("identity-round1", "dev"), ("identity-round2", "dev"),
+                            ("identity-unseen", "test")):
+            rows = json.loads((directory / (name + ".json")).read_text())
+            validate(rows)
+            self.assertEqual({row["split"] for row in rows}, {split})
+            for key in ("product", "sha256"):
+                ids = {row[key] for row in rows}
+                self.assertEqual(len(rows), len(ids))
+                self.assertTrue(ids.isdisjoint(row[key] for row in prior), (name, key))
+            prior.extend(rows)
+
     def test_optional_identity_labels_and_paired_title_results(self):
         row = dict(self.rows[0], expected={"brand": "North Star", "flavour": "Mint"}, regions={})
         validate([row])

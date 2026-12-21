@@ -76,7 +76,9 @@ New scans keep the manufacturer separate from the brand. The product name remain
 
 This is a geometry and vocabulary heuristic over existing OCR. English label cues, spacing and visible word boundaries matter. A logo may be misread, distant lines may remain separate and exact wording needs visual confirmation. There is no new trained model.
 
-The reader can separate a trailing pack size, combine a flavour badge across lines and retain a sideways title for review. When the two OCR passes disagree, close scores favour explicit or more descriptive titles. Both readings remain in the evidence. A date close-up respects the same front-label preference as the first group of photos. See the [real-product comparison and limitations](benchmarks/india/identity-review.md).
+The reader checks for a logo above or beside the title, combines stacked words and separates small flavour badges. When two readings score closely, explicit wording, a descriptive title and a nearby brand help choose between them. Both OCR readings remain in the evidence. A date close-up respects the same front-label preference as the first group of photos.
+
+**Check the pack before submitting.** On 52 previously unseen products, the reader matched 8 of 45 annotated brands, 18 of 49 names and 5 of 19 flavours. Nine incorrect names passed screening. Tap the reading to compare it to the original photo. If the print is hard to read, add a straight-on close-up with the logo, title and flavour visible together. See the [field-by-field evaluation and replay instructions](benchmarks/india/identity-generalization.md).
 
 ### Guided scanning
 

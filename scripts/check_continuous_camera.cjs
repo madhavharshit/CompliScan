@@ -5,13 +5,16 @@ const { chromium, webkit } = require("playwright");
 const root = path.resolve(__dirname, "..", "static");
 // For a near-duplicate final view, verify the manual shutter can override the hold.
 const manualLast = process.argv.includes("--manual-last");
-const images = process.argv.slice(2).filter(arg => !["--webkit", "--manual-last"].includes(arg));
+const touch = process.argv.includes("--touch");
+const images = process.argv.slice(2).filter(arg => !["--webkit", "--manual-last", "--touch"].includes(arg));
 if (images.length && images.length !== 3) throw new Error("Provide front, back and stamp images of one package");
 
 async function run() {
   const browser = await (process.argv.includes("--webkit") ? webkit : chromium).launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 }, reducedMotion: "reduce", hasTouch: touch, isMobile: touch,
+    });
     const errors = [], uploads = [];
     page.setDefaultTimeout(10000);
     page.on("pageerror", error => errors.push(error.message));
@@ -34,7 +37,13 @@ async function run() {
     });
     await page.goto("https://ui.test/inspect");
     const find = selector => page.locator(selector);
-    await find("#home-scan-cta").click();
+    const activate = async (selector, key = "Enter") => {
+      const control = find(selector + ":enabled");
+      await control.waitFor({ state: "visible" });
+      if (touch) await control.tap();
+      else await control.press(key);
+    };
+    await activate("#home-scan-cta");
     await page.evaluate(async useImages => {
       const canvas = document.createElement("canvas");
       canvas.width = 720;
@@ -76,7 +85,7 @@ async function run() {
       } } });
     }, images.length > 0);
     const open = async () => {
-      await find("#btn-live-capture").press("Enter");
+      await activate("#btn-live-capture");
       await find("#camera-shutter:enabled").waitFor();
       assert.equal(await find("#camera-continuous").isChecked(), false);
     };
@@ -88,7 +97,8 @@ async function run() {
       assert.equal(await page.evaluate(() => window.stream.getTracks().every(t => t.readyState === "ended")), true);
     };
     await open();
-    await find("#camera-continuous").press("Space");
+    await activate("#camera-continuous", "Space");
+    assert.equal(await find("#camera-continuous").isChecked(), true);
     await page.waitForTimeout(1550);
     assert.equal(await find(".capture-photo").count(), 0);
     for (const [width, height] of [[320, 640], [844, 390], [1366, 768], [390, 844]]) {
@@ -107,7 +117,7 @@ async function run() {
         await page.waitForTimeout(2300);
         assert.equal(await find(".capture-photo").count(), 2);
         assert.match(await find("#camera-prompt").textContent(), /Move closer to the date stamp/);
-        await find("#camera-shutter").press("Enter");
+        await activate("#camera-shutter");
       }
       try {
         await count(i + 1);
@@ -129,9 +139,17 @@ async function run() {
     }
     await stopped();
     assert.ok(await find("#btn-proceed-analysis").isEnabled());
+    // Backgrounding during capture must release the stream, retain the
+    // accepted views and leave continuous mode off on the next open.
     await open();
-    await find("#camera-shutter").press("Enter");
-    await page.keyboard.press("Escape");
+    await activate("#camera-continuous", "Space");
+    await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+    await stopped();
+    assert.equal(await find(".capture-photo").count(), 3);
+    await open();
+    await activate("#camera-shutter");
+    if (touch) await find("#camera-cancel").tap();
+    else await page.keyboard.press("Escape");
     await stopped();
     await page.waitForTimeout(520);
     assert.equal(await find(".capture-photo").count(), 3);

@@ -1,5 +1,7 @@
 # CompliScan · India development pilot
 
+The [identity evaluation](identity-generalization.md) measures brands, product names and flavours on a frozen set of 52 additional product codes. It reports development results separately.
+
 The [Phase 5.9 benchmark](ink.md) measures stamp localization and separate manufacturing and expiry readings on 15 additional products. Enhanced crops recovered two more dates on one sideways label.
 
 The [Phase 5.8 benchmark](tiles.md) compares default OCR, stamp parsing and overlapping tiles on 20 additional products.

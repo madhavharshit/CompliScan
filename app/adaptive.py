@@ -44,6 +44,7 @@ def _identity_support(fields):
     text = title["value"]
     descriptive = len(text.split()) > 1 and CATEGORY.search(text) is not None
     return (title.get("semantic_confidence", 0) >= .95, descriptive,
+            fields["brand"].get("confidence", 0) >= .55,
             fields["flavour"].get("confidence", 0) >= .8)
 
 
