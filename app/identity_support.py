@@ -3,7 +3,7 @@ from collections import Counter
 from copy import deepcopy
 
 from .barcodes import valid_ean13
-from .declarations.identity import IDENTITY_KEYS, identity_rank, recognize_identity
+from .declarations.identity import IDENTITY_KEYS, identity_rank, recognize_identity, title_after_logo
 from .declarations.spatial import make_field
 
 
@@ -23,14 +23,23 @@ def apply_wordmark(fields, photo):
     """Keep the original OCR candidate, even when the logo was read as the title."""
     logo = photo.get("wordmark")
     brand = fields["brand"]
-    if not logo or brand.get("semantic_confidence", 0) >= .88:
+    if not logo or brand.get("officer_verified") or brand.get("semantic_confidence", 0) >= .88:
         return fields
     fields = dict(fields)
     name = logo["brand"]
     title = fields["product_name"]
     rect = logo["bbox"]
-    if (_key(title["value"]) == _key(name) or _covers(rect, title.get("bbox"))) and (
-            title.get("semantic_confidence", 0) < .9):
+    editable = not title.get("officer_verified") and title.get("semantic_confidence", 0) < .9
+    # A single OCR rectangle can span both the mark and the product line.
+    # Strip only a complete, spatially confirmed prefix. Retain the actual
+    # OCR rectangle and text, including the brand, for officer review.
+    suffix = None
+    if editable and title.get("bbox") and _covers(title["bbox"], rect):
+        suffix = title_after_logo(title.get("value"), name)
+    if suffix:
+        fields["product_name"] = {**title, "value": suffix, "normalized_value": suffix,
+                                  "ocr_status": "disagree", "ocr_disputed": True, "prior": title}
+    elif editable and (_key(title["value"]) == _key(name) or _covers(rect, title.get("bbox"))):
         remaining = [b for b in photo["boxes"] if not _covers(rect, b.bbox)
                      and _key(b.text) != _key(name)]
         other = recognize_identity(remaining).get("product_name")

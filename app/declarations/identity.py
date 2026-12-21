@@ -19,7 +19,7 @@ CATEGORY = re.compile(
     r"chocolates?|candy|bars?|oats|cereal|muesli|honey|butter|cheese|paneer|ghee|"
     r"milk|buttermilk|curd|yogh?urt|lassi|juice|water|soda|drink|tea|coffee|"
     r"oil|paste|sauce|ketchup|pickle|chutney|syrup|salt|sugar|spices?|"
-    r"popcorn|chikki|soup|mayonnaise|mayo|vinegar|jam|jelly|spread|dressing|"
+    r"popcorn|chikki|soup|mayonnaise|mayo|vinegar|jam|jelly|spreads?|fills?|dressing|"
     r"rolls?|cola|nectar|shake|milkshake|lemonade|beans?|lentils?|nuts?(?!\s*&)|"
     r"nachos|granola|patties|pretzels?|dip|mixers?|hummus|croissants?|"
     r"brownies?|muffins?|rusks?|puffcorn|churros|porridge|chaat|"
@@ -47,6 +47,10 @@ TASTE = re.compile(
     r"spicy (?:jjajangmyeon|kimchi)|green apple|black currant|cookies (?:&|and) cream|"
     r"rose|kesar(?: pista)?|elaichi|chocolate fudge|tandoori|schezwan|"
     r"(?:hazelnut|almond|dark) choco(?:late)?|sweet (?:&|and) salty|"
+    r"(?:dark |milk )?choco(?:late)?(?: almond)? (?:[+&] )?(?:cranberry|raisin|hazelnut)|"
+    r"(?:mixed fruit|tomato|mango) (?:magic|tango|delight)|"
+    r"(?:(?:[a-z]+['’]s )?magic|chatpata|spicy|classic) masala|"
+    r"(?:smoky |spicy )?(?:barbeque|nacho cheese|sour cream)|"
     r"salt (?:and|&) vinegar|barbecue|peri[- ]peri|"
     r"tangy tomato|classic salted|chilli lime|hot (?:and|&) spicy|"
     r"(?:sour )?cream (?:and|&) onion|pepper|pudina|ginger|garlic|"
@@ -55,7 +59,7 @@ TASTE = re.compile(
     r"pudina twist|masala munch|sweet (?:and|&) spicy|"
     r"(?:extra |(?:flamin|smokin|sizzlin)[g'’]? *)hot|(?:spicy |crispy )?tomato|"
     r"(?:tomato|veg(?:gie)?|masala|chilli|magic|mint|pudina|spicy) (?:twist|chatka|tadka|punch|blast)|"
-    r"(?:choco|chocolate|vanilla|strawberry) *(?:cr[eè]me|cream|chunk(?: nut)?)|"
+    r"(?:choco|chocolate|vanilla|strawberry|orange|mango|lemon|coffee) *(?:cr[eè]me|cream|chunk(?: nut)?)|"
     r"(?:classic|dark|milk) chocolate|crispy (?:and|&) creamy|(?:simply|lightly) salted|"
     r"(?:sweet |smok(?:ed|y) |spicy )?paprika|peach|lychee|cardamom|imli|tamarind|"
     r"(?:[a-z]+ ){1,2}(?:tadka|masala|chatpata|achari|cheese|chilli|barbecue))", re.I)
@@ -74,6 +78,7 @@ NOISE = re.compile(
     r"serving|vitamins?|fat|allergens?|contains|added|storage|store in|recycl\w*|warning|"
     r"free|offer|save|buy|bonus|off|new|improved|since|delicious|goodness|more|up\s*to|"
     r"the original|taste|only|quality|per\s*serve|choicest|minerals?|"
+    r"original filled|also try|handcrafted|scan (?:the |this )?qr|for (?:feedback|illustration)|"
     r"world['’]?s|no\.?\s*1|celebrating|refrigerated|makers|shake well|"
     r"creative visuali[sz]ation|combination of|blend of|deliciously|"
     r"best\s*before|total\s*fat|carbohydrates?|energy\s*value|taxes|all rights|"
@@ -94,7 +99,7 @@ NOISE = re.compile(
 LABEL = re.compile(r"\b(brand(?: name)?|product(?: name)?|name of (?:the )?(?:product|commodity)|"
                    r"generic name|flavou?r)\s*(?:[:=-]\s*|$)", re.I)
 SUFFIX = re.compile(r"^(.+?)\s+flavou?r(?:ed)?$", re.I)
-TRADEMARK = re.compile(r"^(.{2,32}?)[®™]\s*(.*)$")
+TRADEMARK = re.compile(r"^(.{2,32}?)(?:[®™]|\s+\(TM\))\s*(.*)$")
 PACK_SIZE = re.compile(r"\s+(?:net\s*(?:wt|qty|weight|quantity)\.?\s*:?\s*)?"
                        r"\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l)\.?$", re.I)
 
@@ -178,6 +183,44 @@ def _space_title(text):
     return " ".join(expand(word) for word in text.split())
 
 
+def title_after_logo(text, brand):
+    """Require a word boundary and a plausible remaining product description."""
+    def key(value):
+        return "".join(c for c in value.casefold() if c.isalnum())
+
+    words = (text or "").split()
+    for i in range(1, min(4, len(words))):
+        if key(" ".join(words[:i])) != key(brand):
+            continue
+        rest = " ".join(words[i:]).strip(" •-–")
+        if _usable(rest) and (CATEGORY.search(rest) or len(rest) >= 4 and not TASTE.fullmatch(rest)):
+            return rest
+    return None
+
+
+def _display_text(text):
+    """Join letterspaced words without joining initials, units or unrelated lines."""
+    text = " ".join(text.split())
+    spaced = re.fullmatch(r"([A-Z](?: [A-Z]){3,17})(\s*[™®].*)?", text)
+    if spaced:
+        return spaced[1].replace(" ", "") + (spaced[2] or "")
+    return text
+
+
+def _marked_logo(text, box, markers):
+    """A separately detected superscript must be small and at the upper right."""
+    if not markers or box.confidence < .8 or not _logo_word(text) or not _usable(text):
+        return None
+    h = _height(box)
+    _, top, right, _ = box.bbox
+    for mark in markers:
+        x, y, end, bottom = mark.bbox
+        if (max(bottom - y, end - x) <= .55*h and -.22*h <= x - right <= .4*h
+                and top - .4*h <= y < top + .35*h):
+            return evidence([box, mark])
+    return None
+
+
 def _stacked(top, bottom):
     h = _height(bottom)
     left, y, right, edge = top.bbox
@@ -205,6 +248,35 @@ def _heading_order(titles):
                 continue
         ordered.append(item)
     return ordered
+
+
+def _range_heading(boxes):
+    """Use a repeated word on a side panel to confirm a stacked display name."""
+    words = sorted((b for b in boxes if b.confidence >= .8 and _usable(b.text)
+                    and b.text.isalpha()), key=lambda b: b.bbox[1])
+    for i, first in enumerate(words):
+        if not _logo_word(first.text):
+            continue
+        # Work with the original rectangles so the adjacent pack cannot
+        # enter the evidence crop even when row grouping joins its text.
+        nearby = words[i + 1:i + 7]
+        for second in nearby:
+            if not _logo_word(second.text) or not _stacked(first, second):
+                continue
+            name = (first.text + second.text).casefold()
+            if len(name) < 8 or not any(
+                    other.bbox[0] >= second.bbox[2]
+                    and abs(other.bbox[1] - second.bbox[1]) < _height(second)
+                    and other.text.casefold().endswith(name[1:])
+                    and len(other.text) <= len(name) for other in nearby):
+                continue
+            for style in nearby:
+                if (style.text.casefold() in {"digestive", "crunchy", "smooth", "classic"}
+                        and 0 <= style.bbox[1] - second.bbox[3] <= .7 * _height(second)
+                        and second.bbox[0] <= (style.bbox[0] + style.bbox[2]) / 2 <= second.bbox[2]):
+                    source = evidence([first, second, style])
+                    return source.text, source, _height(first)
+    return None
 
 
 def _style_heading(titles):
@@ -365,8 +437,8 @@ def _split_flavour(text):
     for category in CATEGORY.finditer(text):
         tail = text[category.end():].strip()
         variant = re.sub(r"\s+(?:veg|non-veg)\s+meal$", "", tail, flags=re.I)
-        if (tail and category.start() and TASTE.fullmatch(variant)
-                and not CATEGORY.fullmatch(variant)):
+        if (tail and TASTE.fullmatch(variant) and not CATEGORY.fullmatch(variant)
+                and (category.start() or len(variant.split()) >= 2)):
             return text[:category.end()], variant
     # "Chips Tangy Tomato Flavour" and "Vanilla Flavoured Milk" have
     # explicit separators. An unmarked "Chocolate Milk" stays intact.
@@ -547,6 +619,7 @@ def _title_weight(text, found):
 
 def _read_photo(boxes):
     lines = list(_lines(boxes))
+    markers = [b for b in boxes if b.text.strip() in {"®", "™", "TM", "(TM)"} and b.confidence >= .85]
     found = {}
     titles = []
 
@@ -565,13 +638,23 @@ def _read_photo(boxes):
     for index, line in enumerate(lines):
         if index in skip:
             continue
-        text = " ".join(line.text.split())
+        text = _display_text(line.text)
         # An ingredients paragraph is never a continuation of its heading.
         if re.match(r"^ingredients?(?:\s*[:\-]|$)", text, re.I):
             in_ingredients = True
             continue
         if in_ingredients and not LABEL.match(text):
             continue
+        # A wrapped flavour can end its first line with a connector. Read it
+        # before the ordinary title filter drops the unfinished first line.
+        if (index + 1 < len(lines) and re.search(r"(?:\swith|[&+])$", text, re.I)
+                and titles and _stacked(line, lines[index + 1])):
+            below = lines[index + 1]
+            combined = re.sub(r"\s*([&+])\s*", r" \1 ", text + " " + below.text.strip())
+            if TASTE.fullmatch(combined) and adjacent(titles[-1][1], line):
+                remember("flavour", combined, evidence([line, below]), .78)
+                skip.add(index + 1)
+                continue
         # Allow "protein" only in a complete heading, never from a nutrient row.
         if text.casefold() == "high" and index + 2 < len(lines):
             middle, noun = lines[index + 1:index + 3]
@@ -610,6 +693,17 @@ def _read_photo(boxes):
         compact = re.fullmatch(r"(.{3,32}?)(flavou?r(?:ed)?)", text, re.I)
         if compact and TASTE.fullmatch(compact[1]):
             text = compact[1] + " " + compact[2]
+        # A trademark can precede the product and its variant in the same
+        # OCR line. Parse it before splitting off the trailing flavour.
+        mark = TRADEMARK.fullmatch(text)
+        if mark and not LABEL.search(mark[1]):
+            remember("brand", mark[1], line, .88)
+            text = mark[2] or ""
+        elif not LABEL.search(text):
+            logo = _marked_logo(text, line, markers)
+            if logo:
+                remember("brand", text, logo, .82)
+                continue
         text, variant = _split_flavour(text)
         if variant:
             remember("flavour", variant, line, .86)
@@ -652,10 +746,6 @@ def _read_photo(boxes):
                         value = suffix[1]
                 remember(key, value, source, .95)
             continue
-        mark = TRADEMARK.fullmatch(text)
-        if mark:
-            remember("brand", mark[1], line, .88)
-            text = mark[2] or ""
         if not _usable(text) or line.bbox[2] - line.bbox[0] < _height(line):
             continue
         titles.append((_space_title(text), line))
@@ -676,7 +766,8 @@ def _read_photo(boxes):
                 remember("flavour", variant, ribbon, .78)
                 titles.pop(i)
                 break
-        text, source, first_height = _title(titles)
+        repeated = None if in_ingredients else _range_heading(boxes)
+        text, source, first_height = repeated or _title(titles)
         if CATEGORY.search(text) or (len(text) >= 4 and text.casefold() not in {"energy", "high"}):
             # A lone display word can be a logo even when both OCR passes agree.
             remember("product_name", text, source, _title_weight(text, found))

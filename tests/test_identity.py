@@ -7,6 +7,7 @@ from app.config import RULES_PATH
 from app.db import identity_summary
 from app.declarations.extractor import extract_fields
 from app.declarations.identity import recognize_identity
+from app.identity_support import apply_wordmark
 from app.ocr import OCRBox
 from app.preview import hints_from_boxes
 
@@ -30,6 +31,58 @@ def values(fields):
 
 
 class IdentityTests(unittest.TestCase):
+    def test_unfamiliar_spaced_logo_and_inline_trademark_keep_printed_text(self):
+        fields = panel("N O V A® Almond Cookies Orange Crème")["fields"]
+        self.assertEqual(values(fields), ("NOVA", "Almond Cookies", "Orange Crème"))
+        self.assertEqual(fields["brand"]["source_text"], "N O V A® Almond Cookies Orange Crème")
+        self.assertEqual(values(panel("Solis (TM) Chips Nacho Cheese")["fields"]),
+                         ("Solis", "Chips", "Nacho Cheese"))
+
+    def test_detached_trademark_requires_close_superscript_on_same_photo(self):
+        name = box("Kestrel", 20, 60)
+        mark = box("™", 16, 15, left=276, width=18)
+        fields = extract_fields([name, mark, box("Oat Bar", 112)])
+        self.assertEqual(values(fields), ("Kestrel", "Oat Bar", None))
+        self.assertEqual(fields["brand"]["bbox"], [30, 16, 294, 80])
+        self.assertEqual(fields["brand"]["source_text"], "Kestrel ™")
+        for other in (box("™", 16, 15, left=450, width=18),
+                      box("™", 16, 15, left=276, width=18, photo="another")):
+            self.assertFalse(extract_fields([name, other])["brand"]["detected"])
+
+    def test_wrapped_flavour_only_joins_nearby_print(self):
+        fields = panel("Oat Bar", "Dark Chocolate +", "Cranberry")["fields"]
+        self.assertEqual(values(fields), (None, "Oat Bar", "Dark Chocolate + Cranberry"))
+        self.assertEqual(fields["flavour"]["bbox"], [30, 46, 270, 124])
+        self.assertEqual(values(panel("Spreads", "COCOA WITH", "ALMOND")["fields"]),
+                         (None, "Spreads", "COCOA WITH ALMOND"))
+        apart = [box("Spreads", 0), box("Cocoa with", 46), box("Almond", 97, left=500)]
+        self.assertNotEqual(extract_fields(apart)["flavour"]["value"], "Cocoa with Almond")
+        self.assertFalse(panel("Cookies", "Ingredients", "Cocoa with", "Almond")["fields"]["flavour"]["detected"])
+
+    def test_repeated_side_print_can_confirm_but_never_enter_the_crop(self):
+        boxes = [box("Ever", 0, 60), box("Bloom", 55, 42), box("EverBloom", 73, 36, left=300),
+                 box("Classic", 116, 25)]
+        title = extract_fields(boxes)["product_name"]
+        self.assertEqual(title["value"], "Ever Bloom Classic")
+        self.assertEqual(title["source_text"], title["value"])
+        self.assertEqual(title["bbox"], [30, 0, 270, 141])
+
+    def test_visual_prefix_separation_keeps_prior_and_respects_officer_edits(self):
+        photo = panel("NOVA Organic Rice")
+        photo["wordmark"] = {"brand": "Nova", "bbox": [32, 4, 84, 30], "inliers": 10}
+        original = deepcopy(photo)
+        fields = apply_wordmark(photo["fields"], photo)
+        self.assertEqual(values(fields), ("Nova", "Organic Rice", None))
+        title = fields["product_name"]
+        self.assertTrue(title["ocr_disputed"])
+        self.assertEqual(title["source_text"], "NOVA Organic Rice")
+        self.assertEqual(title["prior"], original["fields"]["product_name"])
+        self.assertEqual(photo, original)
+        photo["fields"]["product_name"]["officer_verified"] = True
+        self.assertEqual(apply_wordmark(photo["fields"], photo)["product_name"]["value"], "NOVA Organic Rice")
+        for other in (panel("Novaland Organic Rice"), panel("Product: NOVA Organic Rice")):
+            self.assertEqual(apply_wordmark(other["fields"], photo)["product_name"], other["fields"]["product_name"])
+
     def test_weak_rear_copy_cannot_erase_a_front_logo_or_flavour(self):
         front = panel("Flavour: Mango")
         back = panel("Storage", "Bright", name="back", view="back")

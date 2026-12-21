@@ -294,7 +294,7 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
                 warnings.append(f"Photo {idx}: preview unavailable. Used full OCR.")
         resolver = GeminiSemanticResolver()
         view = views[idx - 1] if views else None
-        logo = wordmark(image)
+        logo = wordmark(image, front=view == "front")
         if logo:
             extra["wordmark"] = logo
         if detector_ocr:
