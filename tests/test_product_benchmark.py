@@ -70,6 +70,36 @@ class BenchmarkTests(unittest.TestCase):
     def setUp(self):
         self.rows = json.loads((ROOT / "benchmarks/india/pilot.json").read_text())
 
+    def test_new_fronts_are_distinct_and_match_the_reported_scores(self):
+        base = ROOT / "benchmarks/india"
+        products, hashes = set(), set()
+        for name in ("pilot", "holdout", "identity-round1", "identity-round2", "identity-unseen",
+                     "identity-review", "closeups", "detector", "ink", "tiles"):
+            for row in json.loads((base / f"{name}.json").read_text()):
+                products.add(row["product"])
+                hashes.add(row["sha256"])
+        for split in ("independent", "development"):
+            for row in json.loads((base / "identity-release" / f"{split}.json").read_text()):
+                products.add(row["code"])
+                hashes.update(v["sha256"] for v in row["photos"])
+        for split, count, scores in (
+                ("development", 28, {"before": (7, 8, 2), "first_pass": (9, 8, 2), "revised": (14, 13, 6)}),
+                ("independent", 14, {"before": (3, 2, 1), "revised": (4, 2, 1)})):
+            rows = json.loads((base / "identity-fronts" / f"{split}.json").read_text())
+            self.assertEqual(len(rows), count)
+            for row in rows:
+                self.assertNotIn(row["product"], products)
+                self.assertNotIn(row["sha256"], hashes)
+                self.assertRegex(row["upload_sha256"], r"^[0-9a-f]{64}$")
+                self.assertTrue(row["credit"] and row["source"].startswith("https://images.openfoodfacts.org/"))
+                products.add(row["product"])
+                hashes.add(row["sha256"])
+            for version, expected in scores.items():
+                actual = tuple(sum(outcome(key, row["expected"][key], row[version][key]) == "exact"
+                                   for row in rows if key in row["expected"])
+                               for key in ("brand", "product_name", "flavour"))
+                self.assertEqual(actual, expected)
+
     def test_frozen_front_views_are_separate_from_development(self):
         manifest = ROOT / "benchmarks/india/holdout.json"
         rows = json.loads(manifest.read_text())

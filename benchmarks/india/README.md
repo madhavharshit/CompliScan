@@ -1,5 +1,7 @@
 # CompliScan · India development pilot
 
+The [latest front-label comparison](identity-fronts/README.md) covers 42 new product codes. It separates the 28 products used for refinement from the 14 checked after the final revision.
+
 The [identity evaluation](identity-generalization.md) measures brands, product names and flavours on a frozen set of 52 additional product codes. It reports development results separately.
 
 The [Phase 5.9 benchmark](ink.md) measures stamp localization and separate manufacturing and expiry readings on 15 additional products. Enhanced crops recovered two more dates on one sideways label.

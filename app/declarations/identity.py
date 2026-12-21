@@ -17,7 +17,7 @@ CATEGORY = re.compile(
     r"namkeen|sev|bhujia|dal|mix|noodles|ramen|vermicelli|pasta|rice|flour|atta|bread|cake|pie|"
     r"farsan|papdi|snax|dahi|cocoa|beverage|samosas?|poppadoms?|"
     r"chocolates?|candy|bars?|oats|cereal|muesli|honey|butter|cheese|paneer|ghee|"
-    r"milk|buttermilk|curd|yogh?urt|lassi|juice|water|soda|drink|tea|coffee|"
+    r"milk|buttermilk|curd|yogh?urt|lassi|chaas|juice|water|soda|drink|tea|coffee|"
     r"oil|paste|sauce|ketchup|pickle|chutney|syrup|salt|sugar|spices?|"
     r"popcorn|chikki|soup|mayonnaise|mayo|vinegar|jam|jelly|spreads?|fills?|dressing|"
     r"rolls?|cola|nectar|shake|milkshake|lemonade|beans?|lentils?|nuts?(?!\s*&)|"
@@ -54,7 +54,9 @@ TASTE = re.compile(
     r"salt (?:and|&) vinegar|barbecue|peri[- ]peri|"
     r"tangy tomato|classic salted|chilli lime|hot (?:and|&) spicy|"
     r"(?:sour )?cream (?:and|&) onion|pepper|pudina|ginger|garlic|"
-    r"honey lemon|choco(?: *chip)?|chile limon|lemon[- ]lime|mixed berries|"
+    r"honey lemon|choco(?:late)? *chips?|choco|chile limon|lemon[- ]lime|mixed berries|"
+    r"(?:zesty|tangy|juicy|sweet) (?:pomegranate|mango|lemon|orange|pineapple|lime)|"
+    r"(?:orange|cranberry|chocolate) (?:&|and) almond|"
     r"hot (?:&|and) sour|(?:chocolate|choco|cocoa) (?:with )?(?:almond|hazelnut)|"
     r"pudina twist|masala munch|sweet (?:and|&) spicy|"
     r"(?:extra |(?:flamin|smokin|sizzlin)[g'’]? *)hot|(?:spicy |crispy )?tomato|"
@@ -87,7 +89,8 @@ NOISE = re.compile(
     r"our\s+(?:promise|bold)|chef['’]?s special|minutes|seconds|est\.?\s*(?:19|20)\d\d|"
     r"cut\s*[/&]\s*tear|per\s*(?:pack|100)|nutrients?|daily\s+value|"
     r"(?:saver|big|value|family|economy|jumbo)\s*pack|multipack|outmore|zipp?er\s*lock|"
-    r"for\s*healthy\s*teeth|plaque\s*acids|mouthwatering\s*mix|streaming|watch now|"
+    r"for\s*healthy\s*teeth|plaque\s*acids|mouthwatering\s*mix(?:of)?|streaming|watch now|"
+    r"restores?\s+(?:electrolytes|energy)|instant hydration|low\s*calorie|now\s*more\s*refreshing|"
     r"energy\s*per|per\s*portion|reference\s*intake|saturated|saturates|"
     r"reg(?:istered|d\.?)\s*office|industrial\s*(?:estate|area)|plot\s*no|"
     r"district|colony|pincode|postal\s*code|ssai|"
@@ -204,6 +207,13 @@ def _display_text(text):
     spaced = re.fullmatch(r"([A-Z](?: [A-Z]){3,17})(\s*[™®].*)?", text)
     if spaced:
         return spaced[1].replace(" ", "") + (spaced[2] or "")
+    # Separate a serving description from a complete flavour banner.
+    taste = re.sub(r"\s+(?:veg|non-veg)\s+meal$", "", text, flags=re.I)
+    if taste != text and TASTE.fullmatch(taste):
+        return taste
+    fused = re.fullmatch(r"(choco(?:late)?)(chips)", text, re.I)
+    if fused:
+        return fused[1] + " " + fused[2]
     return text
 
 
@@ -248,6 +258,38 @@ def _heading_order(titles):
                 continue
         ordered.append(item)
     return ordered
+
+
+def _overlapping_heading(boxes):
+    """Separate two large overlapping display words from the smaller line below."""
+    words = sorted((b for b in boxes if b.confidence >= .85 and _usable(b.text)
+                    and b.text.isalpha()), key=lambda b: b.bbox[1])
+    for i, (mark, first, second) in enumerate(zip(words, words[1:], words[2:])):
+        if (abs(mark.bbox[1] - first.bbox[1]) <= .1 * _height(mark)
+                and _height(first) < .55 * _height(mark)):
+            mark, first = first, mark
+        h = _height(first)
+        center = (second.bbox[0] + second.bbox[2]) / 2
+        if (not _logo_word(mark.text) or not _logo_word(second.text)
+                or _height(mark) >= .55*h or not .55*h <= _height(second) <= 1.25*h
+                or not first.bbox[0] <= center <= first.bbox[2]
+                or not -.75*h <= first.bbox[1] - mark.bbox[3] <= .4*h
+                or not first.bbox[0] <= (mark.bbox[0] + mark.bbox[2]) / 2 <= first.bbox[2]
+                or not second.bbox[1] < first.bbox[3] < second.bbox[3]):
+            continue
+        for last in words[i+3:i+6]:
+            if (not second.bbox[0] <= (last.bbox[0] + last.bbox[2]) / 2 <= second.bbox[2]
+                    or _height(last) > .8 * _height(second)
+                    or not second.bbox[3] < last.bbox[3] <= second.bbox[3] + _height(second)):
+                continue
+            if TASTE.fullmatch(_display_text(last.text)):
+                source = evidence([first, second])
+            elif CATEGORY.fullmatch(last.text):
+                source = evidence([first, second, last])
+            else:
+                continue
+            return source.text, source, h
+    return None
 
 
 def _range_heading(boxes):
@@ -354,6 +396,26 @@ def _title(titles):
     styled = _style_heading(titles)
     if styled:
         return styled
+
+    # A conjunction printed on the middle line joins two ingredients
+    # to the category below, even when one ingredient is itself a noun.
+    for (first, a), (middle, b), (last, c) in zip(titles, titles[1:], titles[2:]):
+        if (middle.startswith("&") and CATEGORY.fullmatch(last)
+                and MODIFIER.fullmatch(middle[1:].strip())
+                and (CATEGORY.fullmatch(first.replace("'", "")) or MODIFIER.fullmatch(first))
+                and _stacked(a, b) and _stacked(b, c)):
+            return f"{first} & {middle[1:].strip()} {last}", evidence([a, b, c]), _height(a)
+
+    # A hyphenated extension of a printed logo often sits above the
+    # generic description. Preserve that name when the logo corroborates it.
+    for i, (text, box) in enumerate(titles):
+        if not re.fullmatch(r"[^\W\d_]{3,}-[A-Za-z0-9]{1,6}", text) or box.confidence < .9:
+            continue
+        if (any(brand.casefold() == text.split("-")[0].casefold() and mark.confidence >= .9
+                for brand, mark in titles[:i]) and any(
+                    CATEGORY.search(t) and _stacked(box, b) and _height(box) > _height(b)
+                    for t, b in titles[i+1:i+3])):
+            return text, box, _height(box)
 
     # A small descriptive subtitle can repeat the last word of a stacked
     # name. Keep the two larger lines, including their original coordinates.
@@ -487,7 +549,8 @@ def _variant_below(product, titles):
     for i, (text, box) in enumerate(titles):
         gap = box.bbox[1] - product.bbox[3]
         # Decorative lettering can overlap a small badge along its lower edge.
-        if (gap < -.18 * _height(product) or gap > 2 * _height(product)
+        overlap = .38 if box.confidence >= .9 and TASTE.fullmatch(text) else .18
+        if (gap < -overlap * _height(product) or gap > 2 * _height(product)
                 or box.bbox[3] <= product.bbox[3]):
             continue
         center = (box.bbox[0] + box.bbox[2]) / 2
@@ -516,7 +579,7 @@ def _variant_below(product, titles):
 
 
 def _stacked_logo(titles, index, product, h):
-    """Join a colour or possessive with its tightly stacked second word."""
+    """Join a colour, possessive or small inset mark to the second word."""
     text, box = titles[index]
     if (not _logo_word(text) or len(text.split()) != 1 or box.confidence < .9
             or text.casefold() in product.value.casefold()):
@@ -526,12 +589,16 @@ def _stacked_logo(titles, index, product, h):
             or not -.25*h <= top - box.bbox[3] <= 2*h):
         return None
     for prefix, above in reversed(titles[max(0, index - 3):index]):
-        if above.confidence < .9 or not LOGO_PREFIX.fullmatch(prefix):
+        inset = (_logo_word(prefix) and len(prefix.split()) == 1
+                 and box.bbox[0] <= above.bbox[0] < above.bbox[2] <= box.bbox[2]
+                 and .25 <= _height(above) / _height(box) <= .55
+                 and box.bbox[1] <= above.bbox[3] <= box.bbox[1] + .3 * _height(box))
+        if above.confidence < .9 or not (LOGO_PREFIX.fullmatch(prefix) or inset):
             continue
         center = (above.bbox[0] + above.bbox[2]) / 2
         size = max(_height(above), _height(box))
         if (box.bbox[0] <= center <= box.bbox[2] and above.bbox[1] < box.bbox[1]
-                and -.22*size <= box.bbox[1] - above.bbox[3] <= .16*size
+                and (inset or -.22*size <= box.bbox[1] - above.bbox[3] <= .16*size)
                 and min(_height(above), _height(box)) >= .25*size):
             return prefix + " " + text, evidence([above, box])
     return None
@@ -539,7 +606,7 @@ def _stacked_logo(titles, index, product, h):
 
 def _logo_weight(text, box, product, h):
     """Give a nearby wordmark priority over a smaller parent-company mark."""
-    if not _logo_word(text) or box.confidence < .8:
+    if not _logo_word(text) or box.confidence < .75:
         return 0
     left, top, right, bottom = product.box.bbox
     x, y, end, edge = box.bbox
@@ -551,6 +618,12 @@ def _logo_weight(text, box, product, h):
             or product.value.casefold().endswith(" " + text.casefold())):
         return 0
     if left <= center <= right and y < top and -.5*h <= gap <= 3*h and size >= .16*h:
+        # A large aligned mark should outrank a much smaller sponsor logo.
+        if (size >= .85*h and end - x >= .5*(right - left) and gap <= .6*h
+                and len(text.split()) == 1 and CATEGORY.search(product.value)):
+            return .8
+        if box.confidence < .8:
+            return 0
         if re.search(r"['’]s$", text, re.I) and box.confidence >= .9:
             return .74
         return .7 if gap <= .55*h and size >= .45*h and box.confidence >= .9 else .62
@@ -575,7 +648,7 @@ def _logos(titles, product, h):
         center = (box.bbox[0] + box.bbox[2]) / 2
         compound = _stacked_logo(titles, i, product, h)
         if compound:
-            yield (*compound, .8)
+            yield (*compound, .86)
         weight = _logo_weight(text, box, product, h)
         if (box.confidence >= .9 and 0 <= gap <= 6*h and _logo_word(text)
                 and len(text.split()) == 1 and product.box.bbox[0] <= center <= product.box.bbox[2]
@@ -766,8 +839,8 @@ def _read_photo(boxes):
                 remember("flavour", variant, ribbon, .78)
                 titles.pop(i)
                 break
-        repeated = None if in_ingredients else _range_heading(boxes)
-        text, source, first_height = repeated or _title(titles)
+        display = None if in_ingredients else _overlapping_heading(boxes) or _range_heading(boxes)
+        text, source, first_height = display or _title(titles)
         if CATEGORY.search(text) or (len(text) >= 4 and text.casefold() not in {"energy", "high"}):
             # A lone display word can be a logo even when both OCR passes agree.
             remember("product_name", text, source, _title_weight(text, found))
@@ -793,6 +866,17 @@ def _oriented_photo(boxes):
         return result
     vertical = [b for b in boxes if _height(b) > 1.5 * (b.bbox[2] - b.bbox[0]) > 0
                 and b.confidence >= .8 and len(b.text) >= 3]
+    # Some bottles print the category vertically below a horizontal logo.
+    # Only associate these two words when their geometry and prints agree.
+    if title and len(vertical) == 1 and _logo_word(title.value) and title.box.confidence >= .9:
+        noun = vertical[0]
+        x, y, end, _ = noun.bbox
+        left, _, right, bottom = title.box.bbox
+        if (CATEGORY.fullmatch(noun.text) and noun.confidence >= .9
+                and x <= (left + right) / 2 <= end and end - x >= 1.5 * _height(title.box)
+                and -.3 <= (y - bottom) / _height(title.box) <= 1):
+            return {"brand": Reading(title.value, title.box, .7),
+                    "product_name": Reading(noun.text, noun, .52)}
     # On a rotated pack the only large readable word may be the name.
     # Require a dominant, high-quality word. Never replace a labelled field.
     if not result and vertical:

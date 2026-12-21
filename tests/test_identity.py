@@ -31,6 +31,49 @@ def values(fields):
 
 
 class IdentityTests(unittest.TestCase):
+    def test_sideways_category_and_horizontal_logo_keep_separate_coordinates(self):
+        logo = box("Juniper", 8, 55, left=65, width=135)
+        category = box("Lassi", 55, 398, width=188)
+        fields = extract_fields([logo, category])
+        self.assertEqual(values(fields), ("Juniper", "Lassi", None))
+        self.assertEqual(fields["brand"]["bbox"], logo.bbox)
+        self.assertEqual(fields["product_name"]["bbox"], category.bbox)
+        self.assertLess(fields["product_name"]["confidence"], .55)
+        self.assertFalse(extract_fields([logo, box("Lassi", 400, 398, width=188)])["brand"]["detected"])
+
+    def test_overlapping_letters_end_before_a_flavour_or_include_a_category(self):
+        heading = [box("Juniper", 10, 24, width=90), box("Valley", 12, 132),
+                   box("Crisp", 94, 92, left=55, width=188)]
+        badge = box("ChocoChips", 150, 56, left=70, width=152)
+        fields = extract_fields(heading + [badge])
+        self.assertEqual(values(fields), ("Juniper", "Valley Crisp", "Choco Chips"))
+        self.assertEqual(fields["product_name"]["source_text"], "Valley Crisp")
+        self.assertEqual(fields["flavour"]["source_text"], "ChocoChips")
+        self.assertEqual(fields["flavour"]["bbox"], badge.bbox)
+        badge.text = badge.original_text = "Biscuits"
+        self.assertEqual(values(extract_fields(heading + [badge])),
+                         ("Juniper", "Valley Crisp Biscuits", None))
+
+    def test_stacked_ingredients_and_small_inset_logo(self):
+        fields = extract_fields([box("Peak", 0, 24, left=60, width=100), box("Farm", 12, 56),
+                                 box("Oats", 81, 90), box("&Chocolate", 175, 59), box("Cookies", 241)])
+        self.assertEqual(values(fields), ("Peak Farm", "Oats & Chocolate Cookies", None))
+        self.assertEqual(fields["product_name"]["source_text"], "Oats &Chocolate Cookies")
+
+    def test_sponsor_and_meal_descriptor_stay_out_of_identity(self):
+        fields = extract_fields([box("Studio", 0, 21, left=195, width=63),
+                                 box("Mountain", 22, 81, width=146, confidence=.79),
+                                 box("Korean Ramen", 116, 82),
+                                 box("Spicy Kimchi Veg Meal", 185, 54)])
+        self.assertEqual(values(fields), ("Mountain", "Korean Ramen", "Spicy Kimchi"))
+        self.assertEqual(fields["flavour"]["source_text"], "Spicy Kimchi Veg Meal")
+
+    def test_repeated_mark_and_hyphenated_title_outrank_a_caption(self):
+        fields = extract_fields([box("Forest", 0), box("Forest-X", 148, 88),
+                                 box("Original Glucose Biscuits", 221, 52)])
+        self.assertEqual(fields["product_name"]["value"], "Forest-X")
+        self.assertLess(fields["product_name"]["confidence"], .55)
+
     def test_unfamiliar_spaced_logo_and_inline_trademark_keep_printed_text(self):
         fields = panel("N O V A® Almond Cookies Orange Crème")["fields"]
         self.assertEqual(values(fields), ("NOVA", "Almond Cookies", "Orange Crème"))
