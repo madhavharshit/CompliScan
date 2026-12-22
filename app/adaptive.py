@@ -6,7 +6,7 @@ from .declarations.identity import CATEGORY
 from .identity_support import apply_wordmark
 from .declarations.validation import invalid_reason, normalized_date, normalized_quantity
 
-REVIEW_STATUSES = {"preview_only", "region_only", "corrected_only", "small_print_only", "disagree"}
+REVIEW_STATUSES = {"preview_only", "region_only", "corrected_only", "small_print_only", "disagree", "visual_role"}
 
 
 def comparable(key, value):

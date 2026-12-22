@@ -8,7 +8,7 @@ import cv2
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from . import db, evidence_store
+from . import db, evidence_store, visual_identity
 from .barcodes import read_codes
 from .logos import wordmark
 from .identity_support import apply_wordmark
@@ -297,6 +297,11 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
         logo = wordmark(image, front=view == "front")
         if logo:
             extra["wordmark"] = logo
+        if view == "front":
+            roles = visual_identity.rank(image, boxes, extra.get("preview_boxes", ()),
+                                         extra.get("preview_size"))
+            if roles:
+                extra["line_roles"] = roles
         if detector_ocr:
             extra["detector"] = detect(image, supplement=SMALL_PRINT_ENABLED)
             if extra["detector"]["status"] == "unavailable":
@@ -351,6 +356,10 @@ def _process_photos(files, views, run_id, upload_dir, out_dir, *, batch="", prev
                               "annotated_url": f"/files/{run_id}/{annotated_name}",
                               "view": view,
                               "barcodes": barcodes, "sha256": digest, **extra})
+    # Resolve all views together. Never use a proposal as another view's anchor.
+    revised = [visual_identity.refine(photo, image_results) for photo in image_results]
+    for photo, fields in zip(image_results, revised):
+        photo["fields"] = fields
     # Validate the entire batch before sending any photos to shared storage.
     if not CLOUD_APP and cloud_store.is_cloudinary_enabled():
         for item in image_results:

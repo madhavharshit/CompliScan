@@ -13,6 +13,7 @@ from .preprocessing import apply_corrected
 from .declarations.extractor import extract_fields
 from .declarations.identity import IDENTITY_KEYS, identity_rank
 from .identity_support import choose_identity, supplement
+from .visual_identity import refine
 from .declarations.validation import invalid_reason, normalized_quantity
 from .evidence_coverage import apply_coverage, capture_recommendation
 
@@ -96,7 +97,8 @@ def _collect_declarations(image_results: list[dict]) -> tuple[dict, list[float]]
                 current["detected"], current["confidence"]
             ):
                 fields[key] = candidate
-    fields.update(choose_identity(photos))
+    resolved = [{**p, "fields": refine(p, photos)} for p in photos]
+    fields.update(choose_identity(resolved))
     _check_quantities(fields["net_quantity"], quantities)
     # A different winning photo must not conceal a disagreement elsewhere.
     for key in disputed:
@@ -172,7 +174,8 @@ def reassess(previous, images, additions, rules, target):
                 fields[key] = candidate
                 if key == "product_name":
                     for extra in ("brand", "flavour"):
-                        fields[extra] = fresh["fields"][extra]
+                        if not (fields.get(extra) or {}).get("officer_verified"):
+                            fields[extra] = fresh["fields"][extra]
 
     combined = images + additions
     supplement(fields, combined)
@@ -223,6 +226,8 @@ def _screen(fields, images, rules, conflicts, importer):
             status, reason = "PASS", "Officer confirmed the value and it passed the screening checks."
         elif field.get("alternatives"):
             status, reason = "REVIEW", "Different quantities found. Check the printed total and unit."
+        elif field.get("ocr_status") == "visual_role" or field.get("role_overlap"):
+            status, reason = "REVIEW", "Check the suggested product name against the printed label."
         elif field.get("ocr_disputed") or field.get("ocr_status") == "disagree":
             status, reason = "REVIEW", "OCR readings differ. Verify the value against the original photo."
         elif field.get("ocr_status") == "preview_only":
