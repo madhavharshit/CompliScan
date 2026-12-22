@@ -11,13 +11,20 @@ import numpy as np
 
 from .adaptive import REVIEW_STATUSES, project
 from .declarations.identity import (CATEGORY, IDENTITY_KEYS, MODIFIER, TASTE, _display_text,
-                                    _lines, _logo_word, _stacked, _usable)
+                                    _lines, _logo_word, _stacked, _usable, title_after_logo)
 from .declarations.spatial import evidence, make_field
 from .identity_support import _codes, _compatible, _key
 from .ocr import OCRBox
 
 MODEL = Path(__file__).with_name("visual_identity.json")
 VERSION = 1
+# Narrow badges often lose every space in OCR. Check the compact text only
+# for tentative brand suggestions so genuine names such as Protein Bar survive.
+NUTRITION_CLAIM = re.compile(
+    r"(?:(?:rich|high|low)in|(?:good|excellent)?sourceof|contains|fortifiedwith)"
+    r"(?:dietary)?(?:fib(?:re|er)|proteins?|calcium|iron|vitamins?\w*|minerals?|"
+    r"omega3|fat|sodium|sugar|calories|carbohydrates?)"
+)
 
 
 def _candidates(boxes):
@@ -168,17 +175,21 @@ def refine(photo, photos):
             continue
         name = result["product_name"]
         title = _key(name["value"])
-        if role == "brand" and (not _logo_word(value) or len(key) < 3):
+        if role == "brand" and (not _logo_word(value) or len(key) < 3 or NUTRITION_CLAIM.fullmatch(key)):
             continue
-        if role == "flavour" and (CATEGORY.fullmatch(value) or (key in title and key != title)
-                                 or not TASTE.fullmatch(value)
-                                 or (len(value.split()) == 1 and score(best) < .55)):
-            continue
+        if role == "flavour":
+            x, y, right, bottom = best["bbox"]
+            if (CATEGORY.fullmatch(value) or key in title
+                    or not TASTE.fullmatch(value) or right - x < bottom - y
+                    or (len(value.split()) == 1 and (score(best) < .55 or _uncertain(name)))):
+                continue
         if role == "product_name":
-            if key == title:
+            # A high-scoring fragment does not justify dropping part of a
+            # descriptive title, even when the two OCR passes disagree.
+            if key == title or (key in title and CATEGORY.search(current["value"])):
                 continue
             if current["detected"] and not (
-                    (key in title and not CATEGORY.search(current["value"]))
+                    key in title
                     or title == _key(result["brand"]["value"])
                     or (score(best) >= .58 and len(value.split()) >= 2)):
                 continue
@@ -188,6 +199,15 @@ def refine(photo, photos):
             if name.get("officer_verified") or not _uncertain(name) or score(best) < .59:
                 continue
             result["product_name"] = {**name, "ocr_disputed": True, "role_overlap": role}
+        elif role == "brand" and title.startswith(key):
+            # A partial heading is insufficient to relabel a strong title.
+            suffix = title_after_logo(name["value"], value)
+            if (not suffix or name.get("officer_verified") or not _uncertain(name)
+                    or name.get("image_id") != photo["image_id"]):
+                continue
+            result["product_name"] = {**name, "value": suffix, "normalized_value": suffix,
+                                      "prior": name, "ocr_disputed": True, "ocr_status": "visual_role",
+                                      "model_version": VERSION, "role_score": best["score"]}
         box = OCRBox(value, best["ocr_confidence"], best["bbox"], photo["image_id"],
                      original_text=best["source_text"])
         proposal = {**make_field(value, box, .5), "ocr_status": "visual_role", "ocr_source": best["ocr_source"],

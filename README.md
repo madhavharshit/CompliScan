@@ -80,7 +80,9 @@ The scanner compares visual features with 46 local wordmark examples covering 32
 
 The reader checks for a logo above or beside the title, combines stacked words and separates small flavour badges. When two readings score closely, explicit wording, a descriptive title and a nearby brand help choose between them. Both OCR readings remain in the evidence. A date close-up respects the same front-label preference as the first group of photos.
 
-**Check the pack before submitting.** In the latest [independent check](benchmarks/india/identity-fronts/README.md), the scanner matched 4 of 13 brands, 2 of 13 product names and 1 of 3 printed flavours. It still struggles with unfamiliar logos and cropped print. Tap each reading to check the original photo. If a word is unclear, add a straight-on close-up with the logo, title and flavour visible together. The [earlier evaluation](benchmarks/india/identity-generalization.md) describes the original testing method.
+A small visual model ranks words the camera can read using their position, printed appearance and agreement between full and preview OCR. A second photo can support a reading when the text repeats and either a validated barcode or another reliable identity field also matches. The model keeps the earlier reading and points back to the photo. A suggested title still needs officer review.
+
+**Check the pack before submitting.** On the [last blind comparison](benchmarks/india/visual-identity/README.md), exact matches stayed at 8/18 brands, 4/15 names and 3/10 flavours. Later safeguards improved the results on replay. Unfamiliar logos and stylised names remain difficult. Compare each field with the original photo and take a straight-on close-up if any part of the title is unclear. See also the [earlier front-only comparison](benchmarks/india/identity-fronts/README.md).
 
 ### Guided scanning
 

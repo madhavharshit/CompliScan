@@ -1,6 +1,8 @@
 # CompliScan · India development pilot
 
-The [latest front-label comparison](identity-fronts/README.md) covers 42 new product codes. It separates the 28 products used for refinement from the 14 checked after the final revision.
+The [visual identity comparison](visual-identity/README.md) tests the trained reader on multiple views of each pack. It separates the initial 46 products, the next 19, a blind check on 18 more and the release replays.
+
+The [earlier front-label comparison](identity-fronts/README.md) covers 42 product codes. It separates the 28 products used for refinement from the 14 checked after that revision.
 
 The [identity evaluation](identity-generalization.md) measures brands, product names and flavours on a frozen set of 52 additional product codes. It reports development results separately.
 

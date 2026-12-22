@@ -9,8 +9,10 @@ import zxingcpp as zx
 from app import visual_identity as visual
 from app.barcodes import read_codes
 from app.compliance import evaluate, reassess
+from app.declarations.identity import identity_rank
 from app.declarations.spatial import make_field
-from scripts.train_visual_identity import fit, training_rows
+from scripts.benchmark_visual_identity import score
+from scripts.train_visual_identity import DATA, fit, training_rows
 from tests.test_barcodes import symbol
 from tests.test_identity import RULES, box, panel
 
@@ -28,6 +30,40 @@ def front(role="brand", value="Juniper", score=.64):
 
 
 class VisualIdentityTests(unittest.TestCase):
+    def test_paired_scoring_keeps_absences_and_replays_separate(self):
+        def reading(brand, flavour=None):
+            fields = {"brand": brand, "flavour": flavour}
+            return {"single": fields, "combined": fields}
+
+        rows = [
+            dict(expected={"brand": "Juniper", "flavour": None}, before=reading(None),
+                 after=reading("JUNIPER", "Mint"), replay=reading("Juniper")),
+            dict(expected={"brand": "Cinder"}, before=reading("Cinder"), after=reading("Cinder"))
+        ]
+        first, revised, replay = [s["counts"] for s in score(rows) if s["mode"] == "combined"]
+        self.assertEqual(first["brand"], {"exact": 1, "missed": 1})
+        self.assertEqual(revised["flavour"], {"false_positive": 1})
+        self.assertEqual(replay["brand"], {"exact": 2})
+        self.assertEqual(replay["flavour"], {"correct_absence": 1})
+        self.assertFalse(replay["product_name"])
+
+    def test_evaluation_products_and_photos_are_disjoint(self):
+        training = list(training_rows())
+        codes = {row["product"] for row in training}
+        digests = {row["sha256"] for row in training}
+        for name, count in (("results", 46), ("independent", 19), ("heldout", 18)):
+            rows = json.loads((DATA / "visual-identity" / (name + ".json")).read_text())
+            self.assertEqual(len(rows), count)
+            for row in rows:
+                self.assertNotIn(row["code"], codes)
+                codes.add(row["code"])
+                self.assertGreaterEqual(len(row["photos"]), 2)
+                self.assertEqual(row["photos"][0]["view"], "front")
+                for photo in row["photos"]:
+                    self.assertNotIn(photo["sha256"], digests)
+                    digests.add(photo["sha256"])
+                self.assertTrue(set(row["ean13"]) <= {row["code"]})
+
     def test_model_matches_training_groups(self):
         model = json.loads(visual.MODEL.read_text())
         rows = list(training_rows())
@@ -152,3 +188,57 @@ class VisualIdentityTests(unittest.TestCase):
         retake = panel("Brand: Wave", "Product: Hand Wash", name="other")
         revised = reassess(report, [original], [retake], RULES, "product_name")
         self.assertEqual(revised["fields"]["brand"]["value"], "Rain")
+
+    def test_front_agreement_beats_rear_copy_without_inflating_confidence(self):
+        source = panel("Quillo")
+        source["fields"]["product_name"] = {**make_field("Quillo", box("Quillo", 20), .5),
+                                              "ocr_status": "agree"}
+        before = deepcopy(source)
+        back = panel("Organic Rice", name="other", view="back")
+        self.assertGreater(identity_rank(source["fields"], "front"), identity_rank(back["fields"], "back"))
+        self.assertEqual(source, before)
+
+    def test_brand_prefix_requires_word_boundary_and_weak_title(self):
+        photo = front()
+        fields = photo["fields"]
+        for title, confidence in (("Juniper Works", .8), ("Juniperland Soap", .5)):
+            fields["product_name"] = make_field(title, box(title, 20), confidence)
+            self.assertFalse(visual.refine(photo, [photo])["brand"]["detected"])
+        fields["product_name"] = make_field("Juniper Works", box("Juniper Works", 20), .5)
+        name = visual.refine(photo, [photo])["product_name"]
+        self.assertEqual(name["value"], "Works")
+        self.assertEqual(name["prior"]["value"], "Juniper Works")
+        self.assertTrue(name["ocr_disputed"])
+        self.assertEqual(name["source_text"], "Juniper Works")
+
+    def test_duplicate_flavour_and_partial_title_do_not_replace_disputed_readings(self):
+        for role, proposal, title in [
+            ("flavour", "Chocolate Cranberry", "Chocolate Cranberry"),
+            ("product_name", "White Bread", "Sandwich White Bread"),
+        ]:
+            with self.subTest(role=role):
+                photo = front(role, proposal, score=.9)
+                photo["fields"]["product_name"] = {
+                    **make_field(title, box(title, 20), .8), "ocr_status": "disagree"
+                }
+                prior = deepcopy(photo["fields"])
+                self.assertEqual(visual.refine(photo, [photo]), prior)
+
+    def test_vertical_fruit_word_does_not_establish_a_flavour(self):
+        photo = front("flavour", "Orange")
+        photo["line_roles"]["flavour"][0]["bbox"] = [30, 60, 55, 200]
+        self.assertFalse(visual.refine(photo, [photo])["flavour"]["detected"])
+
+    def test_compact_nutrition_claim_is_not_a_brand(self):
+        for value in ("RICHINDIETARYFIBER", "HighInFibre", "SourceOfIron", "LowInSodium"):
+            with self.subTest(value=value):
+                photo = front(value=value, score=.95)
+                self.assertFalse(visual.refine(photo, [photo])["brand"]["detected"])
+        photo = front(value="Highland")
+        self.assertEqual(visual.refine(photo, [photo])["brand"]["value"], "Highland")
+
+    def test_complete_labelled_badge_over_shorter_flavour(self):
+        photo = panel("Wafers", "Spicy", "Masala", "Flavour")
+        flavour = photo["fields"]["flavour"]
+        self.assertEqual(flavour["value"], "Spicy Masala")
+        self.assertIn("Spicy Masala", flavour["source_text"])

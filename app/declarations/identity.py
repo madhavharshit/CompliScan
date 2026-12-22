@@ -528,6 +528,7 @@ def _badge(lines, index):
     if not re.fullmatch(r"flavou?r(?:ed)?", marker.text.strip(), re.I) or not index:
         return None
     parts = [marker]
+    best = None
     for i in range(index - 1, max(-1, index - 4), -1):
         line = lines[i]
         # A tiny suffix can sit inside the larger slanted badge's rectangle.
@@ -536,12 +537,21 @@ def _badge(lines, index):
                  and line.bbox[1] < marker.bbox[1] <= line.bbox[3] + _height(marker))
         if not (inset or _stacked(line, parts[0])) or not _usable(line.text):
             break
+        # The general taste pattern also accepts arbitrary words before
+        # "Masala" or "Cheese". Do not absorb a brand or the product heading.
+        if best and not re.fullmatch(
+                r"magic|chatpata|spicy|classic|smoky|smoked|tangy|green|sweet|hot|"
+                r"dark|milk|nacho|honey|zesty|juicy|salt|choco(?:late)?|hazelnut|almond",
+                line.text.strip(), re.I):
+            break
         parts.insert(0, line)
         value = " ".join(b.text.strip() for b in parts[:-1])
         value = re.sub(r"\s*&\s*", " & ", value)
         if TASTE.fullmatch(value) and not (i and LABEL.fullmatch(lines[i-1].text)):
-            return i, value, evidence(parts)
-    return None
+            # The last word can itself be a flavour. Keep looking for a
+            # complete, aligned phrase immediately above the printed marker.
+            best = i, value, evidence(parts)
+    return best
 
 
 def _variant_below(product, titles):
@@ -914,11 +924,12 @@ def identity_rank(fields, view):
     confidence = title.get("confidence", 0)
     supplemental = sum(fields.get(k, {}).get("confidence", 0) for k in ("brand", "flavour"))
     detected = bool(title.get("detected"))
-    # An agreed front title with a separate logo can be a coined word. Keep
-    # its low screening confidence, even when it wins over back-panel copy.
+    # A coined name can have excellent OCR but weak semantic confidence.
+    # Prefer it to incidental rear text without raising its screening score.
     supported = (view == "front" and title.get("ocr_status") == "agree"
                  and title.get("ocr_confidence", 0) >= .85
-                 and fields.get("brand", {}).get("confidence", 0) >= .55)
+                 and (fields.get("brand", {}).get("confidence", 0) >= .55
+                      or (not title.get("ocr_disputed") and not _caption(title.get("value") or ""))))
     # An unreadable title on the front does not turn a stray back-panel
     # word into a product name. Explicit or well-supported titles still win.
     partial_front = view == "front" and any(
